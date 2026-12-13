@@ -768,6 +768,8 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
                 consumed = g_calculusApp && g_calculusApp->navigateBack(); break;
             case AppMode::SETTINGS:
                 consumed = g_settingsApp && g_settingsApp->navigateBack(); break;
+            case AppMode::MATRICES:
+                consumed = g_matricesApp && g_matricesApp->navigateBack(); break;
             default: break;
         }
         if (!consumed) returnToMenu();
@@ -2051,6 +2053,7 @@ enum class ScriptCmdType : uint8_t {
     AssertModifierBadge,
     CalculusSemantic,
     AssertEquationsRebuild,
+    AssertMatrices,
     EquationsPhysical,
     CalculationPhysical,
     AssertCalcInput,
@@ -2603,6 +2606,11 @@ static bool loadScript(const char* path)
         else if (lc == "assert_modifier" || lc == "calculus_semantic") {
             if (!(iss >> sc.strArg)) return scriptErr(path,lineNo,"value required");
             sc.type = lc == "assert_modifier" ? ScriptCmdType::AssertModifier : ScriptCmdType::CalculusSemantic;
+        }
+        else if (lc == "assert_matrices") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Matrices query required");
+            sc.type = ScriptCmdType::AssertMatrices;
         }
         else if (lc == "pool_probe") {
             std::string tag; iss >> tag;
@@ -4051,6 +4059,13 @@ static void scriptStepBegin()
             if (g_equationsApp && g_equationsApp->debugAssert(sc.strArg)) assertPass(sc.line,"Equations " + sc.strArg);
             else assertFail(sc.line,"Equations mismatch: " + sc.strArg);
             break;
+        case ScriptCmdType::AssertMatrices: {
+            std::string detail;
+            if (g_mode == AppMode::MATRICES && g_matricesApp && g_matricesApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line,"Matrices " + sc.strArg);
+            else assertFail(sc.line,"Matrices mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
         case ScriptCmdType::AssertCalcInput:
             if (g_mode == AppMode::CALCULATION && g_calcApp && g_calcApp->debugInput(sc.strArg))
                 assertPass(sc.line,"Calculation input " + sc.strArg);
@@ -4595,6 +4610,9 @@ static void emulatorRunFrame()
 
         if (g_mode == AppMode::EQUATIONS && g_equationsApp) {
             g_equationsApp->update();
+        }
+        if (g_mode == AppMode::MATRICES && g_matricesApp) {
+            g_matricesApp->update();
         }
         if (g_menu) g_menu->refreshModifier();
         ui::StatusBar::refreshActiveModifier();

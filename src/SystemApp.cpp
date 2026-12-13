@@ -691,6 +691,13 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
                 !(_equationsApp && _equationsApp->navigateBack())) returnToMenu();
             return;
         }
+        // Matrices: BACK goes one step back (typing, panels, guided flow)
+        // and leaves the app only from its Home view.
+        if (_mode == Mode::APP_MATRICES) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_matricesApp && _matricesApp->navigateBack())) returnToMenu();
+            return;
+        }
         if (_mode != Mode::MENU) {
 #if NUMOS_PRODUCTION_DEMO_PROFILE
             if (!unwindTopmostDemoState()) returnToMenu();

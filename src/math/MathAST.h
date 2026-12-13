@@ -1684,6 +1684,12 @@ public:
     int16_t verticalPad() const { return _verticalPad; }
     int16_t columnWidth(uint8_t column) const;
     int16_t rowBaseline(uint8_t row) const;
+    /** Opt-in cell spacing in math units (half per side). The default 2 mu
+     *  keeps every existing matrix unchanged; MatricesApp asks for more so
+     *  neighbouring numbers never read as one. Applied at next layout. */
+    void setCellSpacingMu(uint8_t horizontal, uint8_t vertical) {
+        _horizontalMu = horizontal; _verticalMu = vertical;
+    }
 private:
     uint8_t _rows;
     uint8_t _columns;
@@ -1695,6 +1701,8 @@ private:
     int16_t _delimiterWidth = 0;
     int16_t _horizontalPad = 0;
     int16_t _verticalPad = 0;
+    uint8_t _horizontalMu = 2;
+    uint8_t _verticalMu = 2;
 };
 
 class NodeInterval : public MathNode {

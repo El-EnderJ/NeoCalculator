@@ -658,6 +658,25 @@ void MathCanvas::clearHighlightNode() {
     invalidate();
 }
 
+void MathCanvas::setHighlightBox(const HighlightBox& box) {
+    _highlightBox = box;
+    _highlightPainted = false;
+    invalidate();
+}
+
+// Placements are relative to the root origin; see preparePlacements().
+bool MathCanvas::highlightBoxArea(int16_t baseX, int16_t rootBaseline, lv_area_t& area) const {
+    const MathNode* node = _highlightNode;
+    if (!_highlightBox.enabled || !node) return false;
+    const auto& box = node->layout();
+    const int16_t width = std::max<int16_t>(box.width, _highlightBox.minWidth);
+    const int16_t x = static_cast<int16_t>(baseX + node->_paint.x - (width - box.width) / 2);
+    const int16_t baseline = static_cast<int16_t>(rootBaseline + node->_paint.baseline);
+    area = {static_cast<int16_t>(x - 3), static_cast<int16_t>(baseline - box.ascent - 2),
+            static_cast<int16_t>(x + width + 2), static_cast<int16_t>(baseline + box.descent + 1)};
+    return true;
+}
+
 int16_t MathCanvas::horizontalLimit() const {
     if (!_obj || !_root || _layoutStatus != LayoutStatus::Ok) return 0;
     const int32_t content = _root->layout().width + (isCursorEditable() ? CURSOR_WIDTH : 0);
@@ -818,6 +837,42 @@ void MathCanvas::onDraw(lv_event_t* e) {
     else traceCursorState(rootL, nullptr, -1, nullptr, rootBaseline, rootYTop,
                           _fmNormal, objArea, false);
 #endif
+    // Opt-in focus box: keep it inside the viewport exactly like the caret.
+    lv_area_t focus{};
+    _highlightPainted = false;
+    if (!cursorActive && highlightBoxArea(baseX, rootBaseline, focus)) {
+        _scrollX = followViewport(_scrollX, focus.x1, focus.x2,
+            objArea.x1 + PADDING_LEFT, objArea.x2 - PADDING_RIGHT, horizontalLimit());
+        _scrollY = followViewport(_scrollY, focus.y1, focus.y2,
+            objArea.y1, objArea.y2, verticalLimit());
+        baseX = static_cast<int16_t>(objArea.x1 + PADDING_LEFT + _scrollX);
+        rootBaseline = static_cast<int16_t>(anchoredBaseline + _scrollY);
+        rootYTop = layoutTopFromBaseline(rootL, rootBaseline);
+        highlightBoxArea(baseX, rootBaseline, focus);
+        if (layer) {
+            lv_draw_rect_dsc_t dsc;
+            lv_draw_rect_dsc_init(&dsc);
+            dsc.radius = 3;
+            dsc.bg_color = _highlightBox.fill;
+            dsc.bg_opa = LV_OPA_COVER;
+            dsc.border_color = _highlightBox.border;
+            dsc.border_width = _highlightBox.borderWidth;
+            lv_draw_rect(layer, &dsc, &focus);
+            if (_highlightBox.caret) {
+                const int16_t end = static_cast<int16_t>(baseX + _highlightNode->_paint.x +
+                    _highlightNode->layout().width + 1);
+                lv_area_t bar = {end, static_cast<int16_t>(focus.y1 + 3),
+                                 static_cast<int16_t>(end + 1), static_cast<int16_t>(focus.y2 - 3)};
+                lv_draw_rect_dsc_t caret;
+                lv_draw_rect_dsc_init(&caret);
+                caret.bg_color = _highlightBox.border;
+                caret.bg_opa = LV_OPA_COVER;
+                lv_draw_rect(layer, &caret, &bar);
+            }
+        }
+        _highlightArea = focus;
+        _highlightPainted = true;
+    }
 
     // Dibujar la expresión recursivamente usando el layout ya calculado arriba.
 #if defined(NUMOS_MATH_RENDER_TRACE_ONCE)

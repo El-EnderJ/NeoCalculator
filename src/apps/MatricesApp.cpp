@@ -14,914 +14,981 @@
  */
 
 /**
- * MatricesApp.cpp — Linear algebra matrix application for NumOS.
+ * MatricesApp.cpp — Linear algebra matrix application (MATRICES-APP-REBUILD-01).
  *
- * Two-view LVGL app: Matrix Manager + Matrix Editor.
- * Supports: Add, Subtract, Multiply, Determinant, Inverse.
- *
- * Part of: NumOS — Linear Algebra Suite
+ * Pixel budget (inclusive): shared header y=0..24, title y=29..45,
+ * content x=6..313 y=54..219, footer y=224..236. Panels (size picker,
+ * store chooser) take y=170..219 and the content shrinks above them, so no
+ * object ever covers another text object.
  */
 
 #include "MatricesApp.h"
-#include <cstdio>
-#include <cstring>
+#include "../ui/TutorFonts.h"
+#include "../fonts/StixMathFont.h"
+#include "../math/CalculationFormat.h"
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <sstream>
 
-// ══ Color palette ════════════════════════════════════════════════════════
-static constexpr uint32_t COL_BG         = 0xFFFFFF;
-static constexpr uint32_t COL_TEXT       = 0x1A1A1A;
-static constexpr uint32_t COL_HINT       = 0x808080;
-static constexpr uint32_t COL_HEADER_BG  = 0xE0E0E0;
-static constexpr uint32_t COL_SEL        = 0xFFB500;   // NumWorks yellow
-static constexpr uint32_t COL_SEL_TEXT   = 0x1A1A1A;
-static constexpr uint32_t COL_UNSEL      = 0xF0F0F0;
-static constexpr uint32_t COL_BTN_OP     = 0x4A90D9;
-static constexpr uint32_t COL_BTN_OP_TXT = 0xFFFFFF;
-static constexpr uint32_t COL_BORDER     = 0xD0D0D0;
-static constexpr uint32_t COL_ERROR_BG   = 0xFFEBEE;
-static constexpr uint32_t COL_ERROR_TXT  = 0xC62828;
-static constexpr uint32_t COL_RES_TITLE  = 0x1565C0;
+using namespace vpam;
 
-// ════════════════════════════════════════════════════════════════════════════
-// Constructor / Destructor
-// ════════════════════════════════════════════════════════════════════════════
+namespace {
+constexpr uint32_t ACCENT      = 0x7B1FA2;   // MainMenu Matrices purple
+constexpr uint32_t ACCENT_DARK = 0x4A148C;
+constexpr uint32_t FOCUS_FILL  = 0xF3E5F5;
+constexpr uint32_t CELL_FILL   = 0xE1BEE7;
+constexpr uint32_t SURFACE     = 0xF5F5F5;
+constexpr uint32_t RULE        = 0xE0E0E0;
+constexpr uint32_t TEXT        = 0x333333;
+constexpr uint32_t MUTED       = 0x757575;
+constexpr uint32_t ERROR_TEXT  = 0xB71C1C;
+constexpr uint32_t ERROR_FILL  = 0xFFEBEE;
 
-MatricesApp::MatricesApp()
-    : _screen(nullptr)
-    , _managerPanel(nullptr)
-    , _managerHint(nullptr)
-    , _editorPanel(nullptr)
-    , _editorTitle(nullptr)
-    , _editorTable(nullptr)
-    , _editorHint(nullptr)
-    , _dimLabel(nullptr)
-    , _resultPanel(nullptr)
-    , _resultTitle(nullptr)
-    , _resultTable(nullptr)
-    , _resultScalarLabel(nullptr)
-    , _errorLabel(nullptr)
-    , _view(View::MANAGER)
-    , _selectedMat(0)
-    , _selectedItem(0)
-    , _editingMat(0)
-    , _editRow(0)
-    , _editCol(0)
-    , _editing(false)
-    , _editLen(0)
-    , _pendingOp(Op::NONE)
-    , _opFirstMat(-1)
-    , _pickingSecond(false)
-{
-    memset(_editBuf, 0, sizeof(_editBuf));
-    memset(_matBtns, 0, sizeof(_matBtns));
-    memset(_matLabels, 0, sizeof(_matLabels));
-    memset(_matDimLabels, 0, sizeof(_matDimLabels));
-    memset(_opBtns, 0, sizeof(_opBtns));
-    memset(_opLabels, 0, sizeof(_opLabels));
+constexpr int CONTENT_X = 6, CONTENT_Y = 54, CONTENT_W = 308, CONTENT_H = 166;
+constexpr int PANEL_Y = 170, PANEL_H = 50;
+constexpr int CARD_W = 100, CARD_H = 90, CARD_GAP = 4;
+constexpr int OP_H = 31, OP_Y = 96, OP_STEP = 35;
+constexpr int RESULT_Y = CONTENT_Y + 2, RESULT_H = CONTENT_H - 2;
 
-    // Initialize default matrices (2×2)
-    for (int i = 0; i < NUM_MATS; ++i) {
-        _matrices[i] = MatrixEngine::Matrix(2, 2);
+const char NAMES[] = {'A', 'B', 'C'};
+const char* const OP_LABELS[] = {"Add", "Subtract", "Multiply", "Determinant", "Inverse", "Transpose"};
+#define TIMES "\xC3\x97"   // U+00D7, drawn from the STIX fallback below
+
+// WHY: Montserrat has no "×". The shared UI fonts keep their accepted ASCII
+// and Spanish glyphs; only codepoints that both lack fall back to STIX Two
+// Math 12, which the math renderer already links. Struct copies only.
+const lv_font_t* prose(int px) {
+    static lv_font_t es12, es14, ui12, ui14;
+    static bool ready = false;
+    if (!ready) {
+        es12 = montserrat_es_12; es12.fallback = &stix_math_12;
+        es14 = montserrat_es_14; es14.fallback = &stix_math_12;
+        ui12 = lv_font_montserrat_12; ui12.fallback = &es12;
+        ui14 = lv_font_montserrat_14; ui14.fallback = &es14;
+        ready = true;
     }
+    return px >= 14 ? &ui14 : &ui12;
 }
 
-MatricesApp::~MatricesApp() {
-    end();
+lv_obj_t* box(lv_obj_t* parent, int x, int y, int w, int h, uint32_t fill = SURFACE) {
+    auto* obj = lv_obj_create(parent);
+    lv_obj_set_pos(obj, x, y);
+    lv_obj_set_size(obj, w, h);
+    lv_obj_set_style_pad_all(obj, 0, 0);
+    lv_obj_set_style_border_width(obj, 0, 0);
+    lv_obj_set_style_radius(obj, 6, 0);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(fill), 0);
+    lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+    return obj;
 }
 
+lv_obj_t* text(lv_obj_t* parent, const char* value, const lv_font_t* font, uint32_t color) {
+    auto* label = lv_label_create(parent);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
+    lv_label_set_text(label, value);
+    return label;
+}
+
+void focusStyle(lv_obj_t* obj, bool focused) {
+    if (!obj) return;
+    lv_obj_set_style_bg_color(obj, lv_color_hex(focused ? FOCUS_FILL : SURFACE), 0);
+    lv_obj_set_style_border_color(obj, lv_color_hex(focused ? ACCENT : RULE), 0);
+    lv_obj_set_style_border_width(obj, focused ? 2 : 1, 0);
+}
+
+NodeRow* asRow(const NodePtr& node) { return static_cast<NodeRow*>(node.get()); }
+
+// Display rule (documented in docs/MATRICES_APP_REBUILD_01.md): integers
+// below 10^10 in full; results to 6 significant digits, editor entries to 10
+// (everything a 13-character entry can hold, so typed values read back
+// exactly); exponents are
+// typeset as ×10ⁿ with the Calculation app's powerOfTenFormat. Never "-0".
+// snap > 0 (results only) zeroes rounding noise below 1e-12 of the largest
+// entry, so an inverse never shows 1.4×10⁻¹⁷ for an exact 0.
+constexpr int RESULT_DIGITS = 6, ENTRY_DIGITS = 10;
+
+NodePtr valueNode(double v, double snap, int digits = RESULT_DIGITS) {
+    if (!std::isfinite(v)) v = 0.0;                     // engine refuses these
+    if (v == 0.0 || (snap > 0.0 && std::fabs(v) <= 1e-12 * snap)) v = 0.0;
+    char buf[32];
+    if (std::fabs(v) < 1e10 && v == std::floor(v)) std::snprintf(buf, sizeof(buf), "%.0f", v);
+    else std::snprintf(buf, sizeof(buf), "%.*g", digits, v);
+    if (std::strchr(buf, 'e')) {
+        if (auto scientific = numos::powerOfTenFormat(buf, false)) return scientific;
+    }
+    auto row = makeRow();
+    const bool negative = buf[0] == '-';
+    if (negative) asRow(row)->appendChild(makeOperator(OpKind::Sub));
+    asRow(row)->appendChild(makeNumber(negative ? buf + 1 : buf));
+    return row;
+}
+
+double largest(const MatrixEngine::Matrix& m) {
+    double scale = 0.0;
+    for (int r = 0; r < m.rows; ++r)
+        for (int c = 0; c < m.cols; ++c) scale = std::max(scale, std::fabs(m.data[r][c]));
+    return scale;
+}
+
+// Cell spacing in math units: wide enough that "1 2 3" never reads as "123"
+// and the editor's focus box never touches the neighbouring cell.
+constexpr uint8_t GRID_GAP_H = 9, GRID_GAP_V = 6, PREVIEW_GAP_H = 6, PREVIEW_GAP_V = 3;
+
+NodePtr matrixNode(const MatrixEngine::Matrix& m, double snap, NodeMatrix** out = nullptr,
+                   bool preview = false, int digits = RESULT_DIGITS) {
+    auto root = makeRow();
+    auto matrix = makeMatrix(static_cast<uint8_t>(m.rows), static_cast<uint8_t>(m.cols));
+    auto* grid = static_cast<NodeMatrix*>(matrix.get());
+    grid->setCellSpacingMu(preview ? PREVIEW_GAP_H : GRID_GAP_H, preview ? PREVIEW_GAP_V : GRID_GAP_V);
+    for (int r = 0; r < m.rows; ++r)
+        for (int c = 0; c < m.cols; ++c)
+            grid->setCell(static_cast<uint8_t>(r), static_cast<uint8_t>(c), valueNode(m.data[r][c], snap, digits));
+    if (out) *out = grid;
+    asRow(root)->appendChild(std::move(matrix));
+    return root;
+}
+
+void detach(MathCanvas& canvas) {
+    lv_obj_t* obj = canvas.obj();
+    canvas.setExpression(nullptr, nullptr);
+    canvas.clearHighlightNode();
+    canvas.setHighlightBox({});
+    canvas.destroy();
+    if (obj) lv_obj_delete(obj);
+}
+
+void createCanvas(MathCanvas& canvas, lv_obj_t* parent, int x, int y, int w, int h, bool transparent) {
+    canvas.create(parent);
+    lv_obj_set_pos(canvas.obj(), x, y);
+    lv_obj_set_size(canvas.obj(), w, h);
+    canvas.setAutoHeightEnabled(false);
+    canvas.setMathStyle(MathStyle::TEXT);
+    if (transparent) lv_obj_set_style_bg_opa(canvas.obj(), LV_OPA_TRANSP, 0);
+}
+
+// MathCanvas draws from its left padding; centring = narrowing the canvas to
+// the expression and placing it in the middle. A wider expression keeps the
+// full width and scrolls (bounded) instead.
+void centerCanvas(MathCanvas& canvas, MathNode* root, int x, int width) {
+    if (!canvas.obj() || !root) return;
+    root->calculateLayout(canvas.normalMetrics());   // the canvas repeats it at draw
+    const int needed = std::min(width, static_cast<int>(root->layout().width) + 2 * 8 + 4);
+    const int left = x + (width - needed) / 2;
+    if (lv_obj_get_width(canvas.obj()) != needed) lv_obj_set_width(canvas.obj(), needed);
+    if (lv_obj_get_x(canvas.obj()) != left) lv_obj_set_x(canvas.obj(), left);
+}
+
+const char* dims(const MatrixEngine::Matrix& m, char* out, size_t size) {
+    std::snprintf(out, size, "%d" TIMES "%d", m.rows, m.cols);
+    return out;
+}
+}  // namespace
+
 // ════════════════════════════════════════════════════════════════════════════
-// begin — Create LVGL screen
+// Lifecycle
 // ════════════════════════════════════════════════════════════════════════════
+
+MatricesApp::MatricesApp() {
+    for (auto& m : _m) m = MatrixEngine::Matrix(2, 2);
+}
+
+MatricesApp::~MatricesApp() { end(); }
 
 void MatricesApp::begin() {
     if (_screen) return;
-
-    _screen = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(_screen, lv_color_hex(COL_BG), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(_screen, LV_OPA_COVER, LV_PART_MAIN);
+    _screen = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(_screen, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(_screen, LV_OPA_COVER, 0);
     lv_obj_remove_flag(_screen, LV_OBJ_FLAG_SCROLLABLE);
-
     _statusBar.create(_screen);
     _statusBar.setTitle("Matrices");
+    _statusBar.setBatteryLevel(100);
 
-    createManagerView();
-    createEditorView();
-    createResultView();
-
-    showManager();
+    _title = text(_screen, "", prose(14), TEXT);
+    lv_obj_set_pos(_title, 8, 29);
+    _body = box(_screen, CONTENT_X, CONTENT_Y, CONTENT_W, CONTENT_H, 0xFFFFFF);
+    lv_obj_set_style_radius(_body, 0, 0);
+    _footer = text(_screen, "", ui::tutorFont10(), MUTED);
+    lv_obj_set_pos(_footer, 6, 224);
+    showHome();
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// end — Destroy screen
-// ════════════════════════════════════════════════════════════════════════════
 
 void MatricesApp::end() {
-    if (_screen) {
-        _statusBar.destroy();
-        lv_obj_delete(_screen);
-        _screen       = nullptr;
-        _managerPanel = nullptr;
-        _managerHint  = nullptr;
-        _editorPanel  = nullptr;
-        _editorTitle  = nullptr;
-        _editorTable  = nullptr;
-        _editorHint   = nullptr;
-        _dimLabel     = nullptr;
-        _resultPanel  = nullptr;
-        _resultTitle  = nullptr;
-        _resultTable  = nullptr;
-        _resultScalarLabel = nullptr;
-        _errorLabel   = nullptr;
-        memset(_matBtns, 0, sizeof(_matBtns));
-        memset(_matLabels, 0, sizeof(_matLabels));
-        memset(_matDimLabels, 0, sizeof(_matDimLabels));
-        memset(_opBtns, 0, sizeof(_opBtns));
-        memset(_opLabels, 0, sizeof(_opLabels));
-    }
+    if (!_screen) return;
+    clearView();
+    _statusBar.destroy();
+    lv_obj_delete(_screen);
+    _screen = _title = _body = _footer = nullptr;
+    _view = View::Home;
+    _typing = _sizeOpen = _storeOpen = false;
+    _kind = ResultKind::None;
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// load — Activate the screen
-// ════════════════════════════════════════════════════════════════════════════
 
 void MatricesApp::load() {
     if (!_screen) begin();
-    _statusBar.setTitle("Matrices");
+    else showHome();
     _statusBar.update();
-    _view = View::MANAGER;
-    _selectedItem = 0;
-    _pickingSecond = false;
-    _pendingOp = Op::NONE;
-    showManager();
     lv_screen_load_anim(_screen, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, false);
 }
 
+void MatricesApp::update() {
+    if (_screen) _statusBar.update();
+}
+
+void MatricesApp::clearView() {
+    // WHY: canvases hold borrowed AST pointers; detach them before any tree dies.
+    for (auto& canvas : _preview) detach(canvas);
+    detach(_formula);
+    detach(_grid);
+    for (auto& node : _previewNode) node.reset();
+    _formulaNode.reset();
+    _gridNode.reset();
+    _gridMatrix = nullptr;
+    _typingNumber = nullptr;
+    if (_panel) lv_obj_delete(_panel);
+    _panel = nullptr;
+    std::fill(std::begin(_panelItems), std::end(_panelItems), nullptr);
+    std::fill(std::begin(_panelValues), std::end(_panelValues), nullptr);
+    std::fill(std::begin(_cards), std::end(_cards), nullptr);
+    std::fill(std::begin(_ops), std::end(_ops), nullptr);
+    if (_body) {
+        lv_obj_clean(_body);
+        lv_obj_set_pos(_body, CONTENT_X, CONTENT_Y);
+        lv_obj_set_size(_body, CONTENT_W, CONTENT_H);
+    }
+    if (_title) lv_obj_remove_flag(_title, LV_OBJ_FLAG_HIDDEN);
+    _storeOpen = _sizeOpen = false;
+    _notice[0] = '\0';
+}
+
+void MatricesApp::setFooter(const char* value) {
+    if (_footer) lv_label_set_text(_footer, value);
+}
+
 // ════════════════════════════════════════════════════════════════════════════
-// createManagerView — Matrix list + operation buttons
+// Cards (Home and Pick)
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::createManagerView() {
-    int topY = ui::StatusBar::HEIGHT + 1;
-    int panelH = SCREEN_H - topY;
-
-    _managerPanel = lv_obj_create(_screen);
-    lv_obj_set_size(_managerPanel, SCREEN_W, panelH);
-    lv_obj_set_pos(_managerPanel, 0, topY);
-    lv_obj_set_style_bg_opa(_managerPanel, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_managerPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(_managerPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_radius(_managerPanel, 0, LV_PART_MAIN);
-    lv_obj_remove_flag(_managerPanel, LV_OBJ_FLAG_SCROLLABLE);
-
-    // Section title: Matrices
-    lv_obj_t* secTitle = lv_label_create(_managerPanel);
-    lv_label_set_text(secTitle, "Matrices");
-    lv_obj_set_style_text_font(secTitle, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(secTitle, lv_color_hex(COL_TEXT), LV_PART_MAIN);
-    lv_obj_set_pos(secTitle, 12, 6);
-
-    // Matrix buttons (3 matrices)
-    const char* matNames[NUM_MATS] = { "MatA", "MatB", "MatC" };
-    int btnW = 90, btnH = 50;
-    int startX = 12;
-    int btnY = 28;
-
+void MatricesApp::buildCards(int focus) {
     for (int i = 0; i < NUM_MATS; ++i) {
-        _matBtns[i] = lv_obj_create(_managerPanel);
-        lv_obj_set_size(_matBtns[i], btnW, btnH);
-        lv_obj_set_pos(_matBtns[i], startX + i * (btnW + 10), btnY);
-        lv_obj_set_style_radius(_matBtns[i], 6, LV_PART_MAIN);
-        lv_obj_set_style_border_width(_matBtns[i], 1, LV_PART_MAIN);
-        lv_obj_set_style_border_color(_matBtns[i], lv_color_hex(COL_BORDER), LV_PART_MAIN);
-        lv_obj_set_style_pad_all(_matBtns[i], 0, LV_PART_MAIN);
-        lv_obj_remove_flag(_matBtns[i], LV_OBJ_FLAG_SCROLLABLE);
-
-        _matLabels[i] = lv_label_create(_matBtns[i]);
-        lv_label_set_text(_matLabels[i], matNames[i]);
-        lv_obj_set_style_text_font(_matLabels[i], &stix_math_18, LV_PART_MAIN);
-        lv_obj_align(_matLabels[i], LV_ALIGN_TOP_MID, 0, 6);
-
-        _matDimLabels[i] = lv_label_create(_matBtns[i]);
-        lv_obj_set_style_text_font(_matDimLabels[i], &stix_math_18, LV_PART_MAIN);
-        lv_obj_set_style_text_color(_matDimLabels[i], lv_color_hex(COL_HINT), LV_PART_MAIN);
-        lv_obj_align(_matDimLabels[i], LV_ALIGN_BOTTOM_MID, 0, -6);
+        auto* card = box(_body, i * (CARD_W + CARD_GAP), 0, CARD_W, CARD_H);
+        _cards[i] = card;
+        char name[2] = {NAMES[i], 0}, size[16];
+        auto* label = text(card, name, prose(14), TEXT);
+        lv_obj_set_pos(label, 9, 5);
+        auto* dimLabel = text(card, dims(_m[i], size, sizeof(size)), prose(12), MUTED);
+        lv_obj_align(dimLabel, LV_ALIGN_TOP_RIGHT, -9, 7);
+        if (!_set[i]) {
+            auto* empty = text(card, "not set", prose(12), MUTED);
+            lv_obj_align(empty, LV_ALIGN_CENTER, 0, 10);
+            continue;
+        }
+        // Small typeset preview: script size, or scriptscript when that
+        // does not fit; a still larger matrix is clipped by its own canvas.
+        createCanvas(_preview[i], card, 4, 26, CARD_W - 8, CARD_H - 30, true);
+        _previewNode[i] = matrixNode(_m[i], 0.0, nullptr, true);
+        _preview[i].setMathStyle(MathStyle::SCRIPT);
+        _preview[i].setExpression(asRow(_previewNode[i]), nullptr);
+        lv_obj_update_layout(_preview[i].obj());
+        if (_preview[i].hasHorizontalOverflow() || _preview[i].hasVerticalOverflow())
+            _preview[i].setMathStyle(MathStyle::SCRIPTSCRIPT);
     }
-    updateDimLabels();
+    styleCards(focus);
+}
 
-    // Section title: Operations
-    lv_obj_t* opTitle = lv_label_create(_managerPanel);
-    lv_label_set_text(opTitle, "Operations");
-    lv_obj_set_style_text_font(opTitle, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(opTitle, lv_color_hex(COL_TEXT), LV_PART_MAIN);
-    lv_obj_set_pos(opTitle, 12, btnY + btnH + 14);
-
-    // Operation buttons
-    const char* opNames[5] = { "A+B", "A-B", "A\xC3\x97""B", "det", "A\xE2\x81\xBB\xC2\xB9" };
-    int opBtnW = 52, opBtnH = 32;
-    int opY = btnY + btnH + 36;
-
-    for (int i = 0; i < 5; ++i) {
-        _opBtns[i] = lv_obj_create(_managerPanel);
-        lv_obj_set_size(_opBtns[i], opBtnW, opBtnH);
-        lv_obj_set_pos(_opBtns[i], 12 + i * (opBtnW + 6), opY);
-        lv_obj_set_style_bg_color(_opBtns[i], lv_color_hex(COL_BTN_OP), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(_opBtns[i], LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_radius(_opBtns[i], 4, LV_PART_MAIN);
-        lv_obj_set_style_border_width(_opBtns[i], 0, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(_opBtns[i], 0, LV_PART_MAIN);
-        lv_obj_remove_flag(_opBtns[i], LV_OBJ_FLAG_SCROLLABLE);
-
-        _opLabels[i] = lv_label_create(_opBtns[i]);
-        lv_label_set_text(_opLabels[i], opNames[i]);
-        lv_obj_set_style_text_font(_opLabels[i], &stix_math_18, LV_PART_MAIN);
-        lv_obj_set_style_text_color(_opLabels[i], lv_color_hex(COL_BTN_OP_TXT), LV_PART_MAIN);
-        lv_obj_align(_opLabels[i], LV_ALIGN_CENTER, 0, 0);
+void MatricesApp::styleCards(int focus) {
+    for (int i = 0; i < NUM_MATS; ++i) {
+        focusStyle(_cards[i], i == focus);
+        if (_cards[i]) lv_obj_set_style_text_color(lv_obj_get_child(_cards[i], 0),
+                                                    lv_color_hex(i == focus ? ACCENT : TEXT), 0);
     }
+}
 
-    // Hint
-    _managerHint = lv_label_create(_managerPanel);
-    lv_label_set_text(_managerHint,
-        LV_SYMBOL_LEFT LV_SYMBOL_RIGHT " Select  EXE Open/Run  " LV_SYMBOL_UP LV_SYMBOL_DOWN " Row");
-    lv_obj_set_style_text_font(_managerHint, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_managerHint, lv_color_hex(COL_HINT), LV_PART_MAIN);
-    lv_obj_set_pos(_managerHint, 6, panelH - 18);
-
-    // Error label (initially hidden)
-    _errorLabel = lv_label_create(_managerPanel);
-    lv_obj_set_style_text_font(_errorLabel, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_errorLabel, lv_color_hex(COL_ERROR_TXT), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(_errorLabel, lv_color_hex(COL_ERROR_BG), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(_errorLabel, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(_errorLabel, 4, LV_PART_MAIN);
-    lv_obj_set_style_radius(_errorLabel, 4, LV_PART_MAIN);
-    lv_obj_set_pos(_errorLabel, 12, panelH - 40);
-    lv_label_set_text(_errorLabel, "");
-    lv_obj_add_flag(_errorLabel, LV_OBJ_FLAG_HIDDEN);
+void MatricesApp::styleOps() {
+    for (int i = 0; i < NUM_OPS; ++i) {
+        const bool focused = _homeFocus == NUM_MATS + i;
+        focusStyle(_ops[i], focused);
+        if (_ops[i]) lv_obj_set_style_text_color(lv_obj_get_child(_ops[i], 0),
+                                                  lv_color_hex(focused ? ACCENT : TEXT), 0);
+    }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// createEditorView — Matrix table editor
+// Home
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::createEditorView() {
-    int topY = ui::StatusBar::HEIGHT + 1;
-    int panelH = SCREEN_H - topY;
+void MatricesApp::showHome() {
+    clearView();
+    _view = View::Home;
+    _typing = false;
+    lv_label_set_text(_title, "Edit a matrix or choose an operation");
+    buildCards(_homeFocus < NUM_MATS ? _homeFocus : -1);
+    for (int i = 0; i < NUM_OPS; ++i) {
+        _ops[i] = box(_body, (i % 3) * (CARD_W + CARD_GAP), OP_Y + (i / 3) * OP_STEP, CARD_W, OP_H);
+        auto* label = text(_ops[i], OP_LABELS[i], prose(14), TEXT);
+        lv_obj_center(label);
+    }
+    styleOps();
+    setFooter("Arrows Move   EXE Open   HOME Exit");
+}
 
-    _editorPanel = lv_obj_create(_screen);
-    lv_obj_set_size(_editorPanel, SCREEN_W, panelH);
-    lv_obj_set_pos(_editorPanel, 0, topY);
-    lv_obj_set_style_bg_opa(_editorPanel, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_editorPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(_editorPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_radius(_editorPanel, 0, LV_PART_MAIN);
-    lv_obj_remove_flag(_editorPanel, LV_OBJ_FLAG_SCROLLABLE);
-
-    // Title
-    _editorTitle = lv_label_create(_editorPanel);
-    lv_label_set_text(_editorTitle, "Edit MatA");
-    lv_obj_set_style_text_font(_editorTitle, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_editorTitle, lv_color_hex(COL_TEXT), LV_PART_MAIN);
-    lv_obj_set_pos(_editorTitle, 8, 4);
-
-    // Dimension label
-    _dimLabel = lv_label_create(_editorPanel);
-    lv_label_set_text(_dimLabel, "2\xC3\x97""2");
-    lv_obj_set_style_text_font(_dimLabel, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_dimLabel, lv_color_hex(COL_HINT), LV_PART_MAIN);
-    lv_obj_set_pos(_dimLabel, SCREEN_W - 60, 6);
-
-    // Table
-    _editorTable = lv_table_create(_editorPanel);
-    lv_obj_set_pos(_editorTable, 8, 26);
-    lv_obj_set_style_text_font(_editorTable, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_editorTable, 1, LV_PART_MAIN);
-    lv_obj_set_style_border_color(_editorTable, lv_color_hex(COL_BORDER), LV_PART_MAIN);
-
-    // Hint
-    _editorHint = lv_label_create(_editorPanel);
-    lv_label_set_text(_editorHint,
-        "F1 +Row  F2 -Row  F3 +Col  F4 -Col  AC Back");
-    lv_obj_set_style_text_font(_editorHint, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_editorHint, lv_color_hex(COL_HINT), LV_PART_MAIN);
-    lv_obj_set_pos(_editorHint, 6, panelH - 18);
+void MatricesApp::keyHome(const KeyEvent& ev) {
+    int row = _homeFocus / 3, col = _homeFocus % 3;
+    switch (ev.code) {
+        case KeyCode::LEFT:  if (col > 0) --col; break;
+        case KeyCode::RIGHT: if (col < 2) ++col; break;
+        case KeyCode::UP:    if (row > 0) --row; break;
+        case KeyCode::DOWN:  if (row < 2) ++row; break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (ev.action != KeyAction::PRESS) return;
+            if (_homeFocus < NUM_MATS) { showEditor(_homeFocus); return; }
+            _op = static_cast<Op>(_homeFocus - NUM_MATS);
+            _step = 0;
+            _pickFocus = _operand[0];
+            showPick();
+            return;
+        default: return;
+    }
+    _homeFocus = row * 3 + col;
+    styleCards(_homeFocus < NUM_MATS ? _homeFocus : -1);
+    styleOps();
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// createResultView — Operation result display
+// Pick — guided operand choice
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::createResultView() {
-    int topY = ui::StatusBar::HEIGHT + 1;
-    int panelH = SCREEN_H - topY;
+void MatricesApp::buildFormula(bool result) {
+    // Operands chosen so far; the pending one is an empty placeholder box.
+    auto operand = [&](int step) -> NodePtr {
+        if (result || step < _step) return makeVariable(NAMES[_operand[step]]);
+        return makeEmpty();
+    };
+    _formulaNode = makeRow();
+    NodeRow* row = asRow(_formulaNode);
+    switch (_op) {
+        case Op::Add: case Op::Sub: case Op::Mul:
+            row->appendChild(operand(0));
+            row->appendChild(makeOperator(_op == Op::Add ? OpKind::Add : _op == Op::Sub ? OpKind::Sub : OpKind::Mul));
+            row->appendChild(operand(1));
+            break;
+        case Op::Det: {
+            auto call = makeCall("det");
+            auto arg = makeRow();
+            asRow(arg)->appendChild(operand(0));
+            static_cast<NodeCall*>(call.get())->appendArgument(std::move(arg));
+            row->appendChild(std::move(call));
+            break;
+        }
+        case Op::Inv: case Op::Trn: {
+            auto exponent = makeRow();
+            if (_op == Op::Inv) {
+                asRow(exponent)->appendChild(makeOperator(OpKind::Sub));
+                asRow(exponent)->appendChild(makeNumber("1"));
+            } else {
+                asRow(exponent)->appendChild(makeVariable('T'));
+            }
+            row->appendChild(makePower(operand(0), std::move(exponent)));
+            break;
+        }
+    }
+    if (result && _kind != ResultKind::Error) row->appendChild(makeRelation(OpKind::Eq));
+}
 
-    _resultPanel = lv_obj_create(_screen);
-    lv_obj_set_size(_resultPanel, SCREEN_W, panelH);
-    lv_obj_set_pos(_resultPanel, 0, topY);
-    lv_obj_set_style_bg_opa(_resultPanel, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_resultPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(_resultPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_radius(_resultPanel, 0, LV_PART_MAIN);
-    lv_obj_remove_flag(_resultPanel, LV_OBJ_FLAG_SCROLLABLE);
+void MatricesApp::showPick() {
+    clearView();
+    _view = View::Pick;
+    std::snprintf(_titleText, sizeof(_titleText), "%s: %s", OP_LABELS[static_cast<int>(_op)],
+                  !binary(_op) ? "which matrix?" : _step == 0 ? "first matrix?" : "second matrix?");
+    lv_label_set_text(_title, _titleText);
+    buildCards(_pickFocus);
+    buildFormula(false);
+    createCanvas(_formula, _body, 0, 100, CONTENT_W, 60, false);
+    _formula.setExpression(asRow(_formulaNode), nullptr);
+    centerCanvas(_formula, _formulaNode.get(), 0, CONTENT_W);
+    setFooter("LEFT/RIGHT Choose   EXE Select   BACK Back");
+}
 
-    // Title
-    _resultTitle = lv_label_create(_resultPanel);
-    lv_label_set_text(_resultTitle, "Result");
-    lv_obj_set_style_text_font(_resultTitle, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_resultTitle, lv_color_hex(COL_RES_TITLE), LV_PART_MAIN);
-    lv_obj_set_pos(_resultTitle, 8, 4);
-
-    // Result table
-    _resultTable = lv_table_create(_resultPanel);
-    lv_obj_set_pos(_resultTable, 8, 26);
-    lv_obj_set_style_text_font(_resultTable, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_resultTable, 1, LV_PART_MAIN);
-    lv_obj_set_style_border_color(_resultTable, lv_color_hex(COL_BORDER), LV_PART_MAIN);
-    lv_obj_add_flag(_resultTable, LV_OBJ_FLAG_HIDDEN);
-
-    // Scalar result label
-    _resultScalarLabel = lv_label_create(_resultPanel);
-    lv_label_set_text(_resultScalarLabel, "");
-    lv_obj_set_style_text_font(_resultScalarLabel, &stix_math_18, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_resultScalarLabel, lv_color_hex(COL_TEXT), LV_PART_MAIN);
-    lv_obj_set_pos(_resultScalarLabel, 20, 60);
-    lv_obj_add_flag(_resultScalarLabel, LV_OBJ_FLAG_HIDDEN);
+void MatricesApp::keyPick(const KeyEvent& ev) {
+    switch (ev.code) {
+        case KeyCode::LEFT:  if (_pickFocus > 0) --_pickFocus; break;
+        case KeyCode::RIGHT: if (_pickFocus < NUM_MATS - 1) ++_pickFocus; break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (ev.action != KeyAction::PRESS) return;
+            _operand[_step] = _pickFocus;
+            if (binary(_op) && _step == 0) {
+                _step = 1;
+                _pickFocus = _operand[1];
+                showPick();
+            } else {
+                runOperation();
+                showResult();
+            }
+            return;
+        default: return;
+    }
+    styleCards(_pickFocus);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// showManager — Switch to manager view
+// Operation and result
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::showManager() {
-    _view = View::MANAGER;
-    _editing = false;
-    _pickingSecond = false;
-    hideError();
-
-    if (_managerPanel) lv_obj_remove_flag(_managerPanel, LV_OBJ_FLAG_HIDDEN);
-    if (_editorPanel)  lv_obj_add_flag(_editorPanel,  LV_OBJ_FLAG_HIDDEN);
-    if (_resultPanel)  lv_obj_add_flag(_resultPanel,  LV_OBJ_FLAG_HIDDEN);
-
-    updateDimLabels();
-    updateManagerStyles();
+void MatricesApp::runOperation() {
+    using Status = MatrixEngine::Status;
+    const int a = _operand[0], b = _operand[1];
+    const char na = NAMES[a], nb = NAMES[b];
+    char da[16], db[16];
+    dims(_m[a], da, sizeof(da));
+    dims(_m[b], db, sizeof(db));
+    _kind = ResultKind::Error;
+    _message[0] = '\0';
+    const int needed = binary(_op) ? 2 : 1;
+    for (int i = 0; i < needed; ++i) {
+        if (!_set[_operand[i]]) {
+            _problem = Problem::Empty;
+            std::snprintf(_message, sizeof(_message), "%c is empty. Open %c and enter its values first.",
+                          NAMES[_operand[i]], NAMES[_operand[i]]);
+            return;
+        }
+    }
+    switch (_op) {
+        case Op::Add: _result = MatrixEngine::add(_m[a], _m[b]); break;
+        case Op::Sub: _result = MatrixEngine::subtract(_m[a], _m[b]); break;
+        case Op::Mul: _result = MatrixEngine::multiply(_m[a], _m[b]); break;
+        case Op::Det: _result = MatrixEngine::determinant(_m[a]); break;
+        case Op::Inv: _result = MatrixEngine::inverse(_m[a]); break;
+        case Op::Trn: _result = MatrixEngine::transpose(_m[a]); break;
+    }
+    if (_result.ok) {
+        _problem = Problem::None;
+        _kind = _op == Op::Det ? ResultKind::Scalar : ResultKind::Matrix;
+        return;
+    }
+    switch (_result.status) {
+        case Status::SizeMismatch:
+            _problem = Problem::SizeMismatch;
+            std::snprintf(_message, sizeof(_message), "%c is %s, %c is %s. Both must be the same size to %s.",
+                          na, da, nb, db, _op == Op::Sub ? "subtract" : "add");
+            break;
+        case Status::InnerMismatch:
+            _problem = Problem::InnerMismatch;
+            std::snprintf(_message, sizeof(_message), "%c is %s, %c is %s. Columns of %c must equal rows of %c.",
+                          na, da, nb, db, na, nb);
+            break;
+        case Status::NotSquare:
+            _problem = Problem::NotSquare;
+            std::snprintf(_message, sizeof(_message), _op == Op::Det
+                ? "%c is %s. Only a square matrix has a determinant."
+                : "%c is %s. Only a square matrix can have an inverse.", na, da);
+            break;
+        case Status::Singular:
+            _problem = Problem::Singular;
+            std::snprintf(_message, sizeof(_message), "%c is singular (det = 0). No inverse.", na);
+            break;
+        default:
+            _problem = Problem::NotFinite;
+            std::snprintf(_message, sizeof(_message), "The result is too large to show.");
+            break;
+    }
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// showEditor — Switch to editor view for a specific matrix
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::showEditor(int matIdx) {
-    if (matIdx < 0 || matIdx >= NUM_MATS) return;
-
-    _view = View::EDITOR;
-    _editingMat = matIdx;
-    _editRow = 0;
-    _editCol = 0;
-    _editing = false;
-
-    if (_managerPanel) lv_obj_add_flag(_managerPanel, LV_OBJ_FLAG_HIDDEN);
-    if (_editorPanel)  lv_obj_remove_flag(_editorPanel, LV_OBJ_FLAG_HIDDEN);
-    if (_resultPanel)  lv_obj_add_flag(_resultPanel,  LV_OBJ_FLAG_HIDDEN);
-
-    // Update title
-    char title[32];
-    const char* names[] = { "MatA", "MatB", "MatC" };
-    snprintf(title, sizeof(title), "Edit %s", names[matIdx]);
-    if (_editorTitle) lv_label_set_text(_editorTitle, title);
-
-    refreshEditor();
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// showResult — Switch to result view
-// ════════════════════════════════════════════════════════════════════════════
 
 void MatricesApp::showResult() {
-    _view = View::RESULT;
-
-    if (_managerPanel) lv_obj_add_flag(_managerPanel, LV_OBJ_FLAG_HIDDEN);
-    if (_editorPanel)  lv_obj_add_flag(_editorPanel,  LV_OBJ_FLAG_HIDDEN);
-    if (_resultPanel)  lv_obj_remove_flag(_resultPanel, LV_OBJ_FLAG_HIDDEN);
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// updateManagerStyles — Highlight selected item
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::updateManagerStyles() {
-    // Items 0-2: matrices, items 3-7: operations
-    for (int i = 0; i < NUM_MATS; ++i) {
-        if (!_matBtns[i]) continue;
-        bool sel = (_selectedItem == i);
-        lv_obj_set_style_bg_color(_matBtns[i],
-            lv_color_hex(sel ? COL_SEL : COL_UNSEL), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(_matBtns[i], LV_OPA_COVER, LV_PART_MAIN);
-    }
-    for (int i = 0; i < 5; ++i) {
-        if (!_opBtns[i]) continue;
-        bool sel = (_selectedItem == NUM_MATS + i);
-        if (sel) {
-            lv_obj_set_style_bg_color(_opBtns[i], lv_color_hex(COL_SEL), LV_PART_MAIN);
-            lv_obj_set_style_text_color(_opLabels[i], lv_color_hex(COL_SEL_TEXT), LV_PART_MAIN);
-        } else {
-            lv_obj_set_style_bg_color(_opBtns[i], lv_color_hex(COL_BTN_OP), LV_PART_MAIN);
-            lv_obj_set_style_text_color(_opLabels[i], lv_color_hex(COL_BTN_OP_TXT), LV_PART_MAIN);
-        }
-    }
-
-    // Update hint when picking second operand
-    if (_pickingSecond && _managerHint) {
-        lv_label_set_text(_managerHint, "Select second matrix (A/B/C) then EXE");
-    } else if (_managerHint) {
-        lv_label_set_text(_managerHint,
-            LV_SYMBOL_LEFT LV_SYMBOL_RIGHT " Select  EXE Open/Run  " LV_SYMBOL_UP LV_SYMBOL_DOWN " Row");
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// updateDimLabels — Refresh dimension labels in manager
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::updateDimLabels() {
-    char buf[16];
-    for (int i = 0; i < NUM_MATS; ++i) {
-        if (_matDimLabels[i]) {
-            snprintf(buf, sizeof(buf), "%d\xC3\x97%d",
-                     _matrices[i].rows, _matrices[i].cols);
-            lv_label_set_text(_matDimLabels[i], buf);
-        }
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// refreshEditor — Update editor table from matrix data
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::refreshEditor() {
-    if (!_editorTable) return;
-
-    auto& mat = _matrices[_editingMat];
-    int rows = mat.rows;
-    int cols = mat.cols;
-
-    lv_table_set_row_count(_editorTable, rows);
-    lv_table_set_column_count(_editorTable, cols);
-
-    // Set column widths (evenly distributed)
-    int colW = (SCREEN_W - 24) / cols;
-    if (colW > 60) colW = 60;
-    for (int c = 0; c < cols; ++c) {
-        lv_table_set_column_width(_editorTable, c, colW);
-    }
-    lv_obj_set_size(_editorTable, colW * cols + 4, LV_SIZE_CONTENT);
-
-    // Fill cells
-    char buf[16];
-    for (int r = 0; r < rows; ++r) {
-        for (int c = 0; c < cols; ++c) {
-            snprintf(buf, sizeof(buf), "%.4g", mat.data[r][c]);
-            lv_table_set_cell_value(_editorTable, r, c, buf);
-        }
-    }
-
-    // Update dimension label
-    if (_dimLabel) {
-        snprintf(buf, sizeof(buf), "%d\xC3\x97%d", rows, cols);
-        lv_label_set_text(_dimLabel, buf);
-    }
-
-    highlightEditorCell();
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// highlightEditorCell — Visual indicator for focused cell
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::highlightEditorCell() {
-    if (!_editorTable) return;
-    lv_table_set_selected_cell(_editorTable, _editRow, _editCol);
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Cell editing
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::startCellEdit() {
-    _editing = true;
-    _editLen = 0;
-    _editBuf[0] = '\0';
-
-    auto& mat = _matrices[_editingMat];
-    double val = mat.data[_editRow][_editCol];
-    if (val != 0.0) {
-        snprintf(_editBuf, sizeof(_editBuf), "%.4g", val);
-        _editLen = strlen(_editBuf);
-    }
-
-    char display[20];
-    snprintf(display, sizeof(display), ">%s_", _editBuf);
-    lv_table_set_cell_value(_editorTable, _editRow, _editCol, display);
-}
-
-void MatricesApp::finishCellEdit() {
-    if (!_editing) return;
-    _editing = false;
-
-    double val = 0.0;
-    if (_editLen > 0) {
-        val = atof(_editBuf);
-    }
-    _matrices[_editingMat].data[_editRow][_editCol] = val;
-    refreshEditor();
-}
-
-void MatricesApp::cancelCellEdit() {
-    _editing = false;
-    refreshEditor();
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// Dimension adjustment
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::addRow() {
-    auto& mat = _matrices[_editingMat];
-    if (mat.rows >= MAX_DIM) return;
-    // New row initialized to 0 (already zeroed in Matrix constructor)
-    for (int c = 0; c < mat.cols; ++c)
-        mat.data[mat.rows][c] = 0.0;
-    mat.rows++;
-    refreshEditor();
-}
-
-void MatricesApp::removeRow() {
-    auto& mat = _matrices[_editingMat];
-    if (mat.rows <= 1) return;
-    mat.rows--;
-    if (_editRow >= mat.rows) _editRow = mat.rows - 1;
-    refreshEditor();
-}
-
-void MatricesApp::addCol() {
-    auto& mat = _matrices[_editingMat];
-    if (mat.cols >= MAX_DIM) return;
-    for (int r = 0; r < mat.rows; ++r)
-        mat.data[r][mat.cols] = 0.0;
-    mat.cols++;
-    refreshEditor();
-}
-
-void MatricesApp::removeCol() {
-    auto& mat = _matrices[_editingMat];
-    if (mat.cols <= 1) return;
-    mat.cols--;
-    if (_editCol >= mat.cols) _editCol = mat.cols - 1;
-    refreshEditor();
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// executeOp — Run matrix operation
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::executeOp(Op op, int matA, int matB) {
-    hideError();
-
-    switch (op) {
-        case Op::ADD:
-            if (matB < 0 || matB >= NUM_MATS) return;
-            _lastResult = MatrixEngine::add(_matrices[matA], _matrices[matB]);
-            break;
-        case Op::SUB:
-            if (matB < 0 || matB >= NUM_MATS) return;
-            _lastResult = MatrixEngine::subtract(_matrices[matA], _matrices[matB]);
-            break;
-        case Op::MUL:
-            if (matB < 0 || matB >= NUM_MATS) return;
-            _lastResult = MatrixEngine::multiply(_matrices[matA], _matrices[matB]);
-            break;
-        case Op::DET:
-            _lastResult = MatrixEngine::determinant(_matrices[matA]);
-            break;
-        case Op::INV:
-            _lastResult = MatrixEngine::inverse(_matrices[matA]);
-            break;
-        default:
-            return;
-    }
-
-    if (!_lastResult.ok) {
-        showError(_lastResult.error ? _lastResult.error : "Error");
+    clearView();
+    _view = View::Result;
+    lv_obj_add_flag(_title, LV_OBJ_FLAG_HIDDEN);
+    buildFormula(true);
+    // Typeset title in the title band (y=26..53), outside the scrolling value.
+    createCanvas(_formula, _screen, CONTENT_X, 26, CONTENT_W, 28, true);
+    _formula.setExpression(asRow(_formulaNode), nullptr);
+    lv_obj_set_pos(_body, CONTENT_X, RESULT_Y);
+    lv_obj_set_height(_body, RESULT_H);
+    if (_kind == ResultKind::Error) {
+        auto* panel = box(_body, 0, 6, CONTENT_W, 10, ERROR_FILL);
+        lv_obj_set_height(panel, LV_SIZE_CONTENT);
+        lv_obj_set_style_pad_all(panel, 10, 0);
+        auto* label = text(panel, _message, prose(14), ERROR_TEXT);
+        lv_obj_set_width(label, CONTENT_W - 20);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+        setFooter("BACK Change matrices   EXE Done");
         return;
     }
-
-    if (op == Op::DET) {
-        displayScalarResult(_lastResult.scalar);
+    createCanvas(_grid, _body, 0, 0, CONTENT_W, RESULT_H, false);
+    if (_kind == ResultKind::Matrix) {
+        _gridNode = matrixNode(_result.mat, largest(_result.mat));
     } else {
-        displayMatrixResult();
+        _gridNode = makeRow();
+        asRow(_gridNode)->appendChild(valueNode(_result.scalar, 0.0));
     }
-    showResult();
+    _grid.setExpression(asRow(_gridNode), nullptr);
+    centerCanvas(_grid, _gridNode.get(), 0, CONTENT_W);
+    lv_obj_update_layout(_grid.obj());
+    refreshResultFooter();
+}
+
+void MatricesApp::refreshResultFooter() {
+    static char footer[96];
+    if (_storeOpen) { setFooter("LEFT/RIGHT Choose   EXE Store   BACK Cancel"); return; }
+    if (_kind == ResultKind::Scalar) { setFooter("EXE Done   BACK Back"); return; }
+    const bool scroll = _grid.obj() && (_grid.hasHorizontalOverflow() || _grid.hasVerticalOverflow());
+    std::snprintf(footer, sizeof(footer), "%s%s   EXE Done   BACK Back",
+                  _notice[0] ? _notice : "STO Store", scroll ? "   Arrows Scroll" : "");
+    setFooter(footer);
+}
+
+void MatricesApp::openStore() {
+    if (_kind != ResultKind::Matrix || _storeOpen) return;
+    _storeOpen = true;
+    _notice[0] = '\0';
+    const int height = PANEL_Y - 4 - RESULT_Y;
+    lv_obj_set_height(_body, height);
+    lv_obj_set_height(_grid.obj(), height);
+    _panel = box(_screen, CONTENT_X, PANEL_Y, CONTENT_W, PANEL_H);
+    auto* label = text(_panel, "Store in", prose(14), TEXT);
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, 10, 0);
+    for (int i = 0; i < NUM_MATS; ++i) {
+        _panelItems[i] = box(_panel, 86 + i * 74, 7, 68, 36, 0xFFFFFF);
+        char value[24], size[16];
+        std::snprintf(value, sizeof(value), "%c  %s", NAMES[i], _set[i] ? dims(_m[i], size, sizeof(size)) : "empty");
+        auto* item = text(_panelItems[i], value, prose(12), TEXT);
+        lv_obj_center(item);
+        focusStyle(_panelItems[i], i == _storeFocus);
+    }
+    refreshResultFooter();
+}
+
+void MatricesApp::closeStore() {
+    _storeOpen = false;
+    if (_panel) lv_obj_delete(_panel);
+    _panel = nullptr;
+    std::fill(std::begin(_panelItems), std::end(_panelItems), nullptr);
+    lv_obj_set_height(_body, RESULT_H);
+    if (_grid.obj()) lv_obj_set_height(_grid.obj(), RESULT_H);
+    refreshResultFooter();
+}
+
+void MatricesApp::store() {
+    const int target = _storeFocus;
+    _m[target] = _result.mat;
+    _set[target] = true;
+    closeStore();
+    std::snprintf(_notice, sizeof(_notice), "Stored in %c.", NAMES[target]);
+    refreshResultFooter();
+}
+
+void MatricesApp::keyResult(const KeyEvent& ev) {
+    const bool press = ev.action == KeyAction::PRESS;
+    if (_storeOpen) {
+        if (ev.code == KeyCode::LEFT && _storeFocus > 0) --_storeFocus;
+        else if (ev.code == KeyCode::RIGHT && _storeFocus < NUM_MATS - 1) ++_storeFocus;
+        else if ((ev.code == KeyCode::ENTER || ev.code == KeyCode::EXE) && press) { store(); return; }
+        for (int i = 0; i < NUM_MATS; ++i) focusStyle(_panelItems[i], i == _storeFocus);
+        return;
+    }
+    switch (ev.code) {
+        case KeyCode::LEFT:  if (_grid.obj()) _grid.scrollBounded(24); break;
+        case KeyCode::RIGHT: if (_grid.obj()) _grid.scrollBounded(-24); break;
+        case KeyCode::UP:    if (_grid.obj()) _grid.scrollVerticalBounded(24); break;
+        case KeyCode::DOWN:  if (_grid.obj()) _grid.scrollVerticalBounded(-24); break;
+        case KeyCode::STO:   if (press) openStore(); break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (press) showHome();
+            break;
+        default: break;
+    }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// showError / hideError — Error messages
+// Editor
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::showError(const char* msg) {
-    if (_errorLabel) {
-        lv_label_set_text(_errorLabel, msg);
-        lv_obj_remove_flag(_errorLabel, LV_OBJ_FLAG_HIDDEN);
-    }
+void MatricesApp::refreshEditorTitle() {
+    char size[16];
+    std::snprintf(_titleText, sizeof(_titleText), "Matrix %c     %s", NAMES[_edit], dims(_m[_edit], size, sizeof(size)));
+    lv_label_set_text(_title, _titleText);
 }
 
-void MatricesApp::hideError() {
-    if (_errorLabel) {
-        lv_obj_add_flag(_errorLabel, LV_OBJ_FLAG_HIDDEN);
-    }
+void MatricesApp::showEditor(int index) {
+    clearView();
+    _view = View::Editor;
+    _edit = index;
+    _row = _col = 0;
+    _typing = false;
+    refreshEditorTitle();
+    createCanvas(_grid, _body, 0, 0, CONTENT_W, CONTENT_H, false);
+    rebuildGrid();
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// displayMatrixResult — Show result matrix in table
-// ════════════════════════════════════════════════════════════════════════════
+void MatricesApp::rebuildGrid() {
+    auto& m = _m[_edit];
+    _row = std::min(_row, m.rows - 1);
+    _col = std::min(_col, m.cols - 1);
+    _grid.setExpression(nullptr, nullptr);
+    _grid.clearHighlightNode();
+    _typingNumber = nullptr;
+    _gridNode = matrixNode(m, 0.0, &_gridMatrix, false, ENTRY_DIGITS);
+    _grid.setExpression(asRow(_gridNode), nullptr);
+    focusCell();
+}
 
-void MatricesApp::displayMatrixResult() {
-    if (!_resultTable) return;
+void MatricesApp::focusCell() {
+    if (!_gridMatrix) return;
+    _grid.setHighlightNode(_gridMatrix->cell(static_cast<uint8_t>(_row), static_cast<uint8_t>(_col)),
+                           lv_color_hex(_typing ? 0x000000 : ACCENT_DARK));
+    MathCanvas::HighlightBox highlight;
+    highlight.enabled = true;
+    highlight.fill = lv_color_hex(_typing ? 0xFFFFFF : CELL_FILL);
+    highlight.border = lv_color_hex(ACCENT);
+    highlight.borderWidth = _typing ? 2 : 0;
+    highlight.minWidth = 16;
+    highlight.caret = _typing;
+    _grid.setHighlightBox(highlight);
+    centerCanvas(_grid, _gridNode.get(), 0, CONTENT_W);
+    if (_sizeOpen) setFooter("UP/DOWN Size   LEFT/RIGHT Field   EXE Done   BACK Cancel");
+    else if (_typing) setFooter("EXE Confirm   DEL Erase   (-) Sign   BACK Cancel");
+    else setFooter("EXE Next   AC Clear   TOOLS Size   BACK Done");
+}
 
-    auto& mat = _lastResult.mat;
-    lv_table_set_row_count(_resultTable, mat.rows);
-    lv_table_set_column_count(_resultTable, mat.cols);
-
-    int colW = (SCREEN_W - 24) / mat.cols;
-    if (colW > 60) colW = 60;
-    for (int c = 0; c < mat.cols; ++c)
-        lv_table_set_column_width(_resultTable, c, colW);
-
-    char buf[16];
-    for (int r = 0; r < mat.rows; ++r) {
-        for (int c = 0; c < mat.cols; ++c) {
-            snprintf(buf, sizeof(buf), "%.4g", mat.data[r][c]);
-            lv_table_set_cell_value(_resultTable, r, c, buf);
+void MatricesApp::startTyping(bool keepValue) {
+    _typing = true;
+    _negative = false;
+    _len = 0;
+    _buf[0] = '\0';
+    if (keepValue) {
+        const double v = _m[_edit].data[_row][_col];
+        char value[32];
+        std::snprintf(value, sizeof(value), "%.10g", std::fabs(v));
+        if (!std::strchr(value, 'e') && std::strlen(value) <= static_cast<size_t>(BUF_LEN)) {
+            std::strcpy(_buf, value);
+            _len = static_cast<int>(std::strlen(_buf));
+            _negative = v < 0;
         }
     }
+    _typingNumber = nullptr;   // force the typing structure on first refresh
+}
 
-    lv_obj_remove_flag(_resultTable, LV_OBJ_FLAG_HIDDEN);
-    if (_resultScalarLabel) lv_obj_add_flag(_resultScalarLabel, LV_OBJ_FLAG_HIDDEN);
+// WHY: digits only change the text of the typed number, in place (the text
+// stays within std::string's small buffer), so a keystroke allocates nothing.
+// Only a change of structure (sign, empty <-> number) rebuilds this one cell.
+void MatricesApp::refreshTypingCell() {
+    if (!_gridMatrix) return;
+    auto* cell = static_cast<NodeRow*>(_gridMatrix->cell(static_cast<uint8_t>(_row), static_cast<uint8_t>(_col)));
+    const bool hasMinus = cell && cell->childCount() > 0 && cell->child(0)->type() == NodeType::Operator;
+    if (_typingNumber && _len > 0 && hasMinus == _negative) {
+        _typingNumber->setValue(_buf);
+        centerCanvas(_grid, _gridNode.get(), 0, CONTENT_W);
+        _grid.invalidate();
+        return;
+    }
+    auto row = makeRow();
+    if (_negative) asRow(row)->appendChild(makeOperator(OpKind::Sub));
+    if (_len > 0) {
+        auto number = makeNumber(_buf);
+        _typingNumber = static_cast<NodeNumber*>(number.get());
+        asRow(row)->appendChild(std::move(number));
+    } else {
+        _typingNumber = nullptr;
+        asRow(row)->appendChild(makeEmpty());
+    }
+    _gridMatrix->setCell(static_cast<uint8_t>(_row), static_cast<uint8_t>(_col), std::move(row));
+    focusCell();
+}
+
+void MatricesApp::commitTyping() {
+    if (!_typing) return;
+    double v = _len ? std::strtod(_buf, nullptr) : 0.0;
+    if (_negative) v = -v;
+    if (v == 0.0 || !std::isfinite(v)) v = 0.0;
+    _m[_edit].data[_row][_col] = v;
+    _set[_edit] = true;
+    _typing = false;
+    _typingNumber = nullptr;
+    _gridMatrix->setCell(static_cast<uint8_t>(_row), static_cast<uint8_t>(_col), valueNode(v, 0.0, ENTRY_DIGITS));
+    focusCell();
+}
+
+void MatricesApp::cancelTyping() {
+    if (!_typing) return;
+    _typing = false;
+    _typingNumber = nullptr;
+    _gridMatrix->setCell(static_cast<uint8_t>(_row), static_cast<uint8_t>(_col),
+                         valueNode(_m[_edit].data[_row][_col], 0.0, ENTRY_DIGITS));
+    focusCell();
+}
+
+void MatricesApp::moveCell(int dr, int dc) {
+    const auto& m = _m[_edit];
+    _row = std::max(0, std::min(m.rows - 1, _row + dr));
+    _col = std::max(0, std::min(m.cols - 1, _col + dc));
+    focusCell();
+}
+
+void MatricesApp::advanceCell() {
+    const auto& m = _m[_edit];
+    if (_col + 1 < m.cols) ++_col;
+    else if (_row + 1 < m.rows) { ++_row; _col = 0; }
+    focusCell();
+}
+
+void MatricesApp::openSize() {
+    _sizeOpen = true;
+    _sizeField = 0;
+    _sizeOrigRows = _sizeRows = _m[_edit].rows;
+    _sizeOrigCols = _sizeCols = _m[_edit].cols;
+    lv_obj_set_height(_body, PANEL_Y - 4 - CONTENT_Y);
+    lv_obj_set_height(_grid.obj(), PANEL_Y - 4 - CONTENT_Y);
+    _panel = box(_screen, CONTENT_X, PANEL_Y, CONTENT_W, PANEL_H);
+    const char* names[] = {"Rows", "Columns"};
+    for (int i = 0; i < 2; ++i) {
+        _panelItems[i] = box(_panel, 5 + i * 151, 5, 146, 40, 0xFFFFFF);
+        auto* label = text(_panelItems[i], names[i], prose(14), TEXT);
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, 10, 0);
+        _panelValues[i] = text(_panelItems[i], "", prose(14), ACCENT);
+        lv_obj_align(_panelValues[i], LV_ALIGN_RIGHT_MID, -14, 0);
+    }
+    refreshSize();
+}
+
+void MatricesApp::refreshSize() {
+    static char values[2][4];
+    std::snprintf(values[0], sizeof(values[0]), "%d", _sizeRows);
+    std::snprintf(values[1], sizeof(values[1]), "%d", _sizeCols);
+    for (int i = 0; i < 2; ++i) {
+        focusStyle(_panelItems[i], i == _sizeField);
+        if (_panelValues[i]) lv_label_set_text_static(_panelValues[i], values[i]);
+    }
+    auto& m = _m[_edit];
+    if (m.rows != _sizeRows || m.cols != _sizeCols) {
+        // Values outside the new size stay in storage: shrinking and growing
+        // again within the session shows them unchanged.
+        m.rows = _sizeRows;
+        m.cols = _sizeCols;
+        rebuildGrid();
+        refreshEditorTitle();
+    } else {
+        focusCell();
+    }
+}
+
+void MatricesApp::closeSize(bool apply) {
+    if (!_sizeOpen) return;
+    if (!apply) { _sizeRows = _sizeOrigRows; _sizeCols = _sizeOrigCols; refreshSize(); }
+    _sizeOpen = false;
+    if (_panel) lv_obj_delete(_panel);
+    _panel = nullptr;
+    std::fill(std::begin(_panelItems), std::end(_panelItems), nullptr);
+    std::fill(std::begin(_panelValues), std::end(_panelValues), nullptr);
+    lv_obj_set_height(_body, CONTENT_H);
+    lv_obj_set_height(_grid.obj(), CONTENT_H);
+    focusCell();
+}
+
+void MatricesApp::keyEditor(const KeyEvent& ev) {
+    const bool press = ev.action == KeyAction::PRESS;
+    const KeyCode code = ev.code;
+    if (_sizeOpen) {
+        const int digit = keyCodeDigitValue(code);
+        int& value = _sizeField == 0 ? _sizeRows : _sizeCols;
+        if (code == KeyCode::LEFT) _sizeField = 0;
+        else if (code == KeyCode::RIGHT) _sizeField = 1;
+        else if (code == KeyCode::UP) value = std::min(MAX_DIM, value + 1);
+        else if (code == KeyCode::DOWN) value = std::max(1, value - 1);
+        else if (digit >= 1 && digit <= MAX_DIM && press) value = digit;
+        else if ((code == KeyCode::ENTER || code == KeyCode::EXE) && press) { closeSize(true); return; }
+        else return;
+        refreshSize();
+        return;
+    }
+    const int digit = keyCodeDigitValue(code);
+    if (digit >= 0 || code == KeyCode::DOT) {
+        if (!press) return;
+        if (!_typing) startTyping(false);
+        if (code == KeyCode::DOT) {
+            if (std::strchr(_buf, '.') || _len + 2 > BUF_LEN) return;
+            if (_len == 0) _buf[_len++] = '0';
+            _buf[_len++] = '.';
+        } else {
+            if (_len >= BUF_LEN) return;
+            if (_len == 1 && _buf[0] == '0') _len = 0;   // no leading zeros
+            _buf[_len++] = static_cast<char>('0' + digit);
+        }
+        _buf[_len] = '\0';
+        refreshTypingCell();
+        return;
+    }
+    switch (code) {
+        case KeyCode::SUB: case KeyCode::NEGATE: case KeyCode::NEG:
+            if (!press) return;
+            if (!_typing) { startTyping(false); _negative = true; }
+            else _negative = !_negative;
+            refreshTypingCell();
+            return;
+        case KeyCode::DEL:
+            if (!_typing) startTyping(true);
+            if (_len > 0) _buf[--_len] = '\0';
+            else _negative = false;
+            refreshTypingCell();
+            return;
+        case KeyCode::AC:
+            if (!press) return;
+            if (_typing) { _len = 0; _buf[0] = '\0'; _negative = false; refreshTypingCell(); return; }
+            _m[_edit].data[_row][_col] = 0.0;
+            _set[_edit] = true;
+            _gridMatrix->setCell(static_cast<uint8_t>(_row), static_cast<uint8_t>(_col), valueNode(0.0, 0.0, ENTRY_DIGITS));
+            focusCell();
+            return;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (!press) return;
+            commitTyping();
+            advanceCell();
+            return;
+        case KeyCode::LEFT:  commitTyping(); moveCell(0, -1); return;
+        case KeyCode::RIGHT: commitTyping(); moveCell(0, 1); return;
+        case KeyCode::UP:    commitTyping(); moveCell(-1, 0); return;
+        case KeyCode::DOWN:  commitTyping(); moveCell(1, 0); return;
+        case KeyCode::TOOLBOX:
+            if (!press) return;
+            commitTyping();
+            openSize();
+            return;
+        default: return;
+    }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// displayScalarResult — Show determinant value
+// Dispatch
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::displayScalarResult(double val) {
-    if (_resultTable) lv_obj_add_flag(_resultTable, LV_OBJ_FLAG_HIDDEN);
-
-    if (_resultScalarLabel) {
-        char buf[48];
-        snprintf(buf, sizeof(buf), "det = %.6g", val);
-        lv_label_set_text(_resultScalarLabel, buf);
-        lv_obj_remove_flag(_resultScalarLabel, LV_OBJ_FLAG_HIDDEN);
+bool MatricesApp::navigateBack() {
+    if (!_screen) return false;
+    switch (_view) {
+        case View::Home:
+            return false;
+        case View::Pick:
+            if (_step == 1) { _step = 0; _pickFocus = _operand[0]; showPick(); }
+            else { _homeFocus = NUM_MATS + static_cast<int>(_op); showHome(); }
+            return true;
+        case View::Editor:
+            if (_sizeOpen) closeSize(false);
+            else if (_typing) cancelTyping();
+            else { _homeFocus = _edit; showHome(); }
+            return true;
+        case View::Result:
+            if (_storeOpen) { closeStore(); return true; }
+            // One step back: the last operand choice, with its selection kept.
+            _step = binary(_op) ? 1 : 0;
+            _pickFocus = _operand[_step];
+            showPick();
+            return true;
     }
-
-    if (_resultTitle) {
-        lv_label_set_text(_resultTitle, "Determinant");
-    }
+    return false;
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// handleKey — Route to active view handler
-// ════════════════════════════════════════════════════════════════════════════
 
 void MatricesApp::handleKey(const KeyEvent& ev) {
+    if (!_screen) return;
     if (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT) return;
-
+    const bool navigation = ev.code == KeyCode::LEFT || ev.code == KeyCode::RIGHT ||
+                            ev.code == KeyCode::UP || ev.code == KeyCode::DOWN;
+    // Held keys repeat navigation and erasing only, never a confirmation.
+    if (ev.action == KeyAction::REPEAT && !navigation && ev.code != KeyCode::DEL) return;
+    if (ev.code == KeyCode::BACK) { if (ev.action == KeyAction::PRESS) navigateBack(); return; }
     switch (_view) {
-        case View::MANAGER: handleKeyManager(ev); break;
-        case View::EDITOR:  handleKeyEditor(ev);  break;
-        case View::RESULT:  handleKeyResult(ev);   break;
+        case View::Home:   keyHome(ev); break;
+        case View::Pick:   keyPick(ev); break;
+        case View::Editor: keyEditor(ev); break;
+        case View::Result: keyResult(ev); break;
     }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// handleKeyManager — Matrix list + operation selection
+// Emulator assertions (read-only)
 // ════════════════════════════════════════════════════════════════════════════
 
-void MatricesApp::handleKeyManager(const KeyEvent& ev) {
-    hideError();
-
-    int totalItems = NUM_MATS + 5;  // 3 matrices + 5 operations
-
-    if (_pickingSecond) {
-        // Navigate matrices only
-        if (ev.code == KeyCode::LEFT) {
-            if (_selectedItem > 0) { --_selectedItem; updateManagerStyles(); }
-            return;
-        }
-        if (ev.code == KeyCode::RIGHT) {
-            if (_selectedItem < NUM_MATS - 1) { ++_selectedItem; updateManagerStyles(); }
-            return;
-        }
-        if (ev.code == KeyCode::ENTER) {
-            if (_selectedItem < NUM_MATS) {
-                if (_pendingOp == Op::DET || _pendingOp == Op::INV) {
-                    // Single-operand: selected matrix is the operand
-                    executeOp(_pendingOp, _selectedItem);
-                } else if (_opFirstMat < 0) {
-                    // Binary op: first operand chosen, now pick second
-                    _opFirstMat = _selectedItem;
-                    if (_managerHint)
-                        lv_label_set_text(_managerHint, "Select SECOND matrix, then EXE");
-                    updateManagerStyles();
-                    return;
-                } else {
-                    // Binary op: second operand chosen, execute
-                    executeOp(_pendingOp, _opFirstMat, _selectedItem);
-                }
-                _pickingSecond = false;
-                _pendingOp = Op::NONE;
-                _opFirstMat = -1;
-            }
-            return;
-        }
-        if (ev.code == KeyCode::AC) {
-            _pickingSecond = false;
-            _pendingOp = Op::NONE;
-            _opFirstMat = -1;
-            updateManagerStyles();
-            return;
-        }
-        return;
+bool MatricesApp::debugCheck(const std::string& query, std::string& detail) const {
+    std::istringstream in(query);
+    std::string what;
+    in >> what;
+    auto index = [](const std::string& name) { return name.empty() ? std::string::npos : std::string("ABC").find(name[0]); };
+    auto close = [](double a, double b) { return std::fabs(a - b) <= 1e-9 * (1.0 + std::fabs(b)); };
+    const char* views[] = {"home", "pick", "editor", "result"};
+    const char* problems[] = {"none", "empty", "size", "inner", "square", "singular", "finite"};
+    char buf[96];
+    if (what == "view") {
+        std::string v; in >> v;
+        detail = views[static_cast<int>(_view)];
+        return v == detail;
     }
-
-    switch (ev.code) {
-        case KeyCode::LEFT:
-            if (_selectedItem > 0) {
-                --_selectedItem;
-                updateManagerStyles();
-            }
-            break;
-        case KeyCode::RIGHT:
-            if (_selectedItem < totalItems - 1) {
-                ++_selectedItem;
-                updateManagerStyles();
-            }
-            break;
-        case KeyCode::UP:
-            // Move from operations row to matrices row
-            if (_selectedItem >= NUM_MATS) {
-                _selectedItem = (_selectedItem - NUM_MATS) % NUM_MATS;
-                if (_selectedItem >= NUM_MATS) _selectedItem = 0;
-                updateManagerStyles();
-            }
-            break;
-        case KeyCode::DOWN:
-            // Move from matrices row to operations row
-            if (_selectedItem < NUM_MATS) {
-                _selectedItem = NUM_MATS + _selectedItem;
-                if (_selectedItem >= totalItems) _selectedItem = totalItems - 1;
-                updateManagerStyles();
-            }
-            break;
-        case KeyCode::ENTER:
-            if (_selectedItem < NUM_MATS) {
-                // Open matrix editor
-                showEditor(_selectedItem);
-            } else {
-                // Execute operation
-                int opIdx = _selectedItem - NUM_MATS;
-                Op ops[] = { Op::ADD, Op::SUB, Op::MUL, Op::DET, Op::INV };
-                Op op = ops[opIdx];
-
-                if (op == Op::DET || op == Op::INV) {
-                    // Single operand: let user pick which matrix
-                    _pendingOp = op;
-                    _opFirstMat = -1;
-                    _selectedItem = 0;  // Highlight MatA
-                    _pickingSecond = true;
-                    if (_managerHint) {
-                        const char* opName = (op == Op::DET) ? "det" : "inverse";
-                        char hint[80];
-                        snprintf(hint, sizeof(hint), "Select matrix for %s, then ENTER", opName);
-                        lv_label_set_text(_managerHint, hint);
-                    }
-                    updateManagerStyles();
-                } else {
-                    // Two operand: pick first, then second
-                    _pendingOp = op;
-                    _opFirstMat = -1;
-                    _selectedItem = 0;
-                    _pickingSecond = true;
-                    if (_managerHint) {
-                        lv_label_set_text(_managerHint, "Select FIRST matrix, then EXE");
-                    }
-                    updateManagerStyles();
-                }
-            }
-            break;
-        default:
-            break;
+    if (what == "cell" || what == "dims" || what == "set") {
+        std::string name; in >> name;
+        const size_t i = index(name);
+        if (i >= static_cast<size_t>(NUM_MATS)) { detail = "bad matrix"; return false; }
+        const auto& m = _m[i];
+        if (what == "dims") {
+            int r = 0, c = 0; in >> r >> c;
+            std::snprintf(buf, sizeof(buf), "%dx%d", m.rows, m.cols); detail = buf;
+            return m.rows == r && m.cols == c;
+        }
+        if (what == "set") { int s = 0; in >> s; detail = _set[i] ? "1" : "0"; return _set[i] == (s != 0); }
+        int r = -1, c = -1; double v = 0; in >> r >> c >> v;
+        if (r < 0 || c < 0 || r >= MAX_DIM || c >= MAX_DIM) { detail = "bad cell"; return false; }
+        std::snprintf(buf, sizeof(buf), "%.17g", m.data[r][c]); detail = buf;
+        return close(m.data[r][c], v);
     }
+    if (what == "kind") {
+        const char* kinds[] = {"none", "matrix", "scalar", "error"};
+        std::string k; in >> k; detail = kinds[static_cast<int>(_kind)];
+        return k == detail;
+    }
+    if (what == "error") {
+        std::string p; in >> p; detail = problems[static_cast<int>(_problem)];
+        return p == detail && _kind == ResultKind::Error;
+    }
+    if (what == "message") {
+        std::string rest; std::getline(in >> std::ws, rest); detail = _message;
+        return !rest.empty() && detail.find(rest) != std::string::npos;
+    }
+    if (what == "scalar") {
+        double v = 0; in >> v;
+        std::snprintf(buf, sizeof(buf), "%.17g", _result.scalar); detail = buf;
+        return _kind == ResultKind::Scalar && close(_result.scalar, v);
+    }
+    if (what == "result") {
+        int r = 0, c = 0; double v = 0; in >> r >> c >> v;
+        if (_kind != ResultKind::Matrix || r < 0 || c < 0 || r >= _result.mat.rows || c >= _result.mat.cols) {
+            detail = "no such result cell"; return false;
+        }
+        std::snprintf(buf, sizeof(buf), "%.17g", _result.mat.data[r][c]); detail = buf;
+        return close(_result.mat.data[r][c], v);
+    }
+    if (what == "resultdims") {
+        int r = 0, c = 0; in >> r >> c;
+        std::snprintf(buf, sizeof(buf), "%dx%d", _result.mat.rows, _result.mat.cols); detail = buf;
+        return _kind == ResultKind::Matrix && _result.mat.rows == r && _result.mat.cols == c;
+    }
+    if (what == "focus" || what == "pickfocus") {
+        int f = -1; in >> f;
+        const int actual = what == "focus" ? _homeFocus : _pickFocus;
+        detail = std::to_string(actual);
+        return f == actual;
+    }
+    if (what == "editcell") {
+        int r = -1, c = -1; in >> r >> c;
+        std::snprintf(buf, sizeof(buf), "%d %d", _row, _col); detail = buf;
+        return _view == View::Editor && r == _row && c == _col;
+    }
+    if (what == "typing" || what == "size_open" || what == "store_open") {
+        int s = 0; in >> s;
+        const bool actual = what == "typing" ? _typing : what == "size_open" ? _sizeOpen : _storeOpen;
+        detail = actual ? "1" : "0";
+        return actual == (s != 0);
+    }
+    if (what == "step") { int s = -1; in >> s; detail = std::to_string(_step); return s == _step; }
+    detail = "unknown query";
+    return false;
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// handleKeyEditor — Matrix cell editing
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::handleKeyEditor(const KeyEvent& ev) {
-    auto& mat = _matrices[_editingMat];
-
-    if (_editing) {
-        // Numeric input (explicit digit map — the KeyCode enum is not ordered 0-9)
-        int digit = keyCodeDigitValue(ev.code);
-        if (digit >= 0 && _editLen < 14) {
-            _editBuf[_editLen++] = static_cast<char>('0' + digit);
-            _editBuf[_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            lv_table_set_cell_value(_editorTable, _editRow, _editCol, display);
-            return;
-        }
-        if (ev.code == KeyCode::DOT && _editLen < 14) {
-            _editBuf[_editLen++] = '.';
-            _editBuf[_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            lv_table_set_cell_value(_editorTable, _editRow, _editCol, display);
-            return;
-        }
-        if (ev.code == KeyCode::SUB && _editLen == 0) {
-            _editBuf[_editLen++] = '-';
-            _editBuf[_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            lv_table_set_cell_value(_editorTable, _editRow, _editCol, display);
-            return;
-        }
-        if (ev.code == KeyCode::DEL && _editLen > 0) {
-            _editBuf[--_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            lv_table_set_cell_value(_editorTable, _editRow, _editCol, display);
-            return;
-        }
-        if (ev.code == KeyCode::ENTER) {
-            finishCellEdit();
-            return;
-        }
-        if (ev.code == KeyCode::AC) {
-            cancelCellEdit();
-            return;
-        }
-        return;
-    }
-
-    // Navigation / dimension control
-    switch (ev.code) {
-        case KeyCode::UP:
-            if (_editRow > 0) { --_editRow; highlightEditorCell(); }
-            break;
-        case KeyCode::DOWN:
-            if (_editRow < mat.rows - 1) { ++_editRow; highlightEditorCell(); }
-            break;
-        case KeyCode::LEFT:
-            if (_editCol > 0) { --_editCol; highlightEditorCell(); }
-            break;
-        case KeyCode::RIGHT:
-            if (_editCol < mat.cols - 1) { ++_editCol; highlightEditorCell(); }
-            break;
-        case KeyCode::ENTER:
-            startCellEdit();
-            break;
-        case KeyCode::F1:
-            addRow();
-            break;
-        case KeyCode::F2:
-            removeRow();
-            break;
-        case KeyCode::F3:
-            addCol();
-            break;
-        case KeyCode::F4:
-            removeCol();
-            break;
-        case KeyCode::AC:
-            // Return to manager
-            showManager();
-            break;
-        default:
-            // Direct digit input starts editing
-            if (keyCodeDigitValue(ev.code) >= 0) {
-                startCellEdit();
-                handleKeyEditor(ev);
-            }
-            break;
-    }
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// handleKeyResult — Result view (read-only, AC to go back)
-// ════════════════════════════════════════════════════════════════════════════
-
-void MatricesApp::handleKeyResult(const KeyEvent& ev) {
-    if (ev.code == KeyCode::AC || ev.code == KeyCode::ENTER) {
-        showManager();
-    }
-}
-

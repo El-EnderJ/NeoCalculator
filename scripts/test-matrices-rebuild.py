@@ -295,8 +295,9 @@ def flow_back():
     # AC sets the current cell to 0.
     f.key('right', 'ac')
     f.check('cell A 0 1 0')
-    f.key('2', 'exe')
-    f.check('cell A 0 1 2', 'editcell 0 2')
+    # (-) starts a negative entry; pressed again it flips the sign back.
+    f.key('neg', '2', 'neg', 'neg', 'exe')
+    f.check('cell A 0 1 -2', 'editcell 0 2')
     f.key('back')
     f.check('view home', 'focus 0')
     f.edit('B', 3, B3)
@@ -331,7 +332,30 @@ def flow_back():
     f.lines.append('assert_app Menu')
     # Re-entering keeps the matrices of this session.
     f.lines += ['open_app matrices', 'wait 30']
-    f.check('view home', 'set A 1', 'cell A 0 1 2', 'cell B 0 1 -3')
+    f.check('view home', 'set A 1', 'cell A 0 1 -2', 'cell B 0 1 -3')
+    return f
+
+
+def flow_perf():
+    """Timing only (--perf): time_key = one key, then a forced full refresh."""
+    f = Flow()
+    t = lambda *keys: f.lines.extend('time_key ' + k for k in keys)
+    f.edit('A', 5, LONG5)
+    f.edit('B', 5, LONG5)
+    f.lines.append('pool_probe perf-home-5x5')
+    t('right', 'left', 'down', 'up')                  # Home focus moves
+    f.focus = HOME['B']                                # right, left, down, up ends on B
+    t('exe')                                           # open the 5x5 editor
+    f.lines.append('pool_probe perf-editor-5x5')
+    t('right', 'down', '1', '2', '3', '.', '4', 'del', '-', 'exe', 'left', 'ac', 'tools', '4', 'back', 'back')
+    f.check('view home')
+    f.home('inv')
+    t('exe', 'exe')                                    # pick → inverse of 5x5
+    f.lines.append('pool_probe perf-result-5x5')
+    t('right', 'down', 'sto', 'right', 'exe', 'exe')
+    f.home('mul')
+    t('exe', 'exe', 'exe')                             # A×B 5x5
+    t('back', 'back', 'back')
     return f
 
 
@@ -436,7 +460,9 @@ def run(binary, name, flow, out, png):
                 print('png skipped:', exc)
     ok = proc.returncode == 0 and 'FLOW_DONE' in log and not failures and all(
         s['walked'] and not (s['overlaps'] or s['offscreen'] or s['missing']) for s in shots.values())
-    return ok, dict(exit=proc.returncode, passes=passes, failures=failures, shots=shots, probes=probes)
+    timing = [l for l in log.splitlines() if l.startswith('KEY_TIME|')]
+    return ok, dict(exit=proc.returncode, passes=passes, failures=failures, shots=shots, probes=probes,
+                    timing=timing)
 
 
 def main():
@@ -445,11 +471,13 @@ def main():
     parser.add_argument('--out', default=str(ROOT / 'out' / 'matrices-rebuild' / 'candidate'))
     parser.add_argument('--only')
     parser.add_argument('--png', action='store_true')
+    parser.add_argument('--perf', action='store_true', help='also run the timing flow')
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     summary, all_ok = {}, True
-    for name, make in FLOWS.items():
+    flows = dict(FLOWS, perf=flow_perf) if args.perf else FLOWS
+    for name, make in flows.items():
         if args.only and name != args.only:
             continue
         ok, result = run(args.bin, name, make(), out, args.png)
@@ -458,6 +486,8 @@ def main():
         print('%s %-7s exit=%d asserts=%d fail=%d' % ('PASS' if ok else 'FAIL', name, result['exit'],
                                                       result['passes'], len(result['failures'])))
         for line in result['failures']:
+            print('   ', line)
+        for line in result['timing']:
             print('   ', line)
         for shot, rep in result['shots'].items():
             bad = {k: rep[k] for k in ('overlaps', 'offscreen', 'missing') if rep[k]}

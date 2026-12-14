@@ -5,11 +5,12 @@
  * License: assets/fonts/LICENSES/Montserrat-OFL-1.1.txt
  * Regenerate: python scripts/generate_tutor_spanish_fonts.py
  * Generator: lv_font_conv 1.5.3. Regional glyphs only; ASCII uses LVGL's font.
+ * U+0177 (y-hat) is unhinted so its circumflex stays pointed at small sizes.
  */
 /*******************************************************************************
  * Size: 10 px
  * Bpp: 4
- * Opts: --font assets/fonts/Montserrat-Regular.ttf --size 10 --bpp 4 --format lvgl --symbols áéíóúüñÁÉÍÓÚÜÑ¿¡è²· --no-compress --no-kerning -o src/fonts/montserrat_es_10.c
+ * Opts: --font assets/fonts/Montserrat-Regular.ttf --symbols áéíóúüñÁÉÍÓÚÜÑ¿¡è²· --font <copy of assets/fonts/Montserrat-Regular.ttf> --symbols ŷ --autohint-off --size 10 --bpp 4 --format lvgl --no-compress --no-kerning -o src/fonts/montserrat_es_10.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -124,7 +125,14 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     /* U+00FC "ü" */
     0x0, 0x81, 0x70, 0x0, 0x0, 0x0, 0x1a, 0x0,
     0xb, 0x1a, 0x0, 0xb, 0x1a, 0x0, 0xb, 0xc,
-    0x0, 0x3b, 0x5, 0xa9, 0x8b
+    0x0, 0x3b, 0x5, 0xa9, 0x8b,
+
+    /* U+0177 "ŷ" */
+    0x0, 0x4, 0x0, 0x0, 0x7, 0x58, 0x0, 0x2,
+    0x0, 0x1, 0x10, 0xa1, 0x0, 0x91, 0x3, 0x80,
+    0x19, 0x0, 0xb, 0x8, 0x20, 0x0, 0x47, 0xa0,
+    0x0, 0x0, 0xd4, 0x0, 0x0, 0xb, 0x0, 0x1,
+    0xaa, 0x30, 0x0
 };
 
 
@@ -152,7 +160,8 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 309, .adv_w = 108, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0},
     {.bitmap_index = 330, .adv_w = 100, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0},
     {.bitmap_index = 351, .adv_w = 108, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0},
-    {.bitmap_index = 372, .adv_w = 108, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0}
+    {.bitmap_index = 372, .adv_w = 108, .box_w = 6, .box_h = 7, .ofs_x = 0, .ofs_y = 0},
+    {.bitmap_index = 393, .adv_w = 87, .box_w = 7, .box_h = 10, .ofs_x = -1, .ofs_y = -2}
 };
 
 /*---------------------
@@ -162,15 +171,15 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
 static const uint16_t unicode_list_0[] = {
     0x0, 0x11, 0x16, 0x1e, 0x20, 0x28, 0x2c, 0x30,
     0x32, 0x39, 0x3b, 0x40, 0x47, 0x48, 0x4c, 0x50,
-    0x52, 0x59, 0x5b
+    0x52, 0x59, 0x5b, 0xd6
 };
 
 /*Collect the unicode lists and glyph_id offsets*/
 static const lv_font_fmt_txt_cmap_t cmaps[] =
 {
     {
-        .range_start = 161, .range_length = 92, .glyph_id_start = 1,
-        .unicode_list = unicode_list_0, .glyph_id_ofs_list = NULL, .list_length = 19, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY
+        .range_start = 161, .range_length = 215, .glyph_id_start = 1,
+        .unicode_list = unicode_list_0, .glyph_id_ofs_list = NULL, .list_length = 20, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY
     }
 };
 

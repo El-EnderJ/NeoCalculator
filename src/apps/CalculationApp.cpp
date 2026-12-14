@@ -413,6 +413,20 @@ void CalculationApp::handleKey(const KeyEvent& ev) {
         refreshExpression();
         return;
     }
+    if (semantic == numos::input::SemanticId::definite_integral) {
+        // SHIFT + − on the production keypad (∫ legend): the same template as
+        // Toolbox > Calculus > Definite integral, caret in the lower limit.
+        // The keymap sends it as a semantic with no KeyCode, so without this
+        // branch the physical key was silently dropped.
+        startEntryAfterResult(EntryStart::Fresh);
+        auto integral = vpam::makeDefIntegral();
+        auto* lower = static_cast<vpam::NodeRow*>(integral->child(0));
+        _cursor.insertPrepared(std::move(integral), lower);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
     if (semantic == numos::input::SemanticId::pow10) {
         if (_cursor.insertPowerOfTen()) clearResult();
         _statusBar.update();

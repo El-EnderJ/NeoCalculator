@@ -1,0 +1,28 @@
+# calc_integral_key — the physical ∫ key (SHIFT + −) inserts the definite-
+# integral template in Calculation, RIGHT/LEFT walk its four slots, and
+# ∫_0^1 x^2 dx evaluates to 1/3. Physical keypad path throughout.
+# Run: program --headless --deterministic --quiet --frames 1200 --script <this>
+wait 200
+open_app calculation
+wait 30
+key shift
+key -
+key 0
+key right
+key left
+key right
+key 1
+key right
+key x
+key square
+key right
+key right
+key x
+wait 5
+screenshot out/calc_integral_key_input.ppm
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 1/3
+screenshot out/calc_integral_key_result.ppm
+log "calc_integral_key: done"

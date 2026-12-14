@@ -2056,6 +2056,7 @@ enum class ScriptCmdType : uint8_t {
     AssertEquationsRebuild,
     AssertMatrices,
     TimeKey,
+    AssertRegressionModel,
     EquationsPhysical,
     CalculationPhysical,
     AssertCalcInput,
@@ -2593,6 +2594,11 @@ static bool loadScript(const char* path)
             std::getline(iss >> std::ws, sc.strArg);
             if (sc.strArg.empty()) return scriptErr(path,lineNo,"Calculation argument required");
             sc.type = lc == "assert_calc_input" ? ScriptCmdType::AssertCalcInput : ScriptCmdType::CalculationPhysical;
+        }
+        else if (lc == "assert_regression_model") {
+            if (!(iss >> sc.strArg) || (sc.strArg != "linear" && sc.strArg != "quadratic"))
+                return scriptErr(path,lineNo,"assert_regression_model requires linear|quadratic");
+            sc.type = ScriptCmdType::AssertRegressionModel;
         }
         else if (lc == "assert_equations" || lc == "equations_physical") {
             std::getline(iss >> std::ws, sc.strArg);
@@ -4067,6 +4073,15 @@ static void scriptStepBegin()
             const std::string actual = km.isShift() ? "shift" : km.isAlpha() ? "alpha" : "none";
             if (actual == sc.strArg) assertPass(sc.line,"modifier " + actual);
             else assertFail(sc.line,"modifier " + actual + " expected " + sc.strArg);
+            break;
+        }
+        case ScriptCmdType::AssertRegressionModel: {
+            const bool quadratic = g_regApp &&
+                g_regApp->model() == RegressionEngine::Model::QUADRATIC;
+            const char* actual = !g_regApp ? "none" : quadratic ? "quadratic" : "linear";
+            if (g_mode == AppMode::REGRESSION && sc.strArg == actual)
+                assertPass(sc.line, "regression model " + sc.strArg);
+            else assertFail(sc.line, "regression model expected " + sc.strArg + ", actual " + std::string(actual));
             break;
         }
         case ScriptCmdType::AssertEquationsRebuild:

@@ -248,14 +248,14 @@ void RegressionApp::createEquationTab() {
     lv_obj_set_style_radius(_eqPanel, 0, LV_PART_MAIN);
     lv_obj_remove_flag(_eqPanel, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Model label (toggle with SHIFT)
+    // Model label (EXE switches the model)
     // NOTE: Equation-tab body labels use lv_font_montserrat_14 (the LVGL default
     // body font), NOT stix_math_18. The STIX math font's cmap starts at U+0021,
     // so it has no glyph for U+0020 (space); with LV_USE_FONT_PLACEHOLDER it paints
     // a tofu box at every space. Montserrat has a real space glyph. STIX is kept for
     // the tab bar / data table where it renders fine. (Phase 7E)
     _eqModelLabel = lv_label_create(_eqPanel);
-    lv_label_set_text(_eqModelLabel, "Model: Linear  (SHIFT to toggle)");
+    lv_label_set_text(_eqModelLabel, "Model: Linear  (EXE to switch)");
     lv_obj_set_style_text_font(_eqModelLabel, &lv_font_montserrat_14, LV_PART_MAIN);
     lv_obj_set_style_text_color(_eqModelLabel, lv_color_hex(COL_HINT), LV_PART_MAIN);
     lv_obj_set_pos(_eqModelLabel, 8, 6);
@@ -481,9 +481,9 @@ void RegressionApp::recompute() {
 void RegressionApp::updateEquationDisplay() {
     if (_eqModelLabel) {
         if (_model == RegressionEngine::Model::LINEAR) {
-            lv_label_set_text(_eqModelLabel, "Model: Linear  (SHIFT to toggle)");
+            lv_label_set_text(_eqModelLabel, "Model: Linear  (EXE to switch)");
         } else {
-            lv_label_set_text(_eqModelLabel, "Model: Quadratic  (SHIFT to toggle)");
+            lv_label_set_text(_eqModelLabel, "Model: Quadratic  (EXE to switch)");
         }
     }
 
@@ -847,31 +847,33 @@ void RegressionApp::handleKeyData(const KeyEvent& ev) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// handleKeyEquation — Equation tab (toggle model with SHIFT)
+// handleKeyEquation — Equation tab (EXE switches the model)
 // ════════════════════════════════════════════════════════════════════════════
 
+// WHY: SHIFT never reaches an app. KeySemanticResolver consumes a physical
+// SHIFT press as the modifier, and SystemApp takes SHIFT for every app except
+// Calculation/Calculus. EXE has no other meaning on these two tabs. The
+// physical EXE key arrives as ENTER in the math context and as EXE from the
+// serial bridge, so both are accepted.
+bool RegressionApp::toggleModelKey(const KeyEvent& ev) {
+    if (ev.action != KeyAction::PRESS ||
+        (ev.code != KeyCode::ENTER && ev.code != KeyCode::EXE)) return false;
+    _model = (_model == RegressionEngine::Model::LINEAR)
+             ? RegressionEngine::Model::QUADRATIC
+             : RegressionEngine::Model::LINEAR;
+    recompute();
+    return true;
+}
+
 void RegressionApp::handleKeyEquation(const KeyEvent& ev) {
-    if (ev.code == KeyCode::SHIFT) {
-        // Toggle model
-        _model = (_model == RegressionEngine::Model::LINEAR)
-                 ? RegressionEngine::Model::QUADRATIC
-                 : RegressionEngine::Model::LINEAR;
-        recompute();
-        updateEquationDisplay();
-    }
+    if (toggleModelKey(ev)) updateEquationDisplay();
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// handleKeyGraph — Graph tab (read-only, but can toggle model)
+// handleKeyGraph — Graph tab (read-only; EXE switches the model)
 // ════════════════════════════════════════════════════════════════════════════
 
 void RegressionApp::handleKeyGraph(const KeyEvent& ev) {
-    if (ev.code == KeyCode::SHIFT) {
-        _model = (_model == RegressionEngine::Model::LINEAR)
-                 ? RegressionEngine::Model::QUADRATIC
-                 : RegressionEngine::Model::LINEAR;
-        recompute();
-        updateGraph();
-    }
+    if (toggleModelKey(ev)) updateGraph();
 }
 

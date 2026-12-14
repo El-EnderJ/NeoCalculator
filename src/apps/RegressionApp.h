@@ -16,28 +16,36 @@
 /**
  * RegressionApp.h — Regression analysis application for NumOS.
  *
- * REGRESSION-APP-REVAMP-01. Three tabs on one screen:
- *   Data     — x/y table with a visible focus cell. Type a value, EXE moves
- *              on (x → y → next point); a new row always waits at the end.
- *   Equation — model chips (Linear / Quadratic), the fitted equation typeset
- *              by MathCanvas with no "1x", "x^1", "+ −" or zero terms, and
- *              the coefficients with r / r².
- *   Graph    — scatter + fitted curve on a nice-step grid with tick labels;
- *              LEFT/RIGHT trace the data points.
+ * Four tabs on one screen:
+ *   Data   — table of x (or x₁, x₂, x₃) and y with a visible focus cell. Type
+ *            a value, EXE moves on; a new row always waits at the end. Rows
+ *            with a missing value are skipped by the fit and marked; points
+ *            the fit flags (outlier, high leverage, influential) are marked.
+ *   Model  — model selector (Auto + 11 models), the fitted equation typeset
+ *            by MathCanvas (no "1x", "x^1", "+ −" or zero terms), the
+ *            coefficients and R². EXE opens a list ranking every model.
+ *   Graph  — scatter + fitted curve with optional 95 % bands; FORMAT puts a
+ *            residual plot underneath; LEFT/RIGHT trace the points; typing a
+ *            number predicts y at that x with its 95 % intervals.
+ *   Stats  — fit scores (R², adjusted R², s, AIC, AICc, BIC), a coefficient
+ *            table (estimate, SE, t, p) and the flagged points.
+ *
+ * TOOLS opens the Regression menu: data columns, sorting, clearing, and the
+ * settings (Auto on/off, bands, residual plot), stored in /regression.dat.
+ * Auto is experimental: the first time it is chosen a short warning explains
+ * what it does and that the user decides.
  *
  * UP from the top of a tab focuses the tab strip; LEFT/RIGHT there switch
- * tabs (SHIFT+1 / SHIFT+2 still work). EXE switches the model on Equation and
- * Graph. BACK goes exactly one step back (navigateBack()).
+ * tabs (SHIFT+1 / SHIFT+2 too). BACK goes exactly one step back.
  *
- * Data lives in the app object and persists across app sessions. The table
- * rows are created once per session and the Equation/Graph content once per
- * tab change or model change, never per key.
+ * Fits are computed lazily (when a result tab is shown), never per key.
  */
 
 #pragma once
 
 #include <lvgl.h>
 #include <string>
+#include <vector>
 #include "../ui/StatusBar.h"
 #include "../ui/MathRenderer.h"
 #include "../input/KeyCodes.h"
@@ -57,114 +65,196 @@ public:
     bool navigateBack();
 
     bool isActive() const { return _screen != nullptr; }
-    /** Current fit model (read-only; emulator assertions). */
-    RegressionEngine::Model model() const { return _model; }
+    /** Model in use (Auto resolves to its pick; read-only, emulator assertions). */
+    RegressionEngine::Model model() const;
 
-    /** Read-only emulator assertions, e.g. "tab equation", "points 4",
-     *  "equation y=5x-5", "cell 0 1 4", "focus 1 0", "typing -2.5",
-     *  "status few-points", "tabs-focused 1", "trace 2", "rows 5". */
-    bool debugCheck(const std::string& query, std::string& detail) const;
+    /** Read-only emulator assertions, e.g. "tab model", "model exp",
+     *  "equation y=5x-5", "cell 0 1 4", "overlay models", "flagged 8". */
+    bool debugCheck(const std::string& query, std::string& detail);
 
-    // Draw callbacks (LV_EVENT_DRAW_MAIN_END). WHY: the tab strip, the table
-    // and the model chips are painted from member state into one object each,
-    // instead of ~50 labels/boxes with local styles that would not fit the
-    // 64 KB LVGL pool next to the launcher.
+    // Draw callbacks (LV_EVENT_DRAW_MAIN_END). WHY: tables, lists and plots
+    // are painted from member state into one object each instead of dozens
+    // of labels with local styles, which would not fit the 64 KB LVGL pool.
     void drawPlot(lv_event_t* e);
     void drawTabs(lv_event_t* e);
     void drawTable(lv_event_t* e);
-    void drawChips(lv_event_t* e);
+    void drawSelector(lv_event_t* e);
+    void drawOverlay(lv_event_t* e);
+    void drawStats(lv_event_t* e);
+
+    static constexpr int MAX_ROWS = 50;
+    static constexpr uint32_t FIT_IDLE_MS = 400;
 
 private:
-    enum class Tab : uint8_t { DATA = 0, EQUATION = 1, GRAPH = 2 };
-    static constexpr int NUM_TABS = 3;
-    static constexpr int MAX_ROWS = 20;
+    using Model = RegressionEngine::Model;
+    using Result = RegressionEngine::Result;
+
+    enum class Tab : uint8_t { DATA = 0, MODEL = 1, GRAPH = 2, STATS = 3 };
+    static constexpr int NUM_TABS = 4;
     static constexpr int VISIBLE_ROWS = 7;
-    static constexpr int BUF_LEN = 12;
+    static constexpr int BUF_LEN = 14;
+    static constexpr int NUM_CHOICES = 1 + RegressionEngine::NUM_MODELS;   // Auto + models
+    static constexpr int AUTO = 0;
+
+    enum class Overlay : uint8_t { NONE, MENU, CONFIRM_CLEAR, MODELS, AUTO_WARNING };
 
     /** Why there is no equation (OK when there is one). */
-    enum class Status : uint8_t { OK, FewPoints, SameX, Failed };
+    enum class Status : uint8_t {
+        OK, FewPoints, SameX, DomainX, DomainY, DomainXY, NoConvergence, Collinear, Failed, NeedColumns,
+        AutoNone
+    };
 
     // ── LVGL objects (owned by _screen) ──────────────────────────────────
     lv_obj_t*     _screen = nullptr;
     ui::StatusBar _statusBar;
-    lv_obj_t*     _tabStrip = nullptr;     // drawn: three tabs + underline + rule
+    lv_obj_t*     _tabStrip = nullptr;     // drawn: tabs + underline + rule
     lv_obj_t*     _footer   = nullptr;
     lv_obj_t*     _dataPanel = nullptr;    // drawn: the whole table
+    lv_obj_t*     _overlay = nullptr;      // drawn: menu / model list / warnings
 
-    // Equation / Graph tabs (content rebuilt when shown or when the model changes)
+    // Model / Graph / Stats content (rebuilt when shown or when the model changes)
     lv_obj_t*     _body = nullptr;
-    lv_obj_t*     _chips = nullptr;        // drawn: Linear / Quadratic
+    lv_obj_t*     _selector = nullptr;     // drawn: ◂ model ▸
     lv_obj_t*     _plot = nullptr;
     lv_obj_t*     _info = nullptr;
-    static constexpr int NUM_CANVASES = 5;  // equation + up to 4 statistics
+    lv_obj_t*     _note = nullptr;
+    lv_obj_t*     _statsPanel = nullptr;   // drawn: Stats tab lines
+    static constexpr int NUM_CANVASES = 8; // equation, general form, 6 statistics
     vpam::MathCanvas _canvas[NUM_CANVASES];
     vpam::NodePtr    _node[NUM_CANVASES];
 
     // ── Data (persists across app sessions) ──────────────────────────────
-    double _x[MAX_ROWS] = {};
-    double _y[MAX_ROWS] = {};
-    bool   _hasX[MAX_ROWS] = {};
-    bool   _hasY[MAX_ROWS] = {};
+    // Columns 0..2 hold x₁..x₃, column 3 holds y. Hidden x columns keep their values.
+    static constexpr int YCOL = 3;
+    double _v[4][MAX_ROWS] = {};
+    bool   _has[4][MAX_ROWS] = {};
     int    _rows = 0;                       // rows holding at least one value
+    int    _nx = 1;                         // x columns shown and used (1..3)
+
+    // ── Settings (/regression.dat) ───────────────────────────────────────
+    bool _autoEnabled = true;
+    bool _autoWarned = false;
+    bool _showBand = true;
+    bool _showResid = false;
+    bool _prefsLoaded = false;
 
     // ── Navigation / editing state ───────────────────────────────────────
     Tab  _tab = Tab::DATA;
     bool _tabsFocused = false;
-    int  _row = 0, _col = 0, _top = 0;
+    int  _row = 0, _col = 0, _top = 0;     // _col is a display column (0.._nx)
     bool _typing = false;
     char _buf[BUF_LEN + 1] = {};
     int  _len = 0;
-    bool _confirmClear = false;             // TOOLS on Data: "Clear all data?"
+    Overlay _overlayKind = Overlay::NONE;
+    int  _menuFocus = 0;
+    int  _listFocus = 0, _listTop = 0;
+    int  _listOrder[NUM_CHOICES] = {};
+    int  _listCount = 0;
+    int  _pendingChoice = -1;               // choice waiting behind the Auto warning
     int  _trace = -1;                       // Graph: traced point (sorted order)
+    int  _statsTop = 0;
+    // Graph prediction entry: x (or x₁..x₃) typed on the Graph tab
+    bool   _predicting = false;             // typing an x
+    int    _predictVar = 0;
+    double _predictX[RegressionEngine::MAX_X] = {};
+    bool   _hasPrediction = false;
+    double _predFit = 0, _predConf = 0, _predPred = 0;
+    bool   _predIntervals = false;
 
     // ── Fit ──────────────────────────────────────────────────────────────
-    RegressionEngine::Model  _model = RegressionEngine::Model::LINEAR;
-    RegressionEngine::Result _result{};
-    Status _status = Status::FewPoints;
+    int    _choice = 1;                     // AUTO or 1 + Model
+    bool   _fitsDirty = true;
+    lv_timer_t* _fitTimer = nullptr;          // idle fit for the Data tab's flag badges
+    Result _fits[RegressionEngine::NUM_MODELS];
+    int    _autoPick = -1;
+    RegressionEngine::Sample _samples[MAX_ROWS];
+    int    _sampleRow[MAX_ROWS] = {};       // table row of each sample
     int    _points = 0;                     // complete points used by the fit
-    int    _incomplete = 0;                 // rows with only x or only y
-    double _coef[3] = {};                   // snapped a, b, c shown to the user
-    double _r = 0.0;                        // linear correlation coefficient
+    int    _incomplete = 0;                 // rows with some but not all values
+    Status _status = Status::FewPoints;
+    RegressionEngine::Diagnostics _diag;
+    bool   _hasDiag = false;
+    RegressionEngine::PointInfo _pinfo[MAX_ROWS];
+    double _coef[RegressionEngine::MAX_PARAMS] = {};   // snapped values shown to the user
 
-    // Graph viewport (data units) and the points sorted by x for tracing
+    // Graph viewport (data units) and the samples sorted by x for tracing
     double _vx0 = 0, _vx1 = 1, _vy0 = 0, _vy1 = 1;
+    double _ry = 1;                         // residual plot half-range
     int    _order[MAX_ROWS] = {};
+    static constexpr int BAND_N = 48;
+    double _band[4][BAND_N + 1] = {};       // conf lo/hi, pred lo/hi along x
+    bool   _hasBand = false;
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
-    void styleTabs();
+    void rebuild();
     void clearBody();
     void refreshFooter();
+    void invalidateAll();
 
     // ── Data tab ─────────────────────────────────────────────────────────
+    int  storageCol(int displayCol) const { return displayCol < _nx ? displayCol : YCOL; }
+    bool rowComplete(int r) const;
+    bool rowEmpty(int r) const;
+    bool rowFlagged(int r) const;
     void refreshTable();
     void startTyping(const char* initial);
-    void refreshTypingCell();
+    bool editBuffer(const KeyEvent& ev);
     void commitTyping();
     void cancelTyping();
     void moveFocus(int dr, int dc);
     void advance();
     void deleteRow(int row);
     void compact();
-    void openClear();
-    void closeClear(bool apply);
-    bool rowComplete(int i) const { return _hasX[i] && _hasY[i]; }
+    void sortRows();
+    void setColumns(int nx);
+    void dataChanged();
 
-    // ── Fit / Equation tab ───────────────────────────────────────────────
-    void recompute();
-    void buildEquationTab();
-    vpam::NodePtr equationNode() const;
+    // ── Fit ──────────────────────────────────────────────────────────────
+    void ensureFits();
+    Model effectiveModel() const;
+    const Result& current() const;
+    void computeCurrent();
+    vpam::NodePtr equationNode(bool general, int digits = 6, bool inlineFraction = false) const;
+    void showEquation(int x, int y, int w, int h);
+    void scheduleFits();
+    static void fitTimerCb(lv_timer_t* t);
     std::string equationText() const;
-    void toggleModel();
+    void setChoice(int choice);
+    void cycleChoice(int dir);
+    std::string statusMessage() const;
+
+    // ── Model tab ────────────────────────────────────────────────────────
+    void buildModelTab();
 
     // ── Graph tab ────────────────────────────────────────────────────────
     void buildGraphTab();
     void computeViewport();
+    void computeBand();
     void refreshGraphInfo();
+    void commitPrediction();
+
+    // ── Stats tab ────────────────────────────────────────────────────────
+    struct StatLine;
+    void buildStatsTab();
+    int  statsLineCount() const;
+    void buildStatsLines(std::vector<StatLine>& out) const;
+
+    // ── Overlays ─────────────────────────────────────────────────────────
+    void openOverlay(Overlay kind);
+    void closeOverlay();
+    void openModelList();
+    void keyOverlay(const KeyEvent& ev);
+    void menuActivate(int dir);
+
+    // ── Settings ─────────────────────────────────────────────────────────
+    void loadPrefs();
+    void savePrefs() const;
 
     // ── Keys ─────────────────────────────────────────────────────────────
     void keyTabs(const KeyEvent& ev);
     void keyData(const KeyEvent& ev);
-    void keyEquation(const KeyEvent& ev);
+    void keyModel(const KeyEvent& ev);
     void keyGraph(const KeyEvent& ev);
+    void keyStats(const KeyEvent& ev);
 };

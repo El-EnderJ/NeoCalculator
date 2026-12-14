@@ -86,6 +86,7 @@
 #ifdef NATIVE_SIM
 
 #ifdef __APPLE__
+#include <chrono>
 #include <malloc/malloc.h>
 #endif
 #include <SDL2/SDL.h>
@@ -2054,6 +2055,7 @@ enum class ScriptCmdType : uint8_t {
     CalculusSemantic,
     AssertEquationsRebuild,
     AssertMatrices,
+    TimeKey,
     EquationsPhysical,
     CalculationPhysical,
     AssertCalcInput,
@@ -2606,6 +2608,18 @@ static bool loadScript(const char* path)
         else if (lc == "assert_modifier" || lc == "calculus_semantic") {
             if (!(iss >> sc.strArg)) return scriptErr(path,lineNo,"value required");
             sc.type = lc == "assert_modifier" ? ScriptCmdType::AssertModifier : ScriptCmdType::CalculusSemantic;
+        }
+        else if (lc == "time_key") {
+            // Emulator-only timing probe: one physical key press+release, then
+            // a forced full LVGL refresh. Prints KEY_TIME|name|handle_us|refresh_us.
+            std::string name;
+            if (!(iss >> name)) return scriptErr(path, lineNo, "time_key requires a key name");
+            const KeyCode kc = scriptNameToKeyCode(name);
+            if (kc == KeyCode::NONE || !numos::input::physicalRouteFor(kc).found)
+                return scriptErr(path, lineNo, "time_key: key not on the production keypad");
+            sc.type = ScriptCmdType::TimeKey;
+            sc.key = kc;
+            sc.strArg = name;
         }
         else if (lc == "assert_matrices") {
             std::getline(iss >> std::ws, sc.strArg);
@@ -4059,6 +4073,21 @@ static void scriptStepBegin()
             if (g_equationsApp && g_equationsApp->debugAssert(sc.strArg)) assertPass(sc.line,"Equations " + sc.strArg);
             else assertFail(sc.line,"Equations mismatch: " + sc.strArg);
             break;
+        case ScriptCmdType::TimeKey: {
+            using Clock = std::chrono::steady_clock;
+            const auto route = numos::input::physicalRouteFor(sc.key);
+            const auto t0 = Clock::now();
+            latchPhysicalModifiers(route);
+            dispatchPhysical(route.row, route.col, KeyAction::PRESS);
+            dispatchPhysical(route.row, route.col, KeyAction::RELEASE);
+            const auto t1 = Clock::now();
+            lv_refr_now(nullptr);
+            const auto t2 = Clock::now();
+            std::printf("KEY_TIME|%s|%s|handle_us=%lld|refresh_us=%lld\n", sc.strArg.c_str(), activeAppName(),
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count()),
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1).count()));
+            break;
+        }
         case ScriptCmdType::AssertMatrices: {
             std::string detail;
             if (g_mode == AppMode::MATRICES && g_matricesApp && g_matricesApp->debugCheck(sc.strArg, detail))

@@ -65,11 +65,18 @@ Never pass `--flash-mode qio` while merging or writing an image at offset zero.
 | `0x00000000` | `bootloader.bin` | before `0x8000` |
 | `0x00008000` | `partitions.bin` | one 4 KiB sector |
 | `0x0000e000` | `boot_app0.bin` / initial OTA data | 8 KiB `otadata` partition |
-| `0x00010000` | production `firmware.bin` | 6,400 KiB `app0` partition |
+| `0x00010000` | production `firmware.bin` | 12,800 KiB `app0` partition |
 | `0x00c90000` | optional `littlefs.bin` | 3,456 KiB filesystem partition |
 
-The 16 MB partition layout remains unchanged: two 6,400 KiB OTA application
-slots, a 3,456 KiB filesystem partition, and a 64 KiB coredump partition.
+The 16 MB partition layout is the project table `numos_16MB.csv`: one
+12,800 KiB application slot (NumOS has no OTA), a 3,456 KiB filesystem
+partition, and a 64 KiB coredump partition. It replaced the framework's
+`default_16MB.csv`, whose second 6,400 KiB OTA slot was never used; every other
+partition kept its offset and size, so LittleFS survives the change.
+
+A board still carrying `default_16MB.csv` needs one full upload (which writes
+the new partition table) before the application-only path below: its `app0`
+is only 6,400 KiB.
 
 ## Build and package
 

@@ -29,7 +29,7 @@ FLASH_COMPONENTS = (
     ("bootloader.bin", 0x000000, 0x008000),
     ("partitions.bin", 0x008000, 0x001000),
     ("boot_app0.bin", 0x00E000, 0x002000),
-    ("firmware.bin", 0x010000, 0x640000),
+    ("firmware.bin", 0x010000, 0xC80000),
 )
 
 

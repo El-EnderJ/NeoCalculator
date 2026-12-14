@@ -575,6 +575,8 @@ void RegressionApp::loadPrefs() {
     if (_prefsLoaded) return;
     _prefsLoaded = true;
 #if REGRESSION_HAS_FS
+    // exists() first: opening or removing a missing file logs an [E] line.
+    if (!LittleFS.exists(PREFS_PATH)) return;
     auto file = LittleFS.open(PREFS_PATH, "r");
     if (!file) return;   // first run: defaults
     uint8_t rec[8] = {};
@@ -597,13 +599,13 @@ void RegressionApp::savePrefs() const {
                             static_cast<uint8_t>((_autoEnabled ? 1 : 0) | (_autoWarned ? 2 : 0) |
                                                  (_showBand ? 4 : 0) | (_showResid ? 8 : 0)),
                             0, 0};
-    LittleFS.remove(PREFS_TEMP);
+    if (LittleFS.exists(PREFS_TEMP)) LittleFS.remove(PREFS_TEMP);
     auto file = LittleFS.open(PREFS_TEMP, "w");
     if (!file) return;
     const bool complete = file.write(rec, sizeof(rec)) == sizeof(rec);
     file.close();
     if (!complete) { LittleFS.remove(PREFS_TEMP); return; }
-    LittleFS.remove(PREFS_PATH);
+    if (LittleFS.exists(PREFS_PATH)) LittleFS.remove(PREFS_PATH);
     LittleFS.rename(PREFS_TEMP, PREFS_PATH);
 #endif
 }

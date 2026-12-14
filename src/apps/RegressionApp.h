@@ -43,6 +43,8 @@ public:
     void handleKey(const KeyEvent& ev);
 
     bool isActive() const { return _screen != nullptr; }
+    /** Current fit model (read-only; emulator assertions). */
+    RegressionEngine::Model model() const { return _model; }
 
 private:
     // ── Tabs ─────────────────────────────────────────────────────────────
@@ -132,4 +134,6 @@ private:
     void handleKeyData(const KeyEvent& ev);
     void handleKeyEquation(const KeyEvent& ev);
     void handleKeyGraph(const KeyEvent& ev);
+    /** EXE on the Equation/Graph tabs switches Linear <-> Quadratic. */
+    bool toggleModelKey(const KeyEvent& ev);
 };

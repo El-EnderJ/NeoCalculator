@@ -759,6 +759,12 @@ double RegressionEngine::tCrit95(int df) {
 bool RegressionEngine::diagnose(const Result& r, const Sample* s, size_t n, Diagnostics& d) {
     d = Diagnostics();
     if (!r.ok || !s || n != static_cast<size_t>(r.n) || r.model == Model::MEDMED) return false;
+    // EXP and POWER are fitted by least squares on ln y. The y-space Wald
+    // recipe below does not describe that estimator: against ln-y OLS (delta
+    // method) and against least squares in y it gave SE, p and bands off by
+    // up to 1000x (2026-12 validation). Until ln-y inference exists, they get
+    // none, like Med-Med.
+    if (r.model == Model::EXP || r.model == Model::POWER) return false;
     const int k = r.params;
     if (!r.hasS || n <= static_cast<size_t>(k)) return false;
     // Frame: centre and scale every predictor (ln x for LN/POWER).
@@ -836,8 +842,7 @@ bool RegressionEngine::diagnose(const Result& r, const Sample* s, size_t n, Diag
     const double s2 = r.s * r.s;
     d.df = static_cast<int>(n) - k;
     d.tcrit = tCrit95(d.df);
-    d.approximate = r.model == Model::EXP || r.model == Model::POWER || r.model == Model::SIN ||
-                    r.model == Model::LOGISTIC;
+    d.approximate = r.model == Model::SIN || r.model == Model::LOGISTIC;
     for (int j = 0; j < k; ++j) {
         double v = 0;
         for (int a = 0; a < k; ++a)

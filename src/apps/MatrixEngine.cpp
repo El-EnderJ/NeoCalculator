@@ -16,7 +16,7 @@
 /**
  * MatrixEngine.cpp — Matrix algebra engine.
  *
- * Implements: Add, Subtract, Multiply, Determinant, Inverse.
+ * Implements: Add, Subtract, Multiply, Determinant, Inverse, Transpose.
  * All operations use static allocation (no dynamic memory).
  * Division-by-zero guards are included for determinant/inverse.
  */
@@ -26,21 +26,43 @@
 #include <cstring>
 
 // ════════════════════════════════════════════════════════════════════════════
+// Shared helpers
+// ════════════════════════════════════════════════════════════════════════════
+
+MatrixEngine::Result MatrixEngine::fail(Status status, const char* message) {
+    Result res;
+    res.status = status;
+    res.error = message;
+    return res;
+}
+
+// WHY: an overflowing product used to come back as ok with inf/nan entries,
+// which the UI then printed as "inf". Refuse it as a result instead.
+MatrixEngine::Result MatrixEngine::finish(Result res) {
+    bool finite = std::isfinite(res.scalar);
+    for (int r = 0; r < res.mat.rows; ++r)
+        for (int c = 0; c < res.mat.cols; ++c)
+            finite = finite && std::isfinite(res.mat.data[r][c]);
+    if (!finite) return fail(Status::NotFinite, "Result Too Large");
+    res.ok = true;
+    res.status = Status::Ok;
+    res.error = nullptr;
+    return res;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // Add — C = A + B
 // ════════════════════════════════════════════════════════════════════════════
 
 MatrixEngine::Result MatrixEngine::add(const Matrix& A, const Matrix& B) {
+    if (!validSize(A) || !validSize(B)) return fail(Status::InvalidSize, "Invalid Size");
+    if (A.rows != B.rows || A.cols != B.cols) return fail(Status::SizeMismatch, "Dimension Error");
     Result res;
-    if (A.rows != B.rows || A.cols != B.cols) {
-        res.error = "Dimension Error";
-        return res;
-    }
-    res.ok = true;
     res.mat = Matrix(A.rows, A.cols);
     for (int r = 0; r < A.rows; ++r)
         for (int c = 0; c < A.cols; ++c)
             res.mat.data[r][c] = A.data[r][c] + B.data[r][c];
-    return res;
+    return finish(res);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -48,17 +70,14 @@ MatrixEngine::Result MatrixEngine::add(const Matrix& A, const Matrix& B) {
 // ════════════════════════════════════════════════════════════════════════════
 
 MatrixEngine::Result MatrixEngine::subtract(const Matrix& A, const Matrix& B) {
+    if (!validSize(A) || !validSize(B)) return fail(Status::InvalidSize, "Invalid Size");
+    if (A.rows != B.rows || A.cols != B.cols) return fail(Status::SizeMismatch, "Dimension Error");
     Result res;
-    if (A.rows != B.rows || A.cols != B.cols) {
-        res.error = "Dimension Error";
-        return res;
-    }
-    res.ok = true;
     res.mat = Matrix(A.rows, A.cols);
     for (int r = 0; r < A.rows; ++r)
         for (int c = 0; c < A.cols; ++c)
             res.mat.data[r][c] = A.data[r][c] - B.data[r][c];
-    return res;
+    return finish(res);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -66,16 +85,9 @@ MatrixEngine::Result MatrixEngine::subtract(const Matrix& A, const Matrix& B) {
 // ════════════════════════════════════════════════════════════════════════════
 
 MatrixEngine::Result MatrixEngine::multiply(const Matrix& A, const Matrix& B) {
+    if (!validSize(A) || !validSize(B)) return fail(Status::InvalidSize, "Matrix Too Large");
+    if (A.cols != B.rows) return fail(Status::InnerMismatch, "Dimension Error");
     Result res;
-    if (A.cols != B.rows) {
-        res.error = "Dimension Error";
-        return res;
-    }
-    if (A.rows > MAX_DIM || B.cols > MAX_DIM) {
-        res.error = "Matrix Too Large";
-        return res;
-    }
-    res.ok = true;
     res.mat = Matrix(A.rows, B.cols);
     for (int r = 0; r < A.rows; ++r)
         for (int c = 0; c < B.cols; ++c) {
@@ -84,7 +96,21 @@ MatrixEngine::Result MatrixEngine::multiply(const Matrix& A, const Matrix& B) {
                 sum += A.data[r][k] * B.data[k][c];
             res.mat.data[r][c] = sum;
         }
-    return res;
+    return finish(res);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Transpose — C = A^T
+// ════════════════════════════════════════════════════════════════════════════
+
+MatrixEngine::Result MatrixEngine::transpose(const Matrix& A) {
+    if (!validSize(A)) return fail(Status::InvalidSize, "Invalid Size");
+    Result res;
+    res.mat = Matrix(A.cols, A.rows);
+    for (int r = 0; r < A.rows; ++r)
+        for (int c = 0; c < A.cols; ++c)
+            res.mat.data[c][r] = A.data[r][c];
+    return finish(res);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -92,25 +118,35 @@ MatrixEngine::Result MatrixEngine::multiply(const Matrix& A, const Matrix& B) {
 // ════════════════════════════════════════════════════════════════════════════
 
 MatrixEngine::Result MatrixEngine::determinant(const Matrix& A) {
+    if (!validSize(A)) return fail(Status::InvalidSize, "Invalid Size");
+    if (A.rows != A.cols) return fail(Status::NotSquare, "Not Square");
     Result res;
-    if (A.rows != A.cols) {
-        res.error = "Not Square";
-        return res;
-    }
-    if (A.rows < 1 || A.rows > MAX_DIM) {
-        res.error = "Invalid Size";
-        return res;
-    }
+    res.scalar = snappedDet(A);
+    return finish(res);
+}
 
-    // Copy to mutable temp
+// WHY: cofactor expansion is exact for small integer entries (no division),
+// but rounding leaves values such as 6.7e-17 for singular decimal matrices.
+// |det| is bounded by the product of the row lengths (Hadamard); a value
+// within kSingularTolerance of that bound means the rows are dependent to
+// 12 significant digits. The bound scales with the matrix, so 1e-13*I is
+// regular while 1e6 * [[1,2,3],[4,5,6],[7,8,9]] is singular.
+double MatrixEngine::snappedDet(const Matrix& A) {
+    const int n = A.rows;
     double temp[MAX_DIM][MAX_DIM];
-    for (int r = 0; r < A.rows; ++r)
-        for (int c = 0; c < A.cols; ++c)
+    double bound = 1.0;
+    for (int r = 0; r < n; ++r) {
+        double length = 0.0;
+        for (int c = 0; c < n; ++c) {
             temp[r][c] = A.data[r][c];
-
-    res.ok = true;
-    res.scalar = det(temp, A.rows);
-    return res;
+            length = std::hypot(length, A.data[r][c]);
+        }
+        bound *= length;
+    }
+    const double value = det(temp, n);
+    if (!std::isfinite(value)) return value;
+    if (value == 0.0 || std::fabs(value) <= kSingularTolerance * bound) return 0.0;  // never -0
+    return value;
 }
 
 double MatrixEngine::det(double m[MAX_DIM][MAX_DIM], int n) {
@@ -150,16 +186,16 @@ void MatrixEngine::getMinor(const double src[MAX_DIM][MAX_DIM],
 // ════════════════════════════════════════════════════════════════════════════
 
 MatrixEngine::Result MatrixEngine::inverse(const Matrix& A) {
-    Result res;
-    if (A.rows != A.cols) {
-        res.error = "Not Square";
-        return res;
-    }
-    int n = A.rows;
-    if (n < 1 || n > MAX_DIM) {
-        res.error = "Invalid Size";
-        return res;
-    }
+    if (!validSize(A)) return fail(Status::InvalidSize, "Invalid Size");
+    if (A.rows != A.cols) return fail(Status::NotSquare, "Not Square");
+    const int n = A.rows;
+
+    // WHY: the old absolute pivot threshold (1e-12) inverted scaled singular
+    // matrices into garbage and refused tiny regular ones. Singularity is now
+    // the same relative test that determinant() reports.
+    const double d = snappedDet(A);
+    if (!std::isfinite(d)) return fail(Status::NotFinite, "Result Too Large");
+    if (d == 0.0) return fail(Status::Singular, "Singular Matrix");
 
     // Build augmented matrix [A | I]
     double aug[MAX_DIM][MAX_DIM * 2];
@@ -184,11 +220,7 @@ MatrixEngine::Result MatrixEngine::inverse(const Matrix& A) {
             }
         }
 
-        // Check for singular matrix
-        if (maxVal < 1e-12) {
-            res.error = "Singular Matrix";
-            return res;
-        }
+        if (maxVal == 0.0) return fail(Status::Singular, "Singular Matrix");
 
         // Swap rows if needed
         if (pivotRow != col) {
@@ -214,11 +246,11 @@ MatrixEngine::Result MatrixEngine::inverse(const Matrix& A) {
     }
 
     // Extract inverse from augmented matrix
-    res.ok = true;
+    Result res;
     res.mat = Matrix(n, n);
     for (int r = 0; r < n; ++r)
         for (int c = 0; c < n; ++c)
             res.mat.data[r][c] = aug[r][n + c];
 
-    return res;
+    return finish(res);
 }

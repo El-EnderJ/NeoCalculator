@@ -1639,8 +1639,8 @@ void NodeMatrix::calculateLayout(const FontMetrics& fm) {
     _rowAscents.fill(0);
     _rowDescents.fill(0);
     const auto mc = MathConstantsProvider(fm.emSize);
-    _horizontalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(2)));
-    _verticalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(2)));
+    _horizontalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(static_cast<int8_t>(_horizontalMu))));
+    _verticalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(static_cast<int8_t>(_verticalMu))));
     for (uint8_t row = 0; row < _rows; ++row) {
         for (uint8_t column = 0; column < _columns; ++column) {
             MathNode* value = cell(row, column);

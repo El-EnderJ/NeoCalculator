@@ -26,7 +26,7 @@ key 1
 key 6
 key exe
 assert_regression points 4
-# SHIFT+2 = F2: Model tab. The default model is Linear.
+# SHIFT+1..4 open Data, Model, Graph, Stats. SHIFT+2: Model; the default is Linear.
 key shift
 key 2
 wait 30
@@ -41,9 +41,9 @@ key left
 assert_regression_model linear
 key right
 assert_regression_model quadratic
-# SHIFT+2 again: Graph tab, drawn with the model chosen on the Model tab.
+# SHIFT+3: Graph tab, drawn with the model chosen on the Model tab.
 key shift
-key 2
+key 3
 wait 30
 assert_regression tab graph
 assert_regression_model quadratic
@@ -54,14 +54,14 @@ assert_regression overlay models
 key back
 assert_regression overlay none
 assert_regression_model quadratic
-# Back to the Model tab (SHIFT+1 = F1), switch, and the Graph follows.
+# Back to the Model tab (SHIFT+2), switch, and the Graph (SHIFT+3) follows.
 key shift
-key 1
+key 2
 wait 30
 key left
 assert_regression_model linear
 key shift
-key 2
+key 3
 wait 30
 assert_regression tab graph
 assert_regression_model linear

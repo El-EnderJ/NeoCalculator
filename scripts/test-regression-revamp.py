@@ -70,11 +70,9 @@ class Flow:
             self.point(x, y)
 
     def tab(self, name):
-        """SHIFT+1 / SHIFT+2 from anywhere (not typing): F1 / F2."""
+        """SHIFT+1..4 (soft keys F1..F4): Data, Model, Graph, Stats directly."""
         order = ['data', 'model', 'graph', 'stats']
-        target = order.index(name)
-        self.key('shift 1', 'shift 1', 'shift 1')        # back to Data
-        self.key(*(['shift 2'] * target))
+        self.key('shift %d' % (order.index(name) + 1))
         self.lines.append('wait 20')
         self.check('tab ' + name)
 
@@ -481,6 +479,45 @@ def flow_long():
     return f
 
 
+def flow_line():
+    """The y = x data set: SHIFT+n tabs, shape tags, readable general forms."""
+    f = Flow()
+    f.type('0'); f.key('exe'); f.type('0')
+    f.key('shift 2')                  # mid-entry: the cell is kept, Model opens
+    f.lines.append('wait 20')
+    f.check('tab model', 'rows 1')
+    f.key('shift 1')
+    f.lines.append('wait 20')
+    f.check('tab data')
+    f.key('down left')                # the y cell was committed: next row, x column
+    f.points([('1', '1'), ('2', '2'), ('3', '3')])
+    f.check('points 4')
+    for n, name in ((4, 'stats'), (3, 'graph'), (1, 'data'), (2, 'model'), (4, 'stats'), (2, 'model')):
+        f.key('shift %d' % n)
+        f.lines.append('wait 10')
+        f.check('tab ' + name)
+    f.key('exe')
+    f.check('overlay models')
+    f.shot('A0-list-line')
+    f.key('back')
+    names = ['linear', 'quadratic', 'cubic', 'quartic', 'medmed', 'ln', 'exp', 'power', 'sin', 'logistic', 'multiple']
+    for i, name in enumerate(names):
+        if i:
+            f.key('right')
+        f.check('model ' + name)
+        f.shot('A1-general-%02d-%s' % (i, name))
+    f.key('left left')                # multiple → sin
+    f.check('model sin')
+    f.tab('graph')
+    f.shot('A2-graph-sin')
+    f.tab('model')
+    f.key('right')
+    f.check('model logistic')
+    f.tab('graph')
+    f.shot('A3-graph-logistic')
+    return f
+
+
 def flow_menu():
     f = Flow()
     f.points(GROWTH)
@@ -542,7 +579,7 @@ def flow_back():
     return f
 
 
-FLOWS = {'main': flow_main, 'models': flow_models, 'curves': flow_curves, 'outlier': flow_outlier,
+FLOWS = {'line': flow_line, 'main': flow_main, 'models': flow_models, 'curves': flow_curves, 'outlier': flow_outlier,
          'multi': flow_multi, 'edit': flow_edit, 'errors': flow_errors, 'long': flow_long, 'menu': flow_menu,
          'back': flow_back}
 

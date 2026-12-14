@@ -45,6 +45,7 @@
 
 #include <lvgl.h>
 #include <string>
+#include <initializer_list>
 #include <vector>
 #include "../ui/StatusBar.h"
 #include "../ui/MathRenderer.h"
@@ -164,6 +165,7 @@ private:
     // ── Fit ──────────────────────────────────────────────────────────────
     int    _choice = 1;                     // AUTO or 1 + Model
     bool   _fitsDirty = true;
+    bool _eqWide = false;                     // Graph header equation took the whole row
     lv_timer_t* _fitTimer = nullptr;          // idle fit for the Data tab's flag badges
     Result _fits[RegressionEngine::NUM_MODELS];
     int    _autoPick = -1;
@@ -216,7 +218,8 @@ private:
     const Result& current() const;
     void computeCurrent();
     vpam::NodePtr equationNode(bool general, int digits = 6, bool inlineFraction = false) const;
-    void showEquation(int x, int y, int w, int h);
+    int showEquation(int slot, bool general, int x, int y, int h, std::initializer_list<int> widths);
+    std::string selectorName() const;
     void scheduleFits();
     static void fitTimerCb(lv_timer_t* t);
     std::string equationText() const;

@@ -68,6 +68,7 @@ constexpr uint32_t GRID        = 0xEEEEEE;
 constexpr uint32_t AXIS        = 0x9E9E9E;
 constexpr uint32_t FLAG        = 0xFFB300;   // flagged point (outlier / influence)
 constexpr uint32_t FLAG_TEXT   = 0x4E342E;
+constexpr uint32_t WARN_TEXT   = 0xA15C00;   // amber text on white (shape warnings)
 
 constexpr int SCREEN_W = 320;
 constexpr int TAB_Y = 26, TAB_H = 22, TAB_W = 80;
@@ -80,7 +81,7 @@ constexpr int TABLE_X = 34, TABLE_R = 312;
 constexpr int HEAD_H = 18, ROW_Y0 = 22, ROW_H = 21;
 
 // Graph plot geometry (plot object coordinates)
-constexpr int PLOT_W = 308, PLOT_H = 142;
+constexpr int PLOT_W = 308, PLOT_H = 140;
 constexpr int PLOT_L = 34, PLOT_R = PLOT_W - 8;
 
 // Stats tab
@@ -472,9 +473,9 @@ const char* noteShape(RE::Shape s) {
 
 const char* shortShape(RE::Shape s) {
     switch (s) {
-        case RE::Shape::NoLevelling:   return "no S-bend in data";
-        case RE::Shape::UnderOneCycle: return "under one cycle";
-        case RE::Shape::Aliased:       return "aliased period";
+        case RE::Shape::NoLevelling:   return "no S-bend";
+        case RE::Shape::UnderOneCycle: return "under 1 cycle";
+        case RE::Shape::Aliased:       return "period too short";
         default:                       return "";
     }
 }
@@ -1310,22 +1311,25 @@ void RegressionApp::drawSelector(lv_event_t* e) {
     drawBox(layer, a.x1, a.y1, a.x2, a.y2, ACCENT, 12);
     drawText(layer, "\xE2\x97\x82", prose(14), 0xFFFFFF, LV_TEXT_ALIGN_LEFT, a.x1 + 7, a.y1 + 4, a.x1 + 20, a.y2);
     drawText(layer, "\xE2\x96\xB8", prose(14), 0xFFFFFF, LV_TEXT_ALIGN_RIGHT, a.x2 - 20, a.y1 + 4, a.x2 - 7, a.y2);
-    std::string name = _choice == AUTO
-        ? std::string("Auto") + (_autoPick >= 0 ? std::string(": ") + RE::name(static_cast<Model>(_autoPick)) : "")
-        : RE::name(effectiveModel());
+    const std::string name = selectorName();
     const int avail = (a.x2 - a.x1) - 40;
     const lv_font_t* font = textWidth(name.c_str(), prose(14)) <= avail ? prose(14) : prose(12);
     drawText(layer, name.c_str(), font, 0xFFFFFF, LV_TEXT_ALIGN_CENTER, a.x1 + 20, a.y1 + (font == prose(14) ? 4 : 5),
              a.x2 - 20, a.y2);
 }
 
+std::string RegressionApp::selectorName() const {
+    return _choice == AUTO
+        ? std::string("Auto") + (_autoPick >= 0 ? std::string(": ") + RE::name(static_cast<Model>(_autoPick)) : "")
+        : RE::name(effectiveModel());
+}
+
 void RegressionApp::buildModelTab() {
-    _selector = drawnObject(_body, 4, 2, 152, 24, selectorDrawCb, this);
-    // The model's general form, next to the selector.
-    _node[1] = equationNode(true);
-    createCanvas(_canvas[1], _body, 158, 0, 160, 28, MathStyle::SCRIPT);
-    _canvas[1].setExpression(asRow(_node[1]), nullptr);
-    fitStyle(_canvas[1]);
+    // The pill is as wide as its name (arrows + padding: 44 px); the model's
+    // general form gets the rest of the row, so it can stay at full size.
+    const int pillW = std::max(104, std::min(152, textWidth(selectorName().c_str(), prose(14)) + 44));
+    _selector = drawnObject(_body, 4, 2, pillW, 24, selectorDrawCb, this);
+    showEquation(1, true, pillW + 8, 0, 28, {SCREEN_W - pillW - 10});
 
     if (_status != Status::OK) {
         auto* message = text(_body, statusMessage().c_str(), prose(14), TEXT);
@@ -1345,7 +1349,7 @@ void RegressionApp::buildModelTab() {
     const Model m = effectiveModel();
 
     // Fitted equation, centred.
-    showEquation(0, 29, SCREEN_W, 40);
+    showEquation(0, false, 0, 29, 40, {SCREEN_W});
     centerCanvas(_canvas[0], _node[0].get(), 0, SCREEN_W);
 
     box(_body, 6, 70, 308, 1, RULE);
@@ -1459,42 +1463,52 @@ void RegressionApp::computeBand() {
     }
 }
 
-// The fitted equation in _canvas[0], as large as it fits: 6 significant
-// digits, else 4 at the same size; a stacked fraction (logistic) that is too
-// tall goes inline, c/(1 + a·e^(−bx)), before anything steps down a size. The
-// parameter rows always keep all 6 digits.
-void RegressionApp::showEquation(int x, int y, int w, int h) {
-    struct Try { int digits; MathStyle style; bool inlineFraction; };
-    static const Try tries[] = {
-        {SHOW_DIGITS, MathStyle::TEXT, false},     {EQ_SHORT_DIGITS, MathStyle::TEXT, false},
-        {SHOW_DIGITS, MathStyle::TEXT, true},      {EQ_SHORT_DIGITS, MathStyle::TEXT, true},
-        // A stacked fraction in script style sets its terms in scriptscript:
-        // inline script reads larger, so it goes first.
-        {SHOW_DIGITS, MathStyle::SCRIPT, true},    {EQ_SHORT_DIGITS, MathStyle::SCRIPT, true},
-        {SHOW_DIGITS, MathStyle::SCRIPT, false},   {EQ_SHORT_DIGITS, MathStyle::SCRIPT, false},
-        {EQ_SHORT_DIGITS, MathStyle::SCRIPTSCRIPT, true}};
+// An equation in _canvas[slot], as large as it can be read. Full text size
+// first: 6 significant digits at each allowed width, then 4, then (logistic)
+// the fraction inline as c/(1 + a·e^(−bx)), which is far shorter than a
+// stacked fraction. Only then script size, inline first: a stacked fraction in
+// script style sets its terms in scriptscript. The parameter rows always keep
+// all 6 digits. Returns the width used.
+int RegressionApp::showEquation(int slot, bool general, int x, int y, int h, std::initializer_list<int> widths) {
     const bool hasFraction = effectiveModel() == Model::LOGISTIC;
-    for (const Try& t : tries) {
-        const bool last = &t == &tries[sizeof(tries) / sizeof(tries[0]) - 1];
-        if (t.inlineFraction && !hasFraction && !last) continue;
-        if (_canvas[0].obj()) detach(_canvas[0]);
-        _node[0] = equationNode(false, t.digits, t.inlineFraction && hasFraction);
-        createCanvas(_canvas[0], _body, x, y, w, h, t.style);
-        _canvas[0].setExpression(asRow(_node[0]), nullptr);
-        lv_obj_update_layout(_canvas[0].obj());
-        if (!_canvas[0].hasHorizontalOverflow() && !_canvas[0].hasVerticalOverflow()) return;
-    }
+    const int digitsList[2] = {SHOW_DIGITS, EQ_SHORT_DIGITS};
+    const int nDigits = general ? 1 : 2;   // the general form has no numbers
+    MathCanvas& canvas = _canvas[slot];
+    auto attempt = [&](int w, int digits, bool inlineFraction, MathStyle style) {
+        if (canvas.obj()) detach(canvas);
+        _node[slot] = equationNode(general, digits, inlineFraction);
+        createCanvas(canvas, _body, x, y, w, h, style);
+        canvas.setExpression(asRow(_node[slot]), nullptr);
+        lv_obj_update_layout(canvas.obj());
+        return !canvas.hasHorizontalOverflow() && !canvas.hasVerticalOverflow();
+    };
+    // Precision before width: 6 digits on a wider row beat 4 beside R² (4
+    // digits of a years polynomial, 1994007 → 1.994×10⁶, mislead).
+    for (int inl = 0; inl < (hasFraction ? 2 : 1); ++inl)
+        for (int d = 0; d < nDigits; ++d)
+            for (int w : widths)
+                if (attempt(w, digitsList[d], inl == 1, MathStyle::TEXT)) return w;
+    for (int inl = hasFraction ? 1 : 0; inl >= 0; --inl)
+        for (int d = 0; d < nDigits; ++d)
+            for (int w : widths)
+                if (attempt(w, digitsList[d], inl == 1, MathStyle::SCRIPT)) return w;
+    const int widest = *(widths.end() - 1);
+    attempt(widest, digitsList[nDigits - 1], hasFraction, MathStyle::SCRIPTSCRIPT);
+    return widest;
 }
 
 void RegressionApp::buildGraphTab() {
     computeViewport();
     computeBand();
+    _eqWide = false;
     if (_status == Status::OK) {
-        showEquation(0, 0, 196, 26);
+        // Beside R² when it fits at full size; else the whole row, and R²
+        // stays on the Model and Stats tabs.
+        _eqWide = showEquation(0, false, 0, 0, 28, {196, SCREEN_W}) > 196;
     }
     _info = text(_body, "", prose(12), TEXT);
     lv_label_set_long_mode(_info, LV_LABEL_LONG_MODE_DOTS);
-    _plot = box(_body, 6, 26, PLOT_W, PLOT_H, 0xFFFFFF);
+    _plot = box(_body, 6, 28, PLOT_W, PLOT_H, 0xFFFFFF);
     lv_obj_set_style_border_width(_plot, 1, 0);
     lv_obj_set_style_border_color(_plot, lv_color_hex(RULE), 0);
     lv_obj_add_event_cb(_plot, plotDrawCb, LV_EVENT_DRAW_MAIN_END, this);
@@ -1505,6 +1519,7 @@ void RegressionApp::refreshGraphInfo() {
     if (!_info) return;
     const bool readout = _trace >= 0 || _predicting || _hasPrediction || _status != Status::OK;
     if (_canvas[0].obj()) setHidden(_canvas[0].obj(), readout);
+    setHidden(_info, !readout && _eqWide);
     lv_obj_set_size(_info, readout ? 304 : 112, lv_font_get_line_height(prose(12)));   // one line: DOTS truncates
     lv_obj_set_style_text_align(_info, readout ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_pos(_info, readout ? 8 : 200, 6);
@@ -1989,7 +2004,10 @@ void RegressionApp::drawOverlay(lv_event_t* e) {
                     drawText(layer, "auto", prose(10), ACCENT, LV_TEXT_ALIGN_LEFT, tagX + 2, y + 4, tagX + 40, y + 17);
                     tagX += 26;
                 }
-                if (usable && r.shape != RE::Shape::Ok) drawDot(layer, tagX + 4, y + 9, 3, FLAG);
+                // Why the curve is doubtful, in words (Stats has the full sentence).
+                if (usable && r.shape != RE::Shape::Ok)
+                    drawText(layer, shortShape(r.shape), prose(10), WARN_TEXT, LV_TEXT_ALIGN_LEFT, tagX + 4, y + 4,
+                             X + 186, y + 17);
                 if (!usable) {
                     char why[40];
                     switch (r.status) {
@@ -2135,11 +2153,28 @@ void RegressionApp::handleKey(const KeyEvent& ev) {
     if (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT) return;
     scheduleFits();   // still typing: push the idle fit back
     if (_overlayKind != Overlay::NONE) { keyOverlay(ev); return; }
-    // Tab shortcuts: SHIFT+1 / SHIFT+2 (F1/F2) and GRAPH; TOOLS opens the menu.
+    // Tab shortcuts: SHIFT+1..4 (soft keys F1..F4) open Data, Model, Graph and
+    // Stats directly, even mid-entry: a typed cell is kept as with EXE, an
+    // unfinished prediction is dropped. GRAPH cycles; TOOLS opens the menu.
+    if (ev.action == KeyAction::PRESS) {
+        int target = -1;
+        switch (ev.code) {
+            case KeyCode::F1: target = 0; break;
+            case KeyCode::F2: target = 1; break;
+            case KeyCode::F3: target = 2; break;
+            case KeyCode::F4: target = 3; break;
+            default: break;
+        }
+        if (target >= 0) {
+            if (_typing) { commitTyping(); dataChanged(); }
+            if (_predicting) { _predicting = false; _len = 0; _buf[0] = '\0'; }
+            _tabsFocused = false;
+            showTab(static_cast<Tab>(target));
+            return;
+        }
+    }
     if (!_typing && !_predicting && ev.action == KeyAction::PRESS) {
         const int t = static_cast<int>(_tab);
-        if (ev.code == KeyCode::F1) { _tabsFocused = false; if (t > 0) showTab(static_cast<Tab>(t - 1)); return; }
-        if (ev.code == KeyCode::F2) { _tabsFocused = false; if (t < NUM_TABS - 1) showTab(static_cast<Tab>(t + 1)); return; }
         if (ev.code == KeyCode::GRAPH) { _tabsFocused = false; showTab(static_cast<Tab>((t + 1) % NUM_TABS)); return; }
         if (ev.code == KeyCode::TOOLBOX) { _menuFocus = 0; openOverlay(Overlay::MENU); return; }
     }

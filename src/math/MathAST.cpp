@@ -197,6 +197,20 @@ static inline AxisDelimiterGeometry parenthesisGeometry(
     return out;
 }
 
+// Absolute-value bars follow the child's ink like the "|" glyph would: a
+// little above and below the ink, never shorter than a plain | (0.72 em up,
+// 0.22 em down). An axis-reflected box made |2| twice as tall as the 2.
+static inline AxisDelimiterGeometry barGeometry(
+        const LayoutResult& content, const FontMetrics& fm) {
+    AxisDelimiterGeometry out;
+    out.ascent = fm.coordinate(std::max<int32_t>(layoutInkAscentPx(content) + 2,
+                                                 (fm.emSize * 72 + 50) / 100));
+    out.descent = fm.coordinate(std::max<int32_t>(layoutInkDescentPx(content) + 2,
+                                                  (fm.emSize * 22 + 50) / 100));
+    out.height = fm.coordinate(out.ascent + out.descent);
+    return out;
+}
+
 static inline int16_t delimiterVerticalPadPx(
         const LayoutResult& content, const FontMetrics& fm) {
     const int16_t contentMinH = MathConstantsProvider(fm.emSize).delimitedSubFormulaMinHeight();
@@ -700,6 +714,7 @@ void NodeParen::calculateLayout(const FontMetrics& fm) {
     const int16_t padPx = delimiterVerticalPadPx(cl, fm);
     AxisDelimiterGeometry geom = (_delimKind == DelimKind::Paren || _delimKind == DelimKind::Bracket)
         ? parenthesisGeometry(cl, fm)
+        : _delimKind == DelimKind::Bar ? barGeometry(cl, fm)
         : symmetricAxisDelimiterGeometry(cl, fm, padPx);
     _parenWidth = assembledDelimiterWidthPx(geom, fm, leftCp());
 

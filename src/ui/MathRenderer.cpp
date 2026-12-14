@@ -103,6 +103,7 @@ static void drawStrokedDelimiter(lv_layer_t* layer, int16_t x,
     const int16_t H = static_cast<int16_t>(yBottom - yTop);
     if (H <= 0) return;
     const auto geometry = vectorDelimiterGeometry(H, emSizePx, delimCp);
+    const int16_t slotX = x;
     const int16_t stroke = geometry.stroke;
     const int16_t bulge = geometry.span;
     // WHY: the inputs bound ink, not segment centerlines. Rounded caps must
@@ -115,8 +116,8 @@ static void drawStrokedDelimiter(lv_layer_t* layer, int16_t x,
     auto vbar = [&](int16_t vx) { strokeSeg(layer, vx, yTop, vx, yBottom, stroke, color); };
 
     switch (delimCp) {
-        case 0x007C: {  // |
-            vbar(static_cast<int16_t>(x + bulge / 2));
+        case 0x007C: {  // | — centred in its slot (see vectorDelimiterGeometry)
+            vbar(static_cast<int16_t>(slotX + geometry.width / 2));
             break;
         }
         case 0x007B:    // {

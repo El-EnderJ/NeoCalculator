@@ -1,0 +1,65 @@
+# regression_model_switch — EXE switches Linear <-> Quadratic on the Equation
+# and Graph tabs through the physical keypad path (SHIFT is the modifier and
+# never reaches the app). Data: (1,1) (2,4) (3,9) (4,16), i.e. y = x^2.
+# Run: program --headless --deterministic --quiet --frames 1200 --script <this>
+wait 200
+open_app Regression
+wait 60
+assert_app Regression
+key 1
+key exe
+key right
+key 1
+key exe
+key left
+key ac
+key down
+key 2
+key exe
+key right
+key 4
+key exe
+key left
+key ac
+key down
+key 3
+key exe
+key right
+key 9
+key exe
+key left
+key ac
+key down
+key 4
+key exe
+key right
+key 1
+key 6
+key exe
+# SHIFT+2 = F2: Equation tab. The default model is Linear.
+key shift
+key 2
+wait 30
+assert_regression_model linear
+screenshot out/regression_model_linear.ppm
+key exe
+wait 30
+assert_regression_model quadratic
+screenshot out/regression_model_quadratic.ppm
+key exe
+assert_regression_model linear
+key exe
+assert_regression_model quadratic
+# SHIFT+2 again: Graph tab. EXE switches the model there too.
+key shift
+key 2
+wait 30
+key exe
+wait 30
+assert_regression_model linear
+screenshot out/regression_model_graph_linear.ppm
+key exe
+wait 30
+assert_regression_model quadratic
+screenshot out/regression_model_graph_quadratic.ppm
+log "regression_model_switch: done"

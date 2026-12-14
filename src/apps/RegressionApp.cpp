@@ -2473,6 +2473,7 @@ void RegressionApp::buildStatsLines(std::vector<StatLine>& out) const {
             line(LineKind::Coef, TEXT, {name, fmt(est), dash, dash, dash});
     }
     if (m == Model::MEDMED) note(MUTED, "Med-Med is a resistant line: no SE, t or p");
+    else if (m == Model::EXP || m == Model::POWER) note(MUTED, "No SE, t, p or bands for this model yet");
     else if (!_hasDiag) note(MUTED, "SE, t and p need more points than coefficients");
     else {
         if (_diag.approximate) note(MUTED, "Linearised (approximate) SE, t and p");
@@ -2596,6 +2597,7 @@ bool RegressionApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "auto-enabled") return expectFlag(_autoEnabled);
     if (what == "auto-warned") return expectFlag(_autoWarned);
     if (what == "band") return expectFlag(_showBand);
+    if (what == "inference") { ensureFits(); return expectFlag(_hasDiag); }
     if (what == "resid") return expectFlag(_showResid);
     if (what == "r2") {
         ensureFits();

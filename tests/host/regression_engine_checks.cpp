@@ -241,19 +241,23 @@ int main() {
         check(RegressionEngine::fit(M::MULTI, s3.data(), 3, 2).status == RegressionEngine::Status::FewPoints,
               "multi three points refused");
     }
-    {   // D4: exponential, Wald inference at the log-linear estimate.
+    {   // D4: exponential fitted on ln y; no inference for it yet.
         const std::vector<P> d4 = {{0, 3.153813289128072}, {1, 4.075871240903734}, {2, 5.998783879357323},
                                    {3, 7.909218663101922}, {4, 11.875782412907489}, {5, 16.29687663185626},
                                    {6, 22.14132359344635}, {7, 32.91465321257171}};
         const auto s4 = toS(d4);
         const R r = RegressionEngine::fit(M::EXP, s4.data(), s4.size());
         D d;
-        check(RegressionEngine::diagnose(r, s4.data(), s4.size(), d) && d.approximate && !d.lnRow0, "D4 diagnose");
+        check(!RegressionEngine::diagnose(r, s4.data(), s4.size(), d), "D4 exp has no SE/t/p");
         val("D4 a", r.p[0], 3.0200668150620573, 1e-10);
         val("D4 b", r.p[1], 1.4003333730190224, 1e-10);
-        val("D4 se a", d.se[0], 0.161522427603124, 1e-6);
-        val("D4 se b", d.se[1], 0.012184517101427, 1e-6);
-        val("D4 p b", d.pval[1], 2.925818059723701e-11, 1e-5, 1e-25);
+        const R rp = RegressionEngine::fit(M::POWER, s4.data() + 1, s4.size() - 1);
+        check(rp.ok && !RegressionEngine::diagnose(rp, s4.data() + 1, s4.size() - 1, d), "D4 power has no SE/t/p");
+        PI info[8];
+        RegressionEngine::pointInfo(r, d, s4.data(), s4.size(), info);
+        int lev = 0;
+        for (int i = 0; i < 8; ++i) lev += info[i].highLeverage + info[i].influential;
+        check(lev == 0 && info[0].leverage == 0.0, "D4 exp: residual flags only");
     }
     {   // Med-Med has no inference; its outlier is still flagged from s.
         const auto s5 = toS(mmOut);
@@ -287,8 +291,8 @@ int main() {
               near(RegressionEngine::evaluate(r, 2005), 5 * std::pow(1.6, 5), 1e-9), "exp years, a below 1e-99", d);
         const auto ss = toS(ey);
         D dg;
-        check(RegressionEngine::diagnose(r, ss.data(), ss.size(), dg) && dg.lnRow0 && near(dg.est[0], r.lnA, 1e-12),
-              "exp years reports ln a");
+        check(!RegressionEngine::diagnose(r, ss.data(), ss.size(), dg) && RegressionEngine::aExtreme(r) &&
+              std::isfinite(r.lnA), "exp years keeps ln a");
     }
     {
         const auto ly = sample(1995, 2025, 16, [](double x) { return 1000 / (1 + 50 * std::exp(-0.5 * (x - 2000))); });

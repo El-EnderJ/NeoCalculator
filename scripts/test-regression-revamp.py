@@ -198,8 +198,8 @@ def flow_models():
     f.check('overlay none', 'choice auto')
     f.tab('stats')
     f.shot('23-stats-exp')
-    # numpy: Wald at the log-linear estimate on the rounded data.
-    f.check('se 1 0.0121916297', 'pval 1 2.93620449e-11')
+    # Fitted on ln y: no SE/t/p or bands until ln-y inference exists.
+    f.check('inference 0')
     f.tab('graph')
     f.shot('24-graph-exp-band')
     return f

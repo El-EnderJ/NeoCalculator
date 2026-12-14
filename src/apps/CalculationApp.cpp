@@ -401,6 +401,18 @@ void CalculationApp::handleKey(const KeyEvent& ev) {
         refreshExpression();
         return;
     }
+    if (semantic == numos::input::SemanticId::absolute_value) {
+        // SHIFT + √ on the production keypad: the same |□| template as
+        // Toolbox > Absolute value, caret inside the bars.
+        startEntryAfterResult(EntryStart::Fresh);
+        auto bars = vpam::makeParen(nullptr, vpam::DelimKind::Bar);
+        auto* inside = static_cast<vpam::NodeRow*>(bars->child(0));
+        _cursor.insertPrepared(std::move(bars), inside);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
     if (semantic == numos::input::SemanticId::pow10) {
         if (_cursor.insertPowerOfTen()) clearResult();
         _statusBar.update();

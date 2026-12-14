@@ -622,6 +622,23 @@ void MathCanvas::setTraceLabel(const char* label) {
 #endif
 }
 
+void MathCanvas::setFontFaces(const lv_font_t* normal, const lv_font_t* small,
+                              const lv_font_t* scriptScript) {
+    if (!normal || !small || !scriptScript) return;
+    const MathStyle style = _fmNormal.style;
+    _fontNormal = normal;
+    _fontSmall = small;
+    _fontScriptScript = scriptScript;
+    // Same profile chain as the constructor, for the new faces.
+    _fmSmall  = metricsFromFont(_fontSmall);
+    _fmScriptScript = metricsFromFont(_fontScriptScript);
+    _fmSmall.scriptLevel = 1;
+    _fmScriptScript.scriptLevel = 2;
+    _fmSmall.script = &_fmScriptScript;
+    _fmScriptScript.script = nullptr;
+    setMathStyle(style);
+}
+
 void MathCanvas::setMathStyle(MathStyle style) {
     // WHY: setMathStyle must bind the same physical font in all three paths.
     // Recreate the base profile only here (outside the geometry hot path), so

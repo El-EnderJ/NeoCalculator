@@ -85,6 +85,7 @@ int16_t nominalMathEmSizeForFont(const lv_font_t* font) {
     if (font == &stix_math_18) return kStixPrimaryMathEmPx;
     if (font == &stix_math_12) return kStixScriptMathEmPx;
     if (font == &stix_math_8) return kStixScriptScriptMathEmPx;
+    if (font == &stix_math_14) return 14;
     return font ? static_cast<int16_t>(font->line_height) : kStixPrimaryMathEmPx;
 }
 

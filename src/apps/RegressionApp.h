@@ -218,7 +218,8 @@ private:
     const Result& current() const;
     void computeCurrent();
     vpam::NodePtr equationNode(bool general, int digits = 6, bool inlineFraction = false) const;
-    int showEquation(int slot, bool general, int x, int y, int h, std::initializer_list<int> widths);
+    int showEquation(int slot, int x, int y, int h, std::initializer_list<int> widths);
+    void showGeneralForm(int x, int y, int w, int h);
     std::string selectorName() const;
     void scheduleFits();
     static void fitTimerCb(lv_timer_t* t);

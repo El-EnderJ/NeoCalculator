@@ -69,6 +69,7 @@ constexpr uint32_t AXIS        = 0x9E9E9E;
 constexpr uint32_t FLAG        = 0xFFB300;   // flagged point (outlier / influence)
 constexpr uint32_t FLAG_TEXT   = 0x4E342E;
 constexpr uint32_t WARN_TEXT   = 0xA15C00;   // amber text on white (shape warnings)
+constexpr uint32_t GENERAL_INK = 0x8A8A8A;   // the general form: lighter than MUTED labels
 
 constexpr int SCREEN_W = 320;
 constexpr int TAB_Y = 26, TAB_H = 22, TAB_W = 80;
@@ -84,9 +85,13 @@ constexpr int HEAD_H = 18, ROW_Y0 = 22, ROW_H = 21;
 constexpr int PLOT_W = 308, PLOT_H = 140;
 constexpr int PLOT_L = 34, PLOT_R = PLOT_W - 8;
 
+// Model tab: the selector row (pill + general form)
+constexpr int MODEL_ROW_H = 34;
+
 // Stats tab
 constexpr int STAT_LINE_H = 17;
 constexpr int STAT_VISIBLE = (CONTENT_H - 4) / STAT_LINE_H;
+constexpr int STAT_TEXT_W = 300;   // a note line: x 8 .. 308, clear of the scroll bar
 
 // Overlays
 constexpr int LIST_ROW_H = 18, LIST_Y0 = 20;
@@ -1328,8 +1333,8 @@ void RegressionApp::buildModelTab() {
     // The pill is as wide as its name (arrows + padding: 44 px); the model's
     // general form gets the rest of the row, so it can stay at full size.
     const int pillW = std::max(104, std::min(152, textWidth(selectorName().c_str(), prose(14)) + 44));
-    _selector = drawnObject(_body, 4, 2, pillW, 24, selectorDrawCb, this);
-    showEquation(1, true, pillW + 8, 0, 28, {SCREEN_W - pillW - 10});
+    _selector = drawnObject(_body, 4, (MODEL_ROW_H - 24) / 2, pillW, 24, selectorDrawCb, this);
+    showGeneralForm(pillW + 8, 0, SCREEN_W - pillW - 10, MODEL_ROW_H);
 
     if (_status != Status::OK) {
         auto* message = text(_body, statusMessage().c_str(), prose(14), TEXT);
@@ -1349,14 +1354,14 @@ void RegressionApp::buildModelTab() {
     const Model m = effectiveModel();
 
     // Fitted equation, centred.
-    showEquation(0, false, 0, 29, 40, {SCREEN_W});
+    showEquation(0, 0, MODEL_ROW_H + 1, 38, {SCREEN_W});
     centerCanvas(_canvas[0], _node[0].get(), 0, SCREEN_W);
 
-    box(_body, 6, 70, 308, 1, RULE);
+    box(_body, 6, 74, 308, 1, RULE);
     char count[24];
     std::snprintf(count, sizeof(count), "n = %d", _points);
     _info = text(_body, count, prose(12), MUTED);
-    lv_obj_set_pos(_info, 8, 73);
+    lv_obj_set_pos(_info, 8, 76);
     std::string note;
     auto add = [&](const std::string& part) { if (!note.empty()) note += " \xC2\xB7 "; note += part; };
     if (res.shape != RE::Shape::Ok) add(noteShape(res.shape));
@@ -1372,7 +1377,7 @@ void RegressionApp::buildModelTab() {
         lv_obj_set_size(_note, 236, lv_font_get_line_height(prose(12)));
         lv_label_set_long_mode(_note, LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_style_text_align(_note, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_pos(_note, 78, 73);
+        lv_obj_set_pos(_note, 78, 76);
     }
 
     // Coefficients, then the fit measure; two columns, three rows.
@@ -1397,8 +1402,8 @@ void RegressionApp::buildModelTab() {
         appendAll(asRow(row), valueNode(slots[i].value));
         const int c = 2 + static_cast<int>(i);
         _node[c] = std::move(row);
-        createCanvas(_canvas[c], _body, 2 + (static_cast<int>(i) % 2) * 156, 90 + (static_cast<int>(i) / 2) * 26,
-                     154, 26, MathStyle::TEXT);
+        createCanvas(_canvas[c], _body, 2 + (static_cast<int>(i) % 2) * 156, 92 + (static_cast<int>(i) / 2) * 25,
+                     154, 25, MathStyle::TEXT);
         _canvas[c].setExpression(asRow(_node[c]), nullptr);
         fitStyle(_canvas[c]);
     }
@@ -1463,20 +1468,19 @@ void RegressionApp::computeBand() {
     }
 }
 
-// An equation in _canvas[slot], as large as it can be read. Full text size
-// first: 6 significant digits at each allowed width, then 4, then (logistic)
-// the fraction inline as c/(1 + a·e^(−bx)), which is far shorter than a
-// stacked fraction. Only then script size, inline first: a stacked fraction in
-// script style sets its terms in scriptscript. The parameter rows always keep
-// all 6 digits. Returns the width used.
-int RegressionApp::showEquation(int slot, bool general, int x, int y, int h, std::initializer_list<int> widths) {
+// The fitted equation in _canvas[slot], as large as it can be read. Full text
+// size first: 6 significant digits at each allowed width, then 4, then
+// (logistic) the fraction inline as c/(1 + a·e^(−bx)), which is far shorter
+// than a stacked fraction. Only then script size, inline first: a stacked
+// fraction in script style sets its terms in scriptscript. The parameter rows
+// always keep all 6 digits. Returns the width used.
+int RegressionApp::showEquation(int slot, int x, int y, int h, std::initializer_list<int> widths) {
     const bool hasFraction = effectiveModel() == Model::LOGISTIC;
     const int digitsList[2] = {SHOW_DIGITS, EQ_SHORT_DIGITS};
-    const int nDigits = general ? 1 : 2;   // the general form has no numbers
     MathCanvas& canvas = _canvas[slot];
     auto attempt = [&](int w, int digits, bool inlineFraction, MathStyle style) {
         if (canvas.obj()) detach(canvas);
-        _node[slot] = equationNode(general, digits, inlineFraction);
+        _node[slot] = equationNode(false, digits, inlineFraction);
         createCanvas(canvas, _body, x, y, w, h, style);
         canvas.setExpression(asRow(_node[slot]), nullptr);
         lv_obj_update_layout(canvas.obj());
@@ -1485,16 +1489,37 @@ int RegressionApp::showEquation(int slot, bool general, int x, int y, int h, std
     // Precision before width: 6 digits on a wider row beat 4 beside R² (4
     // digits of a years polynomial, 1994007 → 1.994×10⁶, mislead).
     for (int inl = 0; inl < (hasFraction ? 2 : 1); ++inl)
-        for (int d = 0; d < nDigits; ++d)
+        for (int digits : digitsList)
             for (int w : widths)
-                if (attempt(w, digitsList[d], inl == 1, MathStyle::TEXT)) return w;
+                if (attempt(w, digits, inl == 1, MathStyle::TEXT)) return w;
     for (int inl = hasFraction ? 1 : 0; inl >= 0; --inl)
-        for (int d = 0; d < nDigits; ++d)
+        for (int digits : digitsList)
             for (int w : widths)
-                if (attempt(w, digitsList[d], inl == 1, MathStyle::SCRIPT)) return w;
+                if (attempt(w, digits, inl == 1, MathStyle::SCRIPT)) return w;
     const int widest = *(widths.end() - 1);
-    attempt(widest, digitsList[nDigits - 1], hasFraction, MathStyle::SCRIPTSCRIPT);
+    attempt(widest, EQ_SHORT_DIGITS, hasFraction, MathStyle::SCRIPTSCRIPT);
     return widest;
+}
+
+// The model's general form in _canvas[1]: grey and a size below the fitted
+// equation, so it reads as the template rather than the result, and always
+// a real stacked fraction. A smaller face only if the row is too narrow.
+void RegressionApp::showGeneralForm(int x, int y, int w, int h) {
+    // 14 px: at 15 px and up the renderer takes its 18 px parentheses, too
+    // big for sin(bx + c) at that size.
+    struct Faces { const lv_font_t* text; const lv_font_t* script; };
+    static const Faces faces[] = {{&stix_math_14, &stix_math_12}, {&stix_math_12, &stix_math_8}};
+    MathCanvas& canvas = _canvas[1];
+    for (const Faces& face : faces) {
+        if (canvas.obj()) detach(canvas);
+        _node[1] = equationNode(true);
+        createCanvas(canvas, _body, x, y, w, h, MathStyle::TEXT);
+        canvas.setFontFaces(face.text, face.script, &stix_math_8);
+        canvas.setExpression(asRow(_node[1]), nullptr);
+        canvas.setHighlightNode(_node[1].get(), lv_color_hex(GENERAL_INK));
+        lv_obj_update_layout(canvas.obj());
+        if (!canvas.hasHorizontalOverflow() && !canvas.hasVerticalOverflow()) return;
+    }
 }
 
 void RegressionApp::buildGraphTab() {
@@ -1504,7 +1529,7 @@ void RegressionApp::buildGraphTab() {
     if (_status == Status::OK) {
         // Beside R² when it fits at full size; else the whole row, and R²
         // stays on the Model and Stats tabs.
-        _eqWide = showEquation(0, false, 0, 0, 28, {196, SCREEN_W}) > 196;
+        _eqWide = showEquation(0, 0, 0, 28, {196, SCREEN_W}) > 196;
     }
     _info = text(_body, "", prose(12), TEXT);
     lv_label_set_long_mode(_info, LV_LABEL_LONG_MODE_DOTS);
@@ -1812,7 +1837,7 @@ void RegressionApp::drawStats(lv_event_t* e) {
             case LineKind::Title:
                 drawText(layer, l.c[0].c_str(), prose(14), ACCENT, LV_TEXT_ALIGN_LEFT, a.x1 + 8, y, a.x1 + 200, y + 16);
                 if (!l.c[1].empty())
-                    drawText(layer, l.c[1].c_str(), prose(10), ACCENT, LV_TEXT_ALIGN_RIGHT, a.x1 + 200, y + 3, a.x1 + 312, y + 16);
+                    drawText(layer, l.c[1].c_str(), prose(12), ACCENT, LV_TEXT_ALIGN_RIGHT, a.x1 + 200, y + 1, a.x1 + 312, y + 16);
                 break;
             case LineKind::Cells: {
                 // Grid columns when the cells fit them; a long cell ("adj. R² =
@@ -1838,11 +1863,11 @@ void RegressionApp::drawStats(lv_event_t* e) {
             }
             case LineKind::Head: case LineKind::Coef: {
                 const uint32_t col = l.kind == LineKind::Head ? MUTED : color;
-                const lv_font_t* font = l.kind == LineKind::Head ? prose(10) : prose(12);
+                const lv_font_t* font = prose(12);
                 drawText(layer, l.c[0].c_str(), font, col, LV_TEXT_ALIGN_LEFT, a.x1 + coefX[0], y + 1, a.x1 + 60, y + 16);
                 for (int c = 1; c < 5; ++c)
                     drawText(layer, l.c[c].c_str(), font, col, LV_TEXT_ALIGN_RIGHT, a.x1 + coefX[c - 1] + (c == 1 ? 30 : 4),
-                             y + (l.kind == LineKind::Head ? 3 : 1), a.x1 + coefX[c], y + 16);
+                             y + 1, a.x1 + coefX[c], y + 16);
                 if (l.kind == LineKind::Head) drawHLine(layer, a.x1 + 8, a.x1 + 310, y + 15, RULE);
                 break;
             }
@@ -1850,7 +1875,7 @@ void RegressionApp::drawStats(lv_event_t* e) {
                 drawHLine(layer, a.x1 + 8, a.x1 + 310, y + 8, RULE);
                 break;
             case LineKind::Note:
-                drawText(layer, l.c[0].c_str(), prose(10), color, LV_TEXT_ALIGN_LEFT, a.x1 + 8, y + 3, a.x1 + 316, y + 16);
+                drawText(layer, l.c[0].c_str(), prose(12), color, LV_TEXT_ALIGN_LEFT, a.x1 + 8, y + 1, a.x1 + 8 + STAT_TEXT_W, y + 16);
                 break;
             case LineKind::Flag:
                 for (int c = 0; c < 5; ++c)
@@ -2399,10 +2424,26 @@ void RegressionApp::buildStatsLines(std::vector<StatLine>& out) const {
         for (const auto& c : cells) if (i < 5) l.c[i++] = c;
         out.push_back(std::move(l));
     };
+    // A note longer than the panel continues on the next line, split between
+    // words: the 12 px face, not a smaller one.
+    auto note = [&](uint32_t color, const std::string& text) {
+        std::string rest = text;
+        while (!rest.empty()) {
+            size_t cut = rest.size();
+            while (textWidth(rest.substr(0, cut).c_str(), prose(12)) > STAT_TEXT_W) {
+                const size_t space = rest.rfind(' ', cut - 1);
+                if (space == std::string::npos || space == 0) break;
+                cut = space;
+            }
+            line(LineKind::Note, color, {rest.substr(0, cut)});
+            const size_t next = rest.find_first_not_of(' ', cut);
+            rest = next == std::string::npos ? std::string() : rest.substr(next);
+        }
+    };
     const std::string dash = "\xE2\x80\x94";
     line(LineKind::Title, ACCENT, {_choice == AUTO ? std::string("Auto: ") + RE::name(m) : RE::name(m),
                                    _choice == AUTO ? "experimental" : ""});
-    if (_status != Status::OK) { line(LineKind::Note, TEXT, {statusMessage()}); return; }
+    if (_status != Status::OK) { note(TEXT, statusMessage()); return; }
     const int k = r.params;
     char buf[48];
     std::snprintf(buf, sizeof(buf), "n = %d", r.n);
@@ -2414,10 +2455,10 @@ void RegressionApp::buildStatsLines(std::vector<StatLine>& out) const {
                                  r.hasR ? "r = " + fmt(r.r) : ""});
     line(LineKind::Cells, TEXT, {"AIC = " + fmt(r.aic, 5), "AICc = " + (r.hasAicc ? fmt(r.aicc, 5) : dash),
                                  "BIC = " + fmt(r.bic, 5)});
-    if (r.shape != RE::Shape::Ok) line(LineKind::Note, ACCENT, {shapeMessage(r.shape)});
+    if (r.shape != RE::Shape::Ok) note(ACCENT, shapeMessage(r.shape));
     if (_incomplete > 0) {
         std::snprintf(buf, sizeof(buf), "%d incomplete row%s ignored", _incomplete, _incomplete == 1 ? "" : "s");
-        line(LineKind::Note, ACCENT, {buf});
+        note(ACCENT, buf);
     }
     line(LineKind::Rule, RULE, {});
     line(LineKind::Head, MUTED, {"", "estimate", "SE", "t", "p"});
@@ -2431,11 +2472,12 @@ void RegressionApp::buildStatsLines(std::vector<StatLine>& out) const {
         else
             line(LineKind::Coef, TEXT, {name, fmt(est), dash, dash, dash});
     }
-    if (m == Model::MEDMED) line(LineKind::Note, MUTED, {"Med-Med is a resistant line: no SE, t or p"});
-    else if (!_hasDiag) line(LineKind::Note, MUTED, {"SE, t and p need more points than coefficients"});
+    if (m == Model::MEDMED) note(MUTED, "Med-Med is a resistant line: no SE, t or p");
+    else if (!_hasDiag) note(MUTED, "SE, t and p need more points than coefficients");
     else {
-        if (_diag.approximate) line(LineKind::Note, MUTED, {"Linearised (approximate) SE, t and p"});
-        line(LineKind::Note, MUTED, {"t and p test each coefficient = 0; 95% intervals use t"});
+        if (_diag.approximate) note(MUTED, "Linearised (approximate) SE, t and p");
+        note(MUTED, "t and p test each coefficient = 0");
+        note(MUTED, "95% intervals use the t distribution");
     }
     line(LineKind::Rule, RULE, {});
     line(LineKind::Cells, TEXT, {"Flagged points"});
@@ -2457,9 +2499,10 @@ void RegressionApp::buildStatsLines(std::vector<StatLine>& out) const {
         line(LineKind::Flag, TEXT, {buf, "e* " + fmt(p.stud, 3), _hasDiag ? "h " + fmt(p.leverage, 2) : "",
                                     _hasDiag ? "D " + fmt(p.cook, 2) : "", why});
     }
-    if (!flagged) line(LineKind::Note, MUTED, {"No outliers or influential points"});
-    line(LineKind::Note, MUTED, {"e*: studentised residual   h: leverage   D: Cook's distance"});
-    line(LineKind::Note, MUTED, {"Flags: |e*| > 2,  h > 2k/n,  D > 4/n"});
+    if (!flagged) note(MUTED, "No outliers or influential points");
+    note(MUTED, "e*: studentised residual,  h: leverage");
+    note(MUTED, "D: Cook's distance");
+    note(MUTED, "Flags: |e*| > 2,  h > 2k/n,  D > 4/n");
 }
 
 // ════════════════════════════════════════════════════════════════════════════

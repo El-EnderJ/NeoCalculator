@@ -79,6 +79,11 @@ public:
     void setExpression(NodeRow* root, const CursorController* ctrl);
 
     void setMathStyle(MathStyle style);
+    /// Opt-in faces for a secondary formula, set a step below text size: the
+    /// base font and the fonts of its first and second script levels. The
+    /// default (STIX 18/12/8) is untouched unless this is called. Call it
+    /// before setExpression; the current MathStyle is kept.
+    void setFontFaces(const lv_font_t* normal, const lv_font_t* small, const lv_font_t* scriptScript);
     void setAutoHeightEnabled(bool enabled);
     void setTraceLabel(const char* label);
     LayoutStatus layoutStatus() const { return _layoutStatus; }

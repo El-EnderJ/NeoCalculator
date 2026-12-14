@@ -173,9 +173,10 @@ USB-to-UART bridge and the normal upload path remains native USB.
 
 ## Flash and partition contract
 
-The production target preserves the pinned framework
-`default_16MB.csv` layout. This task does not introduce OTA behavior; the two
-existing app slots remain present but NumOS does not add an OTA workflow.
+The production target uses the project table `numos_16MB.csv`. NumOS has no
+OTA workflow, so the framework `default_16MB.csv` second app slot (`app1`,
+`0x650000`, never used) is given to `app0`. NVS, the OTA selector, LittleFS and
+coredump keep the offsets and sizes of the framework layout.
 
 | Region/payload | Offset | Size / upper bound | End |
 |---|---:|---:|---:|
@@ -183,8 +184,7 @@ existing app slots remain present but NumOS does not add an OTA workflow.
 | partition table | `0x008000` | one 4 KiB sector | `0x009000` |
 | NVS | `0x009000` | `0x005000` | `0x00E000` |
 | OTA selector / `boot_app0.bin` | `0x00E000` | `0x002000` | `0x010000` |
-| `app0` / normal firmware | `0x010000` | `0x640000` (6,553,600 bytes) | `0x650000` |
-| `app1` retained existing slot | `0x650000` | `0x640000` | `0xC90000` |
+| `app0` / normal firmware | `0x010000` | `0xC80000` (13,107,200 bytes) | `0xC90000` |
 | LittleFS (`spiffs` partition subtype) | `0xC90000` | `0x360000` | `0xFF0000` |
 | coredump | `0xFF0000` | `0x010000` | `0x1000000` |
 

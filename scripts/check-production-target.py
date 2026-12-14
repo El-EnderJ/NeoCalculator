@@ -27,6 +27,9 @@ def require(condition: bool, message: str) -> None:
 
 
 def find_partition_table(name: str) -> Path:
+    # A project table (numos_16MB.csv) first, as PlatformIO resolves it.
+    if (ROOT / name).is_file():
+        return ROOT / name
     roots = []
     configured = os.environ.get("PLATFORMIO_CORE_DIR")
     if configured:
@@ -43,7 +46,7 @@ def find_partition_table(name: str) -> Path:
         )
         if candidate.is_file():
             return candidate
-    raise AssertionError(f"cannot locate pinned framework partition table {name}")
+    raise AssertionError(f"cannot locate partition table {name}")
 
 
 def parse_size(value: str) -> int:
@@ -65,8 +68,7 @@ def validate_partitions(path: Path) -> None:
     expected = {
         "nvs": (0x009000, 0x005000),
         "otadata": (0x00E000, 0x002000),
-        "app0": (0x010000, 0x640000),
-        "app1": (0x650000, 0x640000),
+        "app0": (0x010000, 0xC80000),
         "spiffs": (0xC90000, 0x360000),
         "coredump": (0xFF0000, 0x010000),
     }
@@ -114,7 +116,7 @@ def main() -> int:
             "pinned Arduino QIO boot/runtime contract changed")
     require(build["f_flash"] == "80000000L", "flash frequency must be 80 MHz")
     require(upload["flash_size"] == "16MB", "manifest must report 16 MB flash")
-    require(upload["maximum_size"] == 0x640000,
+    require(upload["maximum_size"] == 0xC80000,
             "maximum firmware size must equal app0 size")
     require(hardware["module"] == "ESP32-S3-WROOM-1U-N16R8",
             "exact production module identity missing")

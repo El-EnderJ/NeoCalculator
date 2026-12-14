@@ -771,6 +771,8 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
                 consumed = g_settingsApp && g_settingsApp->navigateBack(); break;
             case AppMode::MATRICES:
                 consumed = g_matricesApp && g_matricesApp->navigateBack(); break;
+            case AppMode::REGRESSION:
+                consumed = g_regApp && g_regApp->navigateBack(); break;
             default: break;
         }
         if (!consumed) returnToMenu();
@@ -2057,6 +2059,7 @@ enum class ScriptCmdType : uint8_t {
     AssertMatrices,
     TimeKey,
     AssertRegressionModel,
+    AssertRegression,
     EquationsPhysical,
     CalculationPhysical,
     AssertCalcInput,
@@ -2599,6 +2602,11 @@ static bool loadScript(const char* path)
             if (!(iss >> sc.strArg) || (sc.strArg != "linear" && sc.strArg != "quadratic"))
                 return scriptErr(path,lineNo,"assert_regression_model requires linear|quadratic");
             sc.type = ScriptCmdType::AssertRegressionModel;
+        }
+        else if (lc == "assert_regression") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Regression query required");
+            sc.type = ScriptCmdType::AssertRegression;
         }
         else if (lc == "assert_equations" || lc == "equations_physical") {
             std::getline(iss >> std::ws, sc.strArg);
@@ -4082,6 +4090,13 @@ static void scriptStepBegin()
             if (g_mode == AppMode::REGRESSION && sc.strArg == actual)
                 assertPass(sc.line, "regression model " + sc.strArg);
             else assertFail(sc.line, "regression model expected " + sc.strArg + ", actual " + std::string(actual));
+            break;
+        }
+        case ScriptCmdType::AssertRegression: {
+            std::string detail;
+            if (g_mode == AppMode::REGRESSION && g_regApp && g_regApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Regression " + sc.strArg);
+            else assertFail(sc.line, "Regression mismatch: " + sc.strArg + " (actual " + detail + ")");
             break;
         }
         case ScriptCmdType::AssertEquationsRebuild:

@@ -698,6 +698,13 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
                 !(_matricesApp && _matricesApp->navigateBack())) returnToMenu();
             return;
         }
+        // Regression: BACK cancels typing, stops a trace, returns to the Data
+        // tab, and leaves the app only from the Data table.
+        if (_mode == Mode::APP_REGRESSION) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_regressionApp && _regressionApp->navigateBack())) returnToMenu();
+            return;
+        }
         if (_mode != Mode::MENU) {
 #if NUMOS_PRODUCTION_DEMO_PROFILE
             if (!unwindTopmostDemoState()) returnToMenu();

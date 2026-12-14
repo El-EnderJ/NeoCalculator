@@ -177,3 +177,23 @@ are scoped separately by the engine. `tests/host/giac_periodic_probe.cpp` and
 `tests/host/periodic_results_checks.cpp` cover the producer, collisions,
 restoration, complete branch conversion and exact set comparison. No external
 source was imported; GPL-3.0-or-later provenance is unchanged.
+
+## CALC-SUMMATION-01: integer sums longer than LIST_SIZE_LIMIT
+
+`_sum(f, x, a, b)` with integer bounds evaluated every range shorter than
+`max_sum_add` (10000) through `seqprod`, which first builds all terms as one
+vector and refuses more than `LIST_SIZE_LIMIT` (800 in this port) with
+"Invalid dimension". Every sum of 801 to 9999 terms therefore failed, even
+`sum(x, x, 1, 1000)`. `kintg.cc` keeps `seqprod` for ranges shorter than
+`LIST_SIZE_LIMIT` and sends longer ones (still below `max_sum_add`) to a new
+`numos_sum_long`, which accumulates term by term without a vector. It stays
+exact while the running sum is an integer or a fraction whose denominator fits
+in 256 bits; past that, or once the sum is symbolic, it continues in double
+precision. Exact `sum(1/k^2, k, 1, 9999)` took 10.9 s on a desktop host and
+would take minutes on the ESP32-S3. No limit is raised.
+
+Known, unchanged: the symbolic path used from `max_sum_add` terms on cannot
+sum polynomials here, because this port's Gosper step returns `k/0` for
+`sum(k, k)`; such sums stay "undefined". Reproducer:
+`tests/emulator/scripts/calc_summation_key.numos`. GPL-3.0-or-later provenance
+is unchanged.

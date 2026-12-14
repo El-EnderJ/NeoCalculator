@@ -4466,6 +4466,31 @@ namespace giac {
     return res;
   }
 
+  // NumOS: sum of f for x = i..j (i <= j) without a vector of terms, for
+  // ranges longer than LIST_SIZE_LIMIT. Exact while the running sum stays an
+  // integer or a fraction with a denominator below 2^256; past that, or as
+  // soon as it is symbolic, it continues in double precision, so a long
+  // rational sum (1/k^2 up to 9999) cannot run for minutes on the device.
+  static gen numos_sum_long(const gen & f,const gen & x,int i,int j,GIAC_CONTEXT){
+    gen res=0;
+    bool approx=false;
+    for (;i<=j && !ctrl_c && !interrupted;++i){
+      gen term=subst(f,x,i,false,contextptr).eval(eval_level(contextptr),contextptr);
+      if (approx){
+        res=res+evalf_double(term,1,contextptr);
+        continue;
+      }
+      res=res+term;
+      const bool small=res.type==_INT_ || res.type==_ZINT ||
+        (res.type==_FRAC && sizeinbase2(res._FRACptr->den)>=0 && sizeinbase2(res._FRACptr->den)<=256);
+      if (!small){
+        res=evalf_double(res,1,contextptr);
+        approx=true;
+      }
+    }
+    return res;
+  }
+
   gen sum(const gen & e,const gen & x,const gen & a,const gen &b,GIAC_CONTEXT){
     gen aa=a;
     gen bb=b;
@@ -4737,7 +4762,15 @@ namespace giac {
 	return _sum(gen(makevecteur(tmp,v[1],-v[3],(numeval?evalf_double(-v[2],1,contextptr):-v[2])),args.subtype),contextptr);
       }
       if (v[2].type==_INT_ && v[3].type==_INT_ && absint(v[3].val-v[2].val)<max_sum_add(contextptr)){
-	gen res=seqprod(v,2,contextptr);
+	// NumOS: seqprod builds the terms as one vector and refuses more than
+	// LIST_SIZE_LIMIT (800 here) with "Invalid dimension", while
+	// max_sum_add is 10000. Longer ranges accumulate term by term with
+	// numos_sum_long instead (the symbolic path cannot stand in: this
+	// port's Gosper step returns k/0 for polynomial antidifferences).
+	gen res=absint(v[3].val-v[2].val)<LIST_SIZE_LIMIT
+	  ? seqprod(v,2,contextptr)
+	  : (v[2].val<=v[3].val ? numos_sum_long(v[0],v[1],v[2].val,v[3].val,contextptr)
+	     : -numos_sum_long(v[0],v[1],v[3].val+1,v[2].val-1,contextptr));
 	return (numeval || has_num_coeff(res))?evalf(res,1,contextptr):ratnormal(res,contextptr);
       }
     } // end if s==4

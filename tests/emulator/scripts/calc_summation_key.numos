@@ -1,0 +1,44 @@
+# calc_summation_key — the physical Σ key (SHIFT + +) inserts the summation
+# template in Calculation with the index prefilled as "x =", RIGHT/LEFT walk
+# start -> end -> body, and the sums evaluate exactly:
+#   Σ_{x=1}^{10} x^2 = 385,  Σ_{x=1}^{4} 1/x = 25/12.
+# Physical keypad path throughout.
+# Run: program --headless --deterministic --quiet --frames 1600 --script <this>
+wait 200
+open_app calculation
+wait 30
+key shift
+key +
+key 1
+key right
+key left
+key right
+key 1
+key 0
+key right
+key x
+key square
+wait 5
+screenshot out/calc_summation_key_input.ppm
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 385
+screenshot out/calc_summation_key_result.ppm
+key ac
+wait 10
+key shift
+key +
+key 1
+key right
+key 4
+key right
+key frac
+key 1
+key down
+key x
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 25/12
+log "calc_summation_key: done"

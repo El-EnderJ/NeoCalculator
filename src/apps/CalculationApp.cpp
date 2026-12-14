@@ -427,6 +427,25 @@ void CalculationApp::handleKey(const KeyEvent& ev) {
         refreshExpression();
         return;
     }
+    if (semantic == numos::input::SemanticId::summation) {
+        // SHIFT + + on the production keypad (Σ legend), sent like ∫ as a
+        // semantic with no KeyCode. The index is prefilled as "x =" (the X
+        // key types the body in one press; it can be edited), caret on the
+        // start value; RIGHT walks start -> end -> body.
+        startEntryAfterResult(EntryStart::Fresh);
+        auto lower = vpam::makeRow();
+        auto* lowerRow = static_cast<vpam::NodeRow*>(lower.get());
+        lowerRow->appendChild(vpam::makeVariable('x'));
+        lowerRow->appendChild(vpam::makeRelation(vpam::OpKind::Eq));
+        lowerRow->appendChild(vpam::makeEmpty());
+        auto sum = vpam::makeSummation(std::move(lower), nullptr, nullptr);
+        auto* slot = static_cast<vpam::NodeRow*>(sum->child(0));
+        _cursor.insertPrepared(std::move(sum), slot, 2);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
     if (semantic == numos::input::SemanticId::pow10) {
         if (_cursor.insertPowerOfTen()) clearResult();
         _statusBar.update();

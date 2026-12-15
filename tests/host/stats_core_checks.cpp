@@ -7,6 +7,7 @@
 #include "data/ListStore.h"
 #include "math/stats/StatsDescriptive.h"
 #include "math/stats/StatsDistributions.h"
+#include "math/stats/ListFormula.h"
 
 #include <cmath>
 #include <cstdio>
@@ -241,12 +242,143 @@ void distributionChecks() {
     check(st::normalQuantile(0) == -INFINITY && st::chi2Quantile(0, 3) == 0 && st::fIsf(0, 2, 3) == INFINITY,
           "p = 0 ends at the support's edge");
 }
+
+void sortChecks() {
+    ListStore s;
+    const double v[] = {3, kNaN, -1, 3, 2};
+    s.setValues(0, v, 5);
+    s.setMuted(0, 3, true);   // the second 3
+    check(s.sort(0, false) && s.rows(0) == 4 && s.value(0, 0) == -1 && s.value(0, 1) == 2 && s.value(0, 2) == 3 &&
+              s.value(0, 3) == 3,
+          "sort ascending: blanks dropped, values ordered");
+    check(!s.muted(0, 2) && s.muted(0, 3), "sort is stable and the exclusion mark moves with its value");
+    check(s.sort(0, true) && s.value(0, 0) == 3 && s.muted(0, 1) && s.value(0, 3) == -1, "sort descending");
+    s.setKind(1, ListKind::Categorical);
+    const int b = s.addLabel(1, "B"), a = s.addLabel(1, "A"), c = s.addLabel(1, "C");
+    s.setCategory(1, 0, c); s.setCategory(1, 1, a); s.setCategory(1, 2, b);
+    check(s.sort(1, false) && std::strcmp(s.label(1, static_cast<int>(s.value(1, 0))), "A") == 0 &&
+              std::strcmp(s.label(1, static_cast<int>(s.value(1, 2))), "C") == 0,
+          "a text list sorts by label");
+    const uint32_t rev = s.revision(2);
+    check(s.sort(2, false) && s.rows(2) == 0 && s.revision(2) == rev + 1, "sorting an empty list is harmless");
+}
+
+// Grouped data: [10,20) 5, [20,30) 12, [30,40) 8, [40,60) 5 (the last class
+// twice as wide). References: exact fractions and scipy on the class marks.
+void groupedChecks() {
+    st::ClassData c[] = {{30, 40, 8, 2}, {10, 20, 5, 0}, {40, 60, 5, 3}, {20, 30, 12, 1}};   // unsorted on purpose
+    const st::GroupedSummary g = st::summarizeClasses(c, 4);
+    check(g.status == st::GroupedSummary::OK && g.classes == 4, "classes: ok");
+    value("classes n", g.moments.n, 30);
+    value("classes mean (class marks)", g.moments.mean, 30.166666666666668);
+    value("classes s", g.moments.s, 11.179054717095543);
+    value("classes sigma", g.moments.sigma, 10.991158062531698);
+    value("classes sum", g.moments.sum, 905);
+    value("classes sum of squares", g.moments.sumSq, 30925);
+    value("classes skewness", g.moments.skew, 0.550402030127401, 1e-10);
+    value("classes kurtosis", g.moments.kurt, -0.4823038252030152, 1e-10);
+    value("classes median (interpolated)", g.median, 28.333333333333332);
+    value("classes Q1 (interpolated)", g.q1, 22.083333333333332);
+    value("classes Q3 (interpolated)", g.q3, 36.875);
+    value("classes mode (densities)", g.mode, 26.363636363636363);
+    check(g.modalLower == 20 && g.modalUpper == 30 && g.min == 10 && g.max == 60 && g.range == 50,
+          "classes: modal class, min, max, range");
+
+    st::ClassData overlap[] = {{0, 10, 1, 0}, {5, 15, 1, 1}};
+    const st::GroupedSummary o = st::summarizeClasses(overlap, 2);
+    check(o.status == st::GroupedSummary::OVERLAP && o.badRow == 1, "classes: overlap reported with its row");
+    st::ClassData bad[] = {{0, 10, 1, 0}, {20, 10, 1, 1}};
+    check(st::summarizeClasses(bad, 2).status == st::GroupedSummary::BAD_CLASS, "classes: lower >= upper refused");
+    st::ClassData frac[] = {{0, 10, 1.5, 4}};
+    const st::GroupedSummary fr = st::summarizeClasses(frac, 1);
+    check(fr.status == st::GroupedSummary::BAD_FREQUENCY && fr.badRow == 4, "classes: fractional frequency refused");
+    st::ClassData zero[] = {{0, 10, 0, 0}};
+    check(st::summarizeClasses(zero, 1).status == st::GroupedSummary::EMPTY, "classes: all zero is empty");
+    // A single modal class with no touching neighbours: the mode is interpolated against 0 on both sides.
+    st::ClassData lone[] = {{0, 10, 4, 0}};
+    value("classes: lone class mode is its mark", st::summarizeClasses(lone, 1).mode, 5);
+
+    const st::Summary m = st::summaryFromMoments(12.5, 3.2, 25);
+    check(m.ok, "summary only: ok");
+    value("summary only sigma", m.sigma, 3.135346870762468);
+    value("summary only SE", m.se, 0.64);
+    value("summary only sum", m.sum, 312.5);
+    value("summary only sum of squares", m.sumSq, 4152.01);
+    check(!st::summaryFromMoments(1, 1, 1).ok && !st::summaryFromMoments(1, -1, 5).ok &&
+              !st::summaryFromMoments(1, 1, 2.5).ok,
+          "summary only: n >= 2 whole and s >= 0");
+}
+
+// Formula helpers: build token lists the way the editor does.
+using FT = st::FormulaToken;
+using FK = st::FormulaKind;
+FT num(double v) { FT t; t.kind = FK::Number; t.value = v; return t; }
+FT lst(int l) { FT t; t.kind = FK::List; t.list = l; return t; }
+FT op(FK k) { FT t; t.kind = k; return t; }
+FT fn(st::FormulaFunc f) { FT t; t.kind = FK::Func; t.func = f; return t; }
+
+const double kL1[] = {1, 4, kNaN, 9, 0};
+const double kL2[] = {2, -3, 5, 0.5, 2};
+double lookup(void*, int list, int row) { return row < 5 ? (list == 0 ? kL1 : kL2)[row] : kNaN; }
+
+st::FormulaError compileOf(std::initializer_list<FT> in, std::vector<FT>& rpn) {
+    std::vector<FT> t(in);
+    return st::compileFormula(t.data(), t.size(), rpn);
+}
+double eval(std::initializer_list<FT> in, int row, bool degrees = false) {
+    std::vector<FT> rpn;
+    if (compileOf(in, rpn) != st::FormulaError::None) return -12345.0;
+    return st::evaluateFormula(rpn, row, lookup, nullptr, degrees);
+}
+
+void formulaChecks() {
+    using F = st::FormulaFunc;
+    value("formula L1*1.8+32", eval({lst(0), op(FK::Mul), num(1.8), op(FK::Add), num(32)}, 1), 39.2);
+    value("formula L1+L2*2 (precedence)", eval({lst(0), op(FK::Add), lst(1), op(FK::Mul), num(2)}, 1), -2);
+    value("formula (L1+L2)*2", eval({op(FK::LParen), lst(0), op(FK::Add), lst(1), op(FK::RParen), op(FK::Mul), num(2)}, 1), 2);
+    value("formula -L1^2 = -(L1^2)", eval({op(FK::Sub), lst(0), op(FK::Pow), num(2)}, 1), -16);
+    value("formula 2^-1 (unary minus after ^)", eval({num(2), op(FK::Pow), op(FK::Neg), num(1), op(FK::Add), lst(0)}, 0), 1.5);
+    value("formula 2^3^2 right-associative", eval({num(2), op(FK::Pow), num(3), op(FK::Pow), num(2), op(FK::Mul), lst(0)}, 0), 512);
+    value("formula sqrt L1^2... sqrt takes the power", eval({fn(F::Sqrt), lst(0), op(FK::Pow), num(2)}, 1), 4);
+    value("formula sqrt L1 + 1", eval({fn(F::Sqrt), lst(0), op(FK::Add), num(1)}, 1), 3);
+    value("formula ln(L1+1)^2 squares the log",
+          eval({fn(F::Ln), op(FK::LParen), lst(0), op(FK::Add), num(1), op(FK::RParen), op(FK::Pow), num(2)}, 3),
+          std::pow(std::log(10.0), 2));
+    value("formula 2L1 implicit times", eval({num(2), lst(0)}, 3), 18);
+    value("formula L1(L2) implicit times", eval({lst(0), op(FK::LParen), lst(1), op(FK::RParen)}, 1), -12);
+    value("formula log L1", eval({fn(F::Log), lst(0)}, 3), std::log10(9.0));
+    value("formula exp, abs", eval({fn(F::Exp), op(FK::LParen), fn(F::Abs), lst(1), op(FK::RParen)}, 1), std::exp(3.0));
+    value("formula sin in degrees", eval({fn(F::Sin), op(FK::LParen), lst(0), op(FK::Mul), num(30), op(FK::RParen)}, 0, true), 0.5);
+    value("formula L1 - (-) L2 reads as minus", eval({lst(0), op(FK::Neg), lst(1)}, 1), 7);
+    check(std::isnan(eval({lst(0), op(FK::Add), num(1)}, 2)), "a blank input row gives a blank");
+    check(std::isnan(eval({fn(F::Sqrt), lst(1)}, 1)) && std::isnan(eval({fn(F::Ln), lst(0)}, 4)) &&
+              std::isnan(eval({num(1), op(FK::Div), lst(0)}, 4)),
+          "sqrt(-3), ln 0 and 1/0 give a blank");
+    const double negZero = eval({op(FK::Neg), lst(0)}, 4);
+    check(negZero == 0.0 && !std::signbit(negZero), "never -0");
+
+    std::vector<FT> rpn;
+    check(compileOf({}, rpn) == st::FormulaError::Empty, "formula: empty");
+    check(compileOf({lst(0), op(FK::Add)}, rpn) == st::FormulaError::Syntax, "formula: trailing operator");
+    check(compileOf({op(FK::Mul), lst(0)}, rpn) == st::FormulaError::Syntax, "formula: leading x");
+    check(compileOf({op(FK::LParen), lst(0)}, rpn) == st::FormulaError::Parentheses &&
+              compileOf({lst(0), op(FK::RParen)}, rpn) == st::FormulaError::Parentheses,
+          "formula: unpaired parentheses");
+    check(compileOf({op(FK::LParen), op(FK::RParen), lst(0)}, rpn) == st::FormulaError::Syntax, "formula: empty ()");
+    check(compileOf({num(2), op(FK::Add), num(3)}, rpn) == st::FormulaError::NoList, "formula: no list used");
+    check(compileOf({lst(1), op(FK::Add), lst(0), op(FK::Mul), lst(1)}, rpn) == st::FormulaError::None &&
+              st::formulaLists(rpn) == std::vector<int>({0, 1}),
+          "formula: lists used");
+}
 }  // namespace
 
 int main() {
     listStoreChecks();
     summaryChecks();
     distributionChecks();
+    sortChecks();
+    groupedChecks();
+    formulaChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

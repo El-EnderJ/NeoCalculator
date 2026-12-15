@@ -1,0 +1,226 @@
+# statistics_modes_flow.numos — STATISTICS-REVAMP-01 phase 1A-2.
+#
+# The three ways to give the data, and groups:
+#   Classes  L1 = From 10 20 30 40, L2 = To 20 30 40 60, L3 = f 5 12 8 5
+#            (the last class twice as wide). References (exact fractions,
+#            scipy on the class marks): n 30, x̄ 30.1666…, s 11.17905…,
+#            σ 10.99116…, median 28.333…, Q1 22.0833…, Q3 36.875,
+#            mode 26.3636… (densities f/w), modal class [20, 30),
+#            G1 0.550402…, G2 −0.482304…
+#            Then L2(1) = 25 makes the first two classes overlap.
+#   Summary  x̄ 12.5, s 3.2, n 25: σ 3.135347…, SE 0.64, Σx 312.5, Σx² 4152.01.
+#   Groups   L4 = 1…6 split by L5 = A T A T A T: all 3.5, A 3, T 4.
+#
+# Run with --fs-sandbox-dir so /lists.dat goes to a scratch folder.
+
+log "statistics_modes_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# L1 From
+key 1
+key 0
+key exe
+key 2
+key 0
+key exe
+key 3
+key 0
+key exe
+key 4
+key 0
+key exe
+# L2 To
+key right
+key 2
+key 0
+key exe
+key 3
+key 0
+key exe
+key 4
+key 0
+key exe
+key 6
+key 0
+key exe
+# L3 frequencies
+key right
+key 5
+key exe
+key 1
+key 2
+key exe
+key 8
+key exe
+key 5
+key exe
+# L4 values
+key right
+key 1
+key exe
+key 2
+key exe
+key 3
+key exe
+key 4
+key exe
+key 5
+key exe
+key 6
+key exe
+# L5 groups A T A T A T
+key right
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+assert_statistics kind 5 text
+assert_statistics rows 5 6
+
+# Classes
+key shift
+key 2
+wait 20
+key exe
+assert_statistics overlay dataset
+key right
+assert_statistics mode classes
+wait 5
+screenshot out/statistics_modes_dataset_classes.ppm
+key exe
+assert_statistics overlay none
+assert_statistics summary ok
+assert_statistics stat n 30
+assert_statistics stat mean 30.1666666667
+assert_statistics stat s 11.1790547171
+assert_statistics stat sigma 10.9911580625
+assert_statistics stat median 28.3333333333
+assert_statistics stat q1 22.0833333333
+assert_statistics stat q3 36.875
+assert_statistics stat mode 26.3636363636
+assert_statistics stat modal 20
+assert_statistics stat min 10
+assert_statistics stat max 60
+assert_statistics stat sum 905
+assert_statistics stat sumsq 30925
+assert_statistics stat skew 0.550402030127
+assert_statistics stat kurt -0.482303825203
+wait 5
+screenshot out/statistics_modes_classes.ppm
+
+# Overlapping classes are named by row.
+key shift
+key 1
+wait 20
+key left
+key left
+key left
+key up
+key up
+key up
+key up
+assert_statistics focus 2 1
+key 2
+key 5
+key exe
+key shift
+key 2
+wait 20
+assert_statistics summary overlap
+wait 5
+screenshot out/statistics_modes_overlap.ppm
+key shift
+key 1
+wait 20
+key up
+key 2
+key 0
+key exe
+assert_statistics cell 2 1 20
+
+# Mean, s and n only
+key shift
+key 2
+wait 20
+key exe
+key right
+assert_statistics mode summary
+assert_statistics summary need-given
+key down
+key 1
+key 2
+key dot
+key 5
+key exe
+key down
+key 3
+key dot
+key 2
+key exe
+key down
+key 2
+key 5
+key exe
+wait 5
+screenshot out/statistics_modes_dataset_summary.ppm
+key exe
+assert_statistics overlay none
+assert_statistics summary ok
+assert_statistics stat n 25
+assert_statistics stat mean 12.5
+assert_statistics stat s 3.2
+assert_statistics stat sigma 3.13534687076
+assert_statistics stat se 0.64
+assert_statistics stat sum 312.5
+assert_statistics stat sumsq 4152.01
+wait 5
+screenshot out/statistics_modes_summary.ppm
+
+# Values split into groups
+key exe
+key right
+assert_statistics mode values
+key down
+key right
+key right
+key right
+key down
+key down
+key right
+wait 5
+screenshot out/statistics_modes_dataset_values.ppm
+key exe
+assert_statistics dataset 4 0
+assert_statistics group all
+assert_statistics stat n 6
+assert_statistics stat mean 3.5
+key right
+assert_statistics group A
+assert_statistics stat n 3
+assert_statistics stat mean 3
+key right
+assert_statistics group T
+assert_statistics stat n 3
+assert_statistics stat mean 4
+wait 5
+screenshot out/statistics_modes_group.ppm
+key right
+assert_statistics group all
+log "statistics_modes_flow: done"

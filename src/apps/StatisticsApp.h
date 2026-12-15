@@ -14,7 +14,7 @@
  */
 
 /**
- * StatisticsApp.h — Statistics (STATISTICS-REVAMP-01, phase 1A-1).
+ * StatisticsApp.h — Statistics (STATISTICS-REVAMP-01, phase 1A).
  *
  * The data lives in the shared ListStore (L1…L20), so Regression and the other
  * data apps see the same lists. Tabs:
@@ -22,22 +22,30 @@
  *           header and row numbers frozen, whole-column horizontal scroll.
  *           Type a number, EXE stores it and moves down; AC blanks a cell;
  *           FORMAT excludes / includes a value without deleting it. A detail
- *           line shows the focused value in full.
+ *           line shows the focused value in full. A list holds numbers or
+ *           text labels (typing a letter into an empty list makes it a text
+ *           list). UP from the first row focuses the list's name: EXE there
+ *           opens the list menu (rename, fill with a formula, sort, kind,
+ *           clear).
  *   Stats — every one-variable summary of the chosen list (and optional
- *           frequency list), with how many blank or excluded rows were skipped.
+ *           frequency list), with how many blank or excluded rows were
+ *           skipped; for a text list, the count and share of each label.
  *
- * TOOLS opens the menu (rows, clearing, dataset). UP from the first row
- * focuses the tab strip; SHIFT+1 / SHIFT+2 open the tabs directly. BACK goes
- * exactly one step back. Text follows the system language (English, Spanish).
+ * TOOLS opens the cell menu (Data) or the dataset (Stats). UP from a list
+ * name focuses the tab strip; SHIFT+1 / SHIFT+2 open the tabs directly. BACK
+ * goes exactly one step back. Text follows the system language.
  */
 
 #pragma once
 
 #include <lvgl.h>
+#include <cmath>
 #include <string>
+#include <vector>
 #include "../ui/StatusBar.h"
 #include "../input/KeyCodes.h"
 #include "../math/stats/StatsDescriptive.h"
+#include "../math/stats/ListFormula.h"
 
 class StatisticsApp {
 public:
@@ -65,11 +73,13 @@ public:
 private:
     enum class Tab : uint8_t { DATA = 0, STATS = 1 };
     static constexpr int NUM_TABS = 2;
-    enum class Overlay : uint8_t { NONE, MENU, CONFIRM_CLEAR_ALL, DATASET };
+    enum class Overlay : uint8_t { NONE, MENU, LIST_MENU, CONFIRM_CLEAR_ALL, DATASET, RENAME, FORMULA };
 
     static constexpr int VISIBLE_COLS = 4;
     static constexpr int VISIBLE_ROWS = 7;
     static constexpr int BUF_LEN = 16;
+    static constexpr int NAME_LEN = 8;     // ListStore::kNameLen
+    static constexpr int MAX_LABELS = 15;  // ListStore::kMaxLabels
 
     // ── LVGL objects (owned by _screen) ──────────────────────────────────
     lv_obj_t*     _screen = nullptr;
@@ -86,25 +96,52 @@ private:
     bool _tabsFocused = false;
     int  _list = 0, _row = 0;           // focused cell (0-based)
     int  _left = 0, _top = 0;           // first visible list / row
+    bool _onHeader = false;             // the focused list's name, not a cell
     bool _typing = false;
+    bool _typingText = false;           // a label for a text list
     char _buf[BUF_LEN + 1] = {};
     int  _len = 0;
+    std::string _note;                  // one-key message on the detail line
+    bool _noteWarn = false;
     Overlay _overlayKind = Overlay::NONE;
     int  _menuFocus = 0;
     int  _statsTop = 0;
 
+    // ── Rename and formula editors (overlays) ────────────────────────────
+    char _name[NAME_LEN + 1] = {};
+    int  _nameLen = 0;
+    int  _nameError = 0;                // 0 none, else a string id
+    struct FormulaItem;
+    std::vector<FormulaItem> _formula;
+    int  _formulaError = 0;             // 0 none, else a string id
+    std::string _formulaErrorArg;
+
     // ── Dataset analysed by the Stats tab ────────────────────────────────
+    // Values: one value per row (+ frequencies, + a text list that splits
+    // them into groups). Classes: [From, To) and a frequency per row.
+    // Summary: only x̄, s and n, typed in the dataset panel.
+    enum class Mode : uint8_t { VALUES, CLASSES, SUMMARY };
+    Mode _mode = Mode::VALUES;
     int _valuesList = 0;                // L1
     int _freqList = -1;                 // none
+    int _groupList = -1;                // none, else a text list
+    int _group = -1;                    // -1 every group, else a label of _groupList
+    int _lowerList = 0, _upperList = 1, _classFreqList = 2;
+    double _given[3] = {NAN, NAN, NAN}; // x̄, s, n
     int _datasetFocus = 0;              // overlay row
+    bool _fieldTyping = false;          // typing x̄, s or n (uses _buf)
 
-    // ── Summary cache (keyed by the store revision and the dataset) ──────
-    enum class SumStatus : uint8_t { OK, EMPTY, BAD_FREQUENCY };
+    // ── Summary cache (recomputed when the store or the dataset changes) ──
+    enum class SumStatus : uint8_t { OK, EMPTY, BAD_FREQUENCY, BAD_CLASS, OVERLAP, NEED_LISTS, NEED_GIVEN };
     numos::stats::Summary _sum;
+    numos::stats::GroupedSummary _grouped;
     SumStatus _sumStatus = SumStatus::EMPTY;
     int  _skipped = 0, _excluded = 0, _badRow = -1;
     uint32_t _sumRevision = 0;
-    int  _sumValues = -2, _sumFreq = -2;
+    bool _sumDirty = true;
+    bool _sumText = false;              // the values list holds labels
+    double _catCount[MAX_LABELS] = {};
+    double _catTotal = 0;
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -120,19 +157,35 @@ private:
     void cancelTyping();
     void moveFocus(int dRow, int dList);
     void dataChanged();
+    void setNote(const std::string& text, bool warn);
+    void keyHeader(const KeyEvent& ev);
+    void startTextTyping(char first);
     static void saveTimerCb(lv_timer_t* t);
 
     // ── Stats ────────────────────────────────────────────────────────────
     void ensureSummary();
+    void summarizeValues();
+    void summarizeClassRows();
+    int  groupList() const;             // _groupList when it is usable, else -1
+    void changeDatasetField(int dir);
+    void commitField();
     struct Line;
     int  buildLines(Line* out, int max);
 
     // ── Overlays ─────────────────────────────────────────────────────────
     void openOverlay(Overlay kind);
     void closeOverlay();
-    int  menuCount() const;
+    void openListMenu();
+    bool menuEnabled(Overlay menu, int item) const;
     void menuActivate();
+    void listMenuActivate();
     void keyOverlay(const KeyEvent& ev);
+    void drawEditor(lv_layer_t* layer, int X, int Y);
+    void keyRename(const KeyEvent& ev);
+    void applyRename();
+    void keyFormula(const KeyEvent& ev);
+    std::string formulaText() const;
+    void applyFormula();
 
     // ── Keys ─────────────────────────────────────────────────────────────
     void keyTabs(const KeyEvent& ev);

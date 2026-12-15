@@ -52,6 +52,7 @@ public:
     bool insertRow(int list, int row);                 // blank row at `row`, the rest move down
     bool deleteRow(int list, int row);                 // the rest move up
     bool clearList(int list);                          // values, mutes and labels; keeps name and kind
+    bool sort(int list, bool descending);              // stable; marks move with values, blanks go last
     bool setValues(int list, const double* v, int n);  // replace a whole numeric list (blanks = NaN)
     bool rename(int list, const char* name);           // 1..kNameLen bytes, unique, printable
     bool setKind(int list, ListKind kind);             // only while the list is empty

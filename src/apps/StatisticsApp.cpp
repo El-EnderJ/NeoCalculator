@@ -21,6 +21,8 @@
 #include "../data/ListStore.h"
 #include "../data/ListStoreFile.h"
 #include "../i18n/Locale.h"
+#include "../math/AngleModeRuntime.h"
+#include "../input/generated/ProductionKeypadMap.generated.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -72,7 +74,7 @@ constexpr int LINES_VISIBLE = (CONTENT_H - STATS_HEAD_H - 2) / LINE_H;
 constexpr int MAX_LINES = 40;
 
 // Overlays
-constexpr int ITEM_H = 21, ITEM_Y0 = 22;
+constexpr int ITEM_H = 20, ITEM_Y0 = 20;
 
 #define MINUS "\xE2\x88\x92"
 #define SUP2  "\xC2\xB2"
@@ -254,6 +256,20 @@ enum Str : int {
     S_MIN, S_Q1, S_Q3, S_MAX, S_IQR, S_RANGE, S_SUM, S_SUMSQ, S_SKEW, S_KURT,
     S_NO_MODE, S_SKIPPED_ONE, S_SKIPPED_MANY, S_LEFT_OUT_ONE, S_LEFT_OUT_MANY, S_EMPTY, S_BAD_FREQ,
     S_GROUP_CENTRE, S_GROUP_SPREAD, S_GROUP_POSITION, S_GROUP_SHAPE,
+    S_HINT_HEADER, S_HINT_TEXT, S_HINT_RENAME, S_HINT_FORMULA,
+    S_MENU_LIST_OPTIONS, S_LIST_MENU_TITLE, S_MENU_RENAME, S_MENU_FORMULA, S_MENU_SORT_UP, S_MENU_SORT_DOWN,
+    S_MENU_MAKE_TEXT, S_MENU_MAKE_NUMBERS,
+    S_RENAME_TITLE, S_RENAME_RULE, S_ERR_NAME_EMPTY, S_ERR_NAME_TAKEN,
+    S_FORMULA_TITLE, S_FORMULA_LISTS, S_FORMULA_EXAMPLE, S_FORMULA_ONCE,
+    S_ERR_FORMULA_EMPTY, S_ERR_FORMULA_SYNTAX, S_ERR_FORMULA_PARENS, S_ERR_FORMULA_NOLIST, S_ERR_FORMULA_LONG,
+    S_ERR_FORMULA_UNKNOWN, S_ERR_FORMULA_TEXT,
+    S_NOTE_FILLED, S_NOTE_UNDEFINED_ONE, S_NOTE_UNDEFINED_MANY, S_NOTE_NUMBERS_ONLY, S_NOTE_LABELS_FULL,
+    S_KIND_NUMBERS, S_KIND_TEXT, S_LABELS_ONE, S_LABELS_MANY, S_GROUP_COUNTS,
+    S_HINT_STATS_GROUP, S_HINT_STATS_FIXED, S_HINT_DATASET_NUMBER,
+    S_FIELD_MODE, S_MODE_VALUES, S_MODE_CLASSES, S_MODE_SUMMARY, S_FIELD_GROUPS, S_FIELD_FROM, S_FIELD_TO,
+    S_FIELD_MEAN, S_FIELD_SD, S_FIELD_N,
+    S_EXPLAIN_VALUES, S_EXPLAIN_CLASSES, S_EXPLAIN_SUMMARY, S_NOTE_CLASSES, S_NOTE_SUMMARY, S_MODAL_CLASS,
+    S_BAD_CLASS, S_OVERLAP, S_NEED_LISTS, S_NEED_GIVEN, S_ALL_GROUPS, S_GROUP_TAG, S_GROUP_SUMS,
     S_COUNT_STR
 };
 
@@ -326,6 +342,82 @@ const Text TEXTS[S_COUNT_STR] = {
     {"Spread", "Dispersi\xC3\xB3n"},
     {"Position", "Posici\xC3\xB3n"},
     {"Shape", "Forma"},
+    {"EXE List menu   \xE2\x86\x90\xE2\x86\x92 List   \xE2\x86\x93 Values",
+     "EXE Men\xC3\xBA de lista   \xE2\x86\x90\xE2\x86\x92 Lista   \xE2\x86\x93 Valores"},
+    {"ALPHA Letters   EXE Confirm   DEL Erase   BACK Cancel",
+     "ALPHA Letras   EXE Aceptar   DEL Borrar   BACK Cancelar"},
+    {"ALPHA Letters   0\xE2\x80\x93" "9 Digits   EXE Rename   BACK Cancel",
+     "ALPHA Letras   0\xE2\x80\x93" "9 Cifras   EXE Renombrar   BACK Cancelar"},
+    {"ALPHA L, 1 = list L1   EXE Fill   DEL Erase   BACK Cancel",
+     "ALPHA L, 1 = lista L1   EXE Rellenar   DEL Borrar   BACK Cancelar"},
+    {"%s options\xE2\x80\xA6", "Opciones de %s\xE2\x80\xA6"},
+    {"List", "Lista"},
+    {"Rename %s", "Renombrar %s"},
+    {"Fill with a formula", "Rellenar con una f\xC3\xB3rmula"},
+    {"Sort ascending", "Ordenar de menor a mayor"},
+    {"Sort descending", "Ordenar de mayor a menor"},
+    {"Make it a text list", "Convertir en lista de texto"},
+    {"Make it a number list", "Convertir en lista num\xC3\xA9rica"},
+    {"Rename %s", "Renombrar %s"},
+    {"Up to 8 letters and digits, starting with a letter.", "Hasta 8 letras y cifras; empieza por una letra."},
+    {"Type a name.", "Escribe un nombre."},
+    {"%s is already a list name.", "%s ya es el nombre de una lista."},
+    {"Fill %s with a formula", "Rellenar %s con una f\xC3\xB3rmula"},
+    {"Lists: %s", "Listas: %s"},
+    {"e.g.  ln(L1)    L1\xC3\x97" "1.8+32    (L1\xE2\x88\x92L2)\xC2\xB2",
+     "p. ej.  ln(L1)    L1\xC3\x97" "1.8+32    (L1\xE2\x88\x92L2)\xC2\xB2"},
+    {"Computed once: later changes to those lists do not update it.",
+     "Se calcula una vez: no cambia si luego editas esas listas."},
+    {"Type a formula.", "Escribe una f\xC3\xB3rmula."},
+    {"An operator or a value is missing.", "Falta un operador o un valor."},
+    {"The parentheses do not pair up.", "Los par\xC3\xA9ntesis no cuadran."},
+    {"Use at least one list, e.g. L1.", "Usa al menos una lista, p. ej. L1."},
+    {"The formula is too long.", "La f\xC3\xB3rmula es demasiado larga."},
+    {"There is no list called %s.", "No hay ninguna lista llamada %s."},
+    {"%s holds text, not numbers.", "%s contiene texto, no n\xC3\xBAmeros."},
+    {"%s: %d values from the formula", "%s: %d valores de la f\xC3\xB3rmula"},
+    {"1 left blank (not defined there)", "1 queda vac\xC3\xAD" "a (no est\xC3\xA1 definida)"},
+    {"%d left blank (not defined there)", "%d quedan vac\xC3\xAD" "as (no est\xC3\xA1 definida)"},
+    {"%s holds numbers: type text in an empty list.", "%s contiene n\xC3\xBAmeros: escribe texto en una lista vac\xC3\xAD" "a."},
+    {"%s already has 15 different labels.", "%s ya tiene 15 etiquetas distintas."},
+    {"numbers", "n\xC3\xBAmeros"},
+    {"text", "texto"},
+    {"1 label", "1 etiqueta"},
+    {"%d labels", "%d etiquetas"},
+    {"Counts", "Recuentos"},
+    {"\xE2\x86\x91\xE2\x86\x93 Scroll   \xE2\x86\x90\xE2\x86\x92 Group   EXE Dataset",
+     "\xE2\x86\x91\xE2\x86\x93 Desplazar   \xE2\x86\x90\xE2\x86\x92 Grupo   EXE Datos"},
+    {"\xE2\x86\x91\xE2\x86\x93 Scroll   EXE Dataset", "\xE2\x86\x91\xE2\x86\x93 Desplazar   EXE Datos"},
+    {"0\xE2\x80\x93" "9 Type   \xE2\x86\x91\xE2\x86\x93 Field   EXE Done",
+     "0\xE2\x80\x93" "9 Escribir   \xE2\x86\x91\xE2\x86\x93 Campo   EXE Listo"},
+    {"Data given as", "Datos dados como"},
+    {"Values", "Valores"},
+    {"Classes", "Clases"},
+    {"Mean, s and n", "Media, s y n"},
+    {"Split by", "Separar por"},
+    {"From (\xE2\x89\xA5)", "Desde (\xE2\x89\xA5)"},
+    {"To (<)", "Hasta (<)"},
+    {"Mean", "Media"},
+    {"Standard deviation s", "Desviaci\xC3\xB3n t\xC3\xADpica s"},
+    {"Sample size n", "Tama\xC3\xB1o n"},
+    {"One value per row, with its frequency if you choose a list; a text list can split them into groups.",
+     "Un valor por fila, con su frecuencia si eliges una lista; una lista de texto puede separarlos en grupos."},
+    {"One class per row: From \xE2\x89\xA4 x < To, with its frequency.",
+     "Una clase por fila: Desde \xE2\x89\xA4 x < Hasta, con su frecuencia."},
+    {"For problems that give only the mean, s and n.", "Para problemas que solo dan la media, s y n."},
+    {"Mean and deviations use the class marks; median, quartiles and mode are interpolated.",
+     "La media y las desviaciones usan las marcas de clase; mediana, cuartiles y moda se interpolan."},
+    {"Only what the mean, s and n determine is shown.", "Solo se muestra lo que determinan la media, s y n."},
+    {"Modal class", "Clase modal"},
+    {"Row %d: From must be below To", "Fila %d: Desde debe ser menor que Hasta"},
+    {"Row %d: this class overlaps another", "Fila %d: esta clase se solapa con otra"},
+    {"Choose three different number lists for From, To and the frequencies.",
+     "Elige tres listas num\xC3\xA9ricas distintas para Desde, Hasta y las frecuencias."},
+    {"Type the mean, s \xE2\x89\xA5 0 and a whole n \xE2\x89\xA5 2 in the dataset (EXE).",
+     "Escribe la media, s \xE2\x89\xA5 0 y un n entero \xE2\x89\xA5 2 en los datos (EXE)."},
+    {"all groups", "todos los grupos"},
+    {"group %s", "grupo %s"},
+    {"Sums", "Sumas"},
 };
 
 bool spanish() { return numos::i18n::isSpanish(numos::i18n::productLocale); }
@@ -343,7 +435,35 @@ std::string trf(Str s, const char* a) {
     return buf;
 }
 
+std::string trf(Str s, const char* a, int n) {
+    char buf[128];
+    std::snprintf(buf, sizeof(buf), tr(s), a, n);
+    return buf;
+}
+
 std::string countText(int n, Str one, Str many) { return n == 1 ? std::string(tr(one)) : trf(many, n); }
+
+// The letter of an ALPHA key ('A'…'Z', ' ' for ALPHA+0), or 0.
+char letterOf(const KeyEvent& ev) {
+    using numos::input::SemanticId;
+    const auto id = static_cast<SemanticId>(ev.semanticId);
+    if (id >= SemanticId::alpha_A && id <= SemanticId::alpha_Z)
+        return static_cast<char>('A' + static_cast<int>(id) - static_cast<int>(SemanticId::alpha_A));
+    if (id == SemanticId::alpha_space) return ' ';
+    return 0;
+}
+
+// Keeps the start of `s`, ending in "…" when it does not fit (labels).
+std::string fitHead(std::string s, const lv_font_t* font, int maxW) {
+    if (textWidth(s.c_str(), font) <= maxW) return s;
+    while (!s.empty()) {
+        size_t n = s.size() - 1;
+        while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
+        s.erase(n);
+        if (textWidth((s + "\xE2\x80\xA6").c_str(), font) <= maxW) break;
+    }
+    return s + "\xE2\x80\xA6";
+}
 
 #define DRAW_CB(fn, method) \
     void fn(lv_event_t* e) { \
@@ -356,7 +476,15 @@ DRAW_CB(overlayDrawCb, drawOverlay)
 #undef DRAW_CB
 
 constexpr uint32_t SAVE_IDLE_MS = 2000;
-constexpr int NUM_MENU = 5;
+constexpr int NUM_CELL_MENU = 4;   // exclude, insert, delete | list options
+constexpr int NUM_LIST_MENU = 7;   // rename, formula, sort up, sort down, kind, clear | clear all
+constexpr int MAX_FORMULA_ITEMS = 40;
+constexpr int LABEL_LEN = 12;       // ListStore::kLabelLen
+
+double storeLookup(void* ctx, int list, int row) {
+    const auto* s = static_cast<const ListStore*>(ctx);
+    return s->has(list, row) ? s->value(list, row) : NAN;
+}
 }  // namespace
 
 // One line of the Stats tab.
@@ -367,8 +495,19 @@ struct StatisticsApp::Line {
     std::string symbol;    // drawn after the label, muted
     bool bar = false;      // symbol gets an overline (x̄)
     std::string value;     // text instead of `number` (modes)
-    const char* key = "";  // emulator assertion name
+    std::string key;       // emulator assertion name
     double number = NAN;
+};
+
+// One item of the formula editor: what one key press added. Numbers and list
+// names grow character by character; a function key adds "f(" in one item.
+struct StatisticsApp::FormulaItem {
+    enum Type : uint8_t { NUMBER, NAME, OP, FUNC, OPEN, CLOSE, CONSTANT, SQUARE };
+    Type type = NUMBER;
+    std::string text;                       // NUMBER ("1.8", "2e-3") and NAME ("L1")
+    st::FormulaKind op = st::FormulaKind::Add;
+    st::FormulaFunc func = st::FormulaFunc::Sqrt;
+    double value = 0.0;                     // CONSTANT
 };
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -418,14 +557,16 @@ void StatisticsApp::end() {
     _statusBar.destroy();
     lv_obj_delete(_screen);
     _screen = _tabStrip = _table = _stats = _overlay = _footer = nullptr;
-    _typing = _tabsFocused = false;
+    _typing = _typingText = _tabsFocused = _onHeader = false;
+    _note.clear();
     _overlayKind = Overlay::NONE;
     _tab = Tab::DATA;
 }
 
 void StatisticsApp::load() {
     if (!_screen) begin();
-    _typing = _tabsFocused = false;
+    _typing = _typingText = _tabsFocused = _onHeader = false;
+    _note.clear();
     _overlayKind = Overlay::NONE;
     setHidden(_overlay, true);
     showTab(Tab::DATA);
@@ -442,6 +583,13 @@ void StatisticsApp::dataChanged() {
     if (!_saveTimer) return;
     lv_timer_reset(_saveTimer);
     lv_timer_resume(_saveTimer);
+}
+
+// A message for the detail line; the next key press clears it.
+void StatisticsApp::setNote(const std::string& text, bool warn) {
+    _note = text;
+    _noteWarn = warn;
+    if (_table) lv_obj_invalidate(_table);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -488,13 +636,19 @@ void StatisticsApp::refreshFooter() {
     if (!_footer) return;
     Str hint = S_HINT_DATA;
     switch (_overlayKind) {
-        case Overlay::MENU: hint = S_HINT_MENU; break;
+        case Overlay::MENU: case Overlay::LIST_MENU: hint = S_HINT_MENU; break;
         case Overlay::CONFIRM_CLEAR_ALL: hint = S_HINT_CONFIRM; break;
-        case Overlay::DATASET: hint = S_HINT_DATASET; break;
+        case Overlay::DATASET:
+            hint = _mode == Mode::SUMMARY && _datasetFocus > 0 ? S_HINT_DATASET_NUMBER : S_HINT_DATASET;
+            break;
+        case Overlay::RENAME: hint = S_HINT_RENAME; break;
+        case Overlay::FORMULA: hint = S_HINT_FORMULA; break;
         case Overlay::NONE:
             if (_tabsFocused) hint = S_HINT_TABS;
-            else if (_tab == Tab::STATS) hint = S_HINT_STATS;
-            else hint = _typing ? S_HINT_TYPING : S_HINT_DATA;
+            else if (_tab == Tab::STATS)
+                hint = _mode != Mode::VALUES ? S_HINT_STATS_FIXED : groupList() >= 0 ? S_HINT_STATS_GROUP : S_HINT_STATS;
+            else if (_typing) hint = _typingText ? S_HINT_TEXT : S_HINT_TYPING;
+            else hint = _onHeader ? S_HINT_HEADER : S_HINT_DATA;
             break;
     }
     lv_label_set_text(_footer, tr(hint));
@@ -553,7 +707,9 @@ void StatisticsApp::drawTable(lv_event_t* e) {
     for (int c = 0; c < VISIBLE_COLS; ++c) {
         const int l = _left + c;
         const int x1 = X + COL_X0 + c * COL_W + 1, x2 = x1 + COL_W - 2;
-        const uint32_t color = l == _list && focusOn ? ACCENT : s.rows(l) > 0 ? TEXT : MUTED;
+        const bool headFocus = focusOn && _onHeader && l == _list;
+        if (headFocus) drawBox(layer, x1, Y, x2, Y + HEAD_H - 2, FOCUS_FILL, 3, 2, ACCENT);
+        const uint32_t color = headFocus ? ACCENT_DARK : l == _list && focusOn ? ACCENT : s.rows(l) > 0 ? TEXT : MUTED;
         drawText(layer, s.name(l), small, color, LV_TEXT_ALIGN_CENTER, x1, Y + (HEAD_H - 1 - smallLh) / 2, x2, Y + HEAD_H - 2);
     }
     if (_left > 0) drawTriangle(layer, X + 18, Y + 8, X + 24, Y + 4, X + 24, Y + 12, MUTED);
@@ -573,28 +729,37 @@ void StatisticsApp::drawTable(lv_event_t* e) {
         for (int c = 0; c < VISIBLE_COLS; ++c) {
             const int l = _left + c;
             const int x1 = X + COL_X0 + c * COL_W + 1, x2 = x1 + COL_W - 2;
-            const bool focus = focusOn && l == _list && r == _row;
+            const bool focus = focusOn && !_onHeader && l == _list && r == _row;
             const bool typing = focus && _typing;
+            // Numbers are right-aligned, text labels left-aligned (as in a spreadsheet).
+            const bool text = typing ? _typingText : s.kind(l) == ListKind::Categorical;
             if (focus) drawBox(layer, x1, y1, x2, y2, typing ? TYPING_FILL : FOCUS_FILL, 3, 2, ACCENT);
-            const int right = x2 - (typing ? 13 : 5);
-            const int maxW = right - (x1 + 4);
-            std::string text;
+            const int left = x1 + 5;
+            const int right = x2 - (typing && !text ? 13 : 5);
+            const int maxW = right - left - (typing && text ? 8 : 0);
+            std::string shown;
             uint32_t color = focus ? ACCENT_DARK : TEXT;
             const bool excluded = !typing && s.muted(l, r);
-            if (typing) text = fitTail(entryText(_buf, _len), cellFont, maxW);
+            if (typing) shown = fitTail(text ? std::string(_buf, _len) : entryText(_buf, _len), cellFont, maxW);
             else if (s.has(l, r)) {
-                text = fitNumber(s.value(l, r), 10, cellFont, maxW);
+                shown = text ? fitHead(s.label(l, static_cast<int>(s.value(l, r))), cellFont, maxW)
+                             : fitNumber(s.value(l, r), 10, cellFont, maxW);
                 if (excluded) color = FAINT;
             }
-            if (!text.empty()) {
-                drawText(layer, text.c_str(), cellFont, color, LV_TEXT_ALIGN_RIGHT, x1 + 4, ty, right, ty + cellLh);
+            const int w = shown.empty() ? 0 : std::min(textWidth(shown.c_str(), cellFont), maxW);
+            if (!shown.empty()) {
+                drawText(layer, shown.c_str(), cellFont, color, text ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, left, ty,
+                         text ? left + maxW : right, ty + cellLh);
                 if (excluded) {   // struck through: still visible, not used
-                    const int w = std::min(textWidth(text.c_str(), cellFont), maxW);
-                    drawHLine(layer, right - w - 1, right, ty + cellLh / 2 + 1, MUTED);
+                    const int sx = text ? left - 1 : right - w - 1;
+                    drawHLine(layer, sx, sx + w + 1, ty + cellLh / 2 + 1, MUTED);
                 }
             }
             // Caret: an underline after the entry, which no digit resembles.
-            if (typing) drawBox(layer, x2 - 11, ty + cellLh - 3, x2 - 5, ty + cellLh - 2, ACCENT, 0);
+            if (typing) {
+                const int cx = text ? left + w + 1 : x2 - 11;
+                drawBox(layer, cx, ty + cellLh - 3, cx + 6, ty + cellLh - 2, ACCENT, 0);
+            }
         }
     }
 
@@ -606,32 +771,55 @@ void StatisticsApp::drawTable(lv_event_t* e) {
         drawBox(layer, X + SCROLL_X, y, X + SCROLL_X + 2, y + h - 1, FAINT, 1);
     }
 
-    // 6. Detail line: the focused value in full, and the list's size.
+    // 6. Detail line: the focused value in full (or the list's kind on its
+    //    name), the list's size; a note from the last key replaces the left.
     const int dy = Y + TABLE_BOTTOM;
     drawHLine(layer, X, X + SCREEN_W - 1, dy, RULE);
-    std::string left = std::string(s.name(_list)) + "(" + std::to_string(_row + 1) + ") = ";
-    if (_typing) left += entryText(_buf, _len);
-    else if (s.has(_list, _row)) {
-        left += fmt(s.value(_list, _row), 12);
-        if (s.muted(_list, _row)) left += std::string("  \xC2\xB7 ") + tr(S_EXCLUDED_TAG);
-    }
+    const bool textList = s.kind(_list) == ListKind::Categorical;
     int values = 0;
     for (int r = 0; r < s.rows(_list); ++r) values += s.has(_list, r) ? 1 : 0;
     std::string right = countText(values, S_COUNT_ONE, S_COUNT_MANY);
+    if (_onHeader && textList) right += " \xC2\xB7 " + countText(s.labelCount(_list), S_LABELS_ONE, S_LABELS_MANY);
     const int excludedCount = s.mutedCount(_list);
     if (excludedCount > 0) right += " \xC2\xB7 " + countText(excludedCount, S_EXCLUDED_ONE, S_EXCLUDED_MANY);
-    const int rw = textWidth(right.c_str(), small);
-    drawText(layer, right.c_str(), small, MUTED, LV_TEXT_ALIGN_RIGHT, X + SCREEN_W - 6 - rw, dy + 2, X + SCREEN_W - 6,
-             dy + 16);
-    left = fitTail(left, small, SCREEN_W - 24 - rw);
-    drawText(layer, left.c_str(), small, _typing ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 6, dy + 2,
-             X + SCREEN_W - 14 - rw, dy + 16);
+    std::string left;
+    uint32_t leftColor = _typing ? ACCENT_DARK : TEXT;
+    if (!_note.empty()) {
+        left = _note;
+        leftColor = _noteWarn ? WARN_TEXT : TEXT;
+        right.clear();
+    } else if (_onHeader) {
+        left = std::string(s.name(_list)) + "  \xC2\xB7  " + tr(textList ? S_KIND_TEXT : S_KIND_NUMBERS);
+    } else {
+        left = std::string(s.name(_list)) + "(" + std::to_string(_row + 1) + ") = ";
+        if (_typing) left += _typingText ? std::string(_buf, _len) : entryText(_buf, _len);
+        else if (s.has(_list, _row)) {
+            left += textList ? std::string(s.label(_list, static_cast<int>(s.value(_list, _row))))
+                             : fmt(s.value(_list, _row), 12);
+            if (s.muted(_list, _row)) left += std::string("  \xC2\xB7 ") + tr(S_EXCLUDED_TAG);
+        }
+    }
+    const int rw = right.empty() ? 0 : textWidth(right.c_str(), small);
+    if (rw) drawText(layer, right.c_str(), small, MUTED, LV_TEXT_ALIGN_RIGHT, X + SCREEN_W - 6 - rw, dy + 2,
+                     X + SCREEN_W - 6, dy + 16);
+    const int leftMax = SCREEN_W - 12 - (rw ? rw + 12 : 0);
+    left = _note.empty() ? fitTail(left, small, leftMax) : fitHead(left, small, leftMax);
+    drawText(layer, left.c_str(), small, leftColor, LV_TEXT_ALIGN_LEFT, X + 6, dy + 2, X + 6 + leftMax, dy + 16);
 }
 
 void StatisticsApp::startTyping(const char* initial) {
     _typing = true;
+    _typingText = false;
     std::snprintf(_buf, sizeof(_buf), "%s", initial);
     _len = static_cast<int>(std::strlen(_buf));
+}
+
+void StatisticsApp::startTextTyping(char first) {
+    _typing = true;
+    _typingText = true;
+    _buf[0] = first;
+    _buf[1] = '\0';
+    _len = 1;
 }
 
 // Digits, '.', ×10ⁿ, sign and DEL on the entry buffer. True when the key was used.
@@ -674,6 +862,27 @@ bool StatisticsApp::editBuffer(const KeyEvent& ev) {
 void StatisticsApp::commitTyping() {
     if (!_typing) return;
     _typing = false;
+    if (_typingText) {
+        _typingText = false;
+        std::string label(_buf, _len);
+        while (!label.empty() && label.back() == ' ') label.pop_back();
+        while (!label.empty() && label.front() == ' ') label.erase(0, 1);
+        ListStore& s = ListStore::instance();
+        if (label.empty()) {
+            if (s.has(_list, _row)) { s.clearCell(_list, _row); dataChanged(); }
+            return;
+        }
+        // The first label typed into an empty list makes it a text list.
+        if (s.kind(_list) == ListKind::Numeric && !s.setKind(_list, ListKind::Categorical)) {
+            setNote(trf(S_NOTE_NUMBERS_ONLY, s.name(_list)), true);
+            return;
+        }
+        const int index = s.addLabel(_list, label.c_str());
+        if (index < 0) { setNote(trf(S_NOTE_LABELS_FULL, s.name(_list)), true); return; }
+        s.setCategory(_list, _row, index);
+        dataChanged();
+        return;
+    }
     double value = 0.0;
     bool empty = false;
     if (!parseEntry(_buf, value, empty)) return;   // unparsable: the old value stays
@@ -688,6 +897,7 @@ void StatisticsApp::commitTyping() {
 
 void StatisticsApp::cancelTyping() {
     _typing = false;
+    _typingText = false;
     _len = 0;
     _buf[0] = '\0';
 }
@@ -707,9 +917,40 @@ void StatisticsApp::keyData(const KeyEvent& ev) {
     if (ev.action != KeyAction::PRESS && !repeats) return;
     ListStore& s = ListStore::instance();
     const bool numeric = s.kind(_list) == ListKind::Numeric;
-    const bool entryKey = keyCodeDigitValue(ev.code) >= 0 || ev.code == KeyCode::DOT || ev.code == KeyCode::EXP;
+    const char letter = letterOf(ev);
+    const int digit = keyCodeDigitValue(ev.code);
+
+    // A text label: letters (ALPHA), digits, spaces and '.', up to 12 characters.
+    if (_typing && _typingText) {
+        char ch = letter;
+        if (!ch && digit >= 0) ch = static_cast<char>('0' + digit);
+        if (!ch && ev.code == KeyCode::DOT) ch = '.';
+        if (ch || ev.code == KeyCode::DEL) {
+            if (ch && ev.action == KeyAction::PRESS && _len < LABEL_LEN) { _buf[_len++] = ch; _buf[_len] = '\0'; }
+            if (!ch && _len > 0) _buf[--_len] = '\0';
+            scrollIntoView();
+            refreshFooter();
+            return;
+        }
+    } else if (letter) {
+        if (ev.action != KeyAction::PRESS || letter == ' ' || _typing) return;
+        if (numeric && s.rows(_list) > 0) { setNote(trf(S_NOTE_NUMBERS_ONLY, s.name(_list)), true); return; }
+        startTextTyping(letter);
+        scrollIntoView();
+        refreshFooter();
+        return;
+    }
+
+    const bool entryKey = digit >= 0 || ev.code == KeyCode::DOT || ev.code == KeyCode::EXP;
     if (entryKey) {
-        if (!numeric) return;
+        if (_typingText) return;   // ×10ⁿ has no meaning in a label
+        if (!numeric) {   // digits in a text list start a label
+            if (_typing || ev.code == KeyCode::EXP || ev.action != KeyAction::PRESS) return;
+            startTextTyping(digit >= 0 ? static_cast<char>('0' + digit) : '.');
+            scrollIntoView();
+            refreshFooter();
+            return;
+        }
         if (!_typing) {
             if (ev.code == KeyCode::EXP) return;   // ×10ⁿ needs a mantissa first
             startTyping("");
@@ -722,7 +963,7 @@ void StatisticsApp::keyData(const KeyEvent& ev) {
     const bool hasValue = s.has(_list, _row);
     switch (ev.code) {
         case KeyCode::NEGATE: case KeyCode::SUB:
-            if (ev.action != KeyAction::PRESS || !numeric) return;
+            if (ev.action != KeyAction::PRESS || !numeric || _typingText) return;
             if (_typing) editBuffer(ev);
             else if (hasValue) {
                 const double v = s.value(_list, _row);
@@ -736,6 +977,11 @@ void StatisticsApp::keyData(const KeyEvent& ev) {
                 char value[40];
                 std::snprintf(value, sizeof(value), "%.12g", s.value(_list, _row));
                 startTyping(value);
+                if (_len > 0) _buf[--_len] = '\0';
+            } else if (hasValue) {
+                startTextTyping(' ');
+                std::snprintf(_buf, sizeof(_buf), "%s", s.label(_list, static_cast<int>(s.value(_list, _row))));
+                _len = static_cast<int>(std::strlen(_buf));
                 if (_len > 0) _buf[--_len] = '\0';
             }
             break;
@@ -760,8 +1006,8 @@ void StatisticsApp::keyData(const KeyEvent& ev) {
             break;
         case KeyCode::UP:
             commitTyping();
-            if (_row == 0) { _tabsFocused = true; invalidateAll(); }
-            else moveFocus(-1, 0);
+            if (_row > 0) moveFocus(-1, 0);
+            else if (ev.action == KeyAction::PRESS) { _onHeader = true; invalidateAll(); }
             break;
         case KeyCode::DOWN:  commitTyping(); moveFocus(1, 0); break;
         case KeyCode::LEFT:  commitTyping(); moveFocus(0, -1); break;
@@ -772,44 +1018,135 @@ void StatisticsApp::keyData(const KeyEvent& ev) {
     refreshFooter();
 }
 
+// On a list's name: ←→ change list, ↓ back to the values, EXE the list menu,
+// ↑ the tab strip.
+void StatisticsApp::keyHeader(const KeyEvent& ev) {
+    switch (ev.code) {
+        case KeyCode::LEFT:  moveFocus(0, -1); break;
+        case KeyCode::RIGHT: moveFocus(0, 1); break;
+        case KeyCode::DOWN:
+            _onHeader = false;
+            _row = 0;
+            scrollIntoView();
+            break;
+        case KeyCode::UP:
+            if (ev.action != KeyAction::PRESS) return;
+            _tabsFocused = true;
+            invalidateAll();
+            break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (ev.action == KeyAction::PRESS) openListMenu();
+            return;
+        default: return;
+    }
+    if (_table) lv_obj_invalidate(_table);
+    refreshFooter();
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Stats tab
 // ════════════════════════════════════════════════════════════════════════════
 
+int StatisticsApp::groupList() const {
+    const ListStore& s = ListStore::instance();
+    return _groupList >= 0 && _groupList != _valuesList && s.kind(_groupList) == ListKind::Categorical ? _groupList
+                                                                                                         : -1;
+}
+
 void StatisticsApp::ensureSummary() {
     const ListStore& s = ListStore::instance();
-    if (_sumRevision == s.revision() && _sumValues == _valuesList && _sumFreq == _freqList) return;
+    if (!_sumDirty && _sumRevision == s.revision()) return;
+    _sumDirty = false;
     _sumRevision = s.revision();
-    _sumValues = _valuesList;
-    _sumFreq = _freqList;
     _skipped = _excluded = 0;
     _badRow = -1;
-    const int v = _valuesList, f = _freqList;
-    const int rows = std::max(s.rows(v), f >= 0 ? s.rows(f) : 0);
-    std::vector<st::Weighted> data;
+    _sumText = false;
+    std::fill(_catCount, _catCount + MAX_LABELS, 0.0);
+    _catTotal = 0;
+    _sum = st::Summary();
+    _grouped = st::GroupedSummary();
+    _sumStatus = SumStatus::EMPTY;
+    switch (_mode) {
+        case Mode::SUMMARY:
+            _sum = st::summaryFromMoments(_given[0], _given[1], _given[2]);
+            _sumStatus = _sum.ok ? SumStatus::OK : SumStatus::NEED_GIVEN;
+            break;
+        case Mode::CLASSES: summarizeClassRows(); break;
+        case Mode::VALUES: summarizeValues(); break;
+    }
+}
+
+// A row counts when every list of the dataset has a value there; a row with
+// some of them blank is skipped, one with an excluded value is left out.
+void StatisticsApp::summarizeValues() {
+    const ListStore& s = ListStore::instance();
+    const int v = _valuesList, f = _freqList, g = groupList();
+    if (g < 0 || _group >= s.labelCount(g)) _group = -1;
+    const bool filter = g >= 0 && _group >= 0;
+    _sumText = s.kind(v) == ListKind::Categorical;
+    const int rows = std::max({s.rows(v), f >= 0 ? s.rows(f) : 0, filter ? s.rows(g) : 0});
+    std::vector<st::Weighted, cas::PSRAMAllocator<st::Weighted>> data;
     data.reserve(static_cast<size_t>(rows));
     for (int r = 0; r < rows; ++r) {
-        const bool hv = s.has(v, r), hf = f < 0 || s.has(f, r);
-        if (!hv && (f < 0 || !s.has(f, r))) continue;               // a blank row of the dataset
-        if (s.muted(v, r) || (f >= 0 && s.muted(f, r))) { ++_excluded; continue; }
-        if (!hv || !hf) { ++_skipped; continue; }
+        const bool hv = s.has(v, r), hf = f < 0 || s.has(f, r), hg = !filter || s.has(g, r);
+        if (!hv && (f < 0 || !s.has(f, r)) && (!filter || !s.has(g, r))) continue;   // a blank row of the dataset
+        if (s.muted(v, r) || (f >= 0 && s.muted(f, r)) || (filter && s.muted(g, r))) { ++_excluded; continue; }
+        if (!hv || !hf || !hg) { ++_skipped; continue; }
+        if (filter && static_cast<int>(s.value(g, r)) != _group) continue;   // another group
         const double w = f < 0 ? 1.0 : s.value(f, r);
         if (!(w >= 0) || w != std::floor(w) || w > 1e9) {
             if (_badRow < 0) _badRow = r;
             continue;
         }
+        if (_sumText) {
+            const int label = static_cast<int>(s.value(v, r));
+            if (label >= 0 && label < MAX_LABELS) { _catCount[label] += w; _catTotal += w; }
+            continue;
+        }
         data.push_back({s.value(v, r), w});
     }
-    if (_badRow >= 0) { _sumStatus = SumStatus::BAD_FREQUENCY; _sum = st::Summary(); return; }
+    if (_badRow >= 0) { _sumStatus = SumStatus::BAD_FREQUENCY; return; }
+    if (_sumText) { _sumStatus = _catTotal > 0 ? SumStatus::OK : SumStatus::EMPTY; return; }
     _sum = st::summarize(data.data(), data.size(), 10.0);
     _sumStatus = _sum.ok ? SumStatus::OK : SumStatus::EMPTY;
 }
 
+void StatisticsApp::summarizeClassRows() {
+    const ListStore& s = ListStore::instance();
+    const int lo = _lowerList, hi = _upperList, f = _classFreqList;
+    const bool numbers = s.kind(lo) == ListKind::Numeric && s.kind(hi) == ListKind::Numeric &&
+                         s.kind(f) == ListKind::Numeric;
+    if (lo == hi || lo == f || hi == f || !numbers) { _sumStatus = SumStatus::NEED_LISTS; return; }
+    const int rows = std::max({s.rows(lo), s.rows(hi), s.rows(f)});
+    std::vector<st::ClassData, cas::PSRAMAllocator<st::ClassData>> classes;
+    classes.reserve(static_cast<size_t>(rows));
+    for (int r = 0; r < rows; ++r) {
+        const int have = (s.has(lo, r) ? 1 : 0) + (s.has(hi, r) ? 1 : 0) + (s.has(f, r) ? 1 : 0);
+        if (have == 0) continue;
+        if (s.muted(lo, r) || s.muted(hi, r) || s.muted(f, r)) { ++_excluded; continue; }
+        if (have < 3) { ++_skipped; continue; }
+        classes.push_back({s.value(lo, r), s.value(hi, r), s.value(f, r), r});
+    }
+    _grouped = st::summarizeClasses(classes.data(), classes.size());
+    _badRow = _grouped.badRow;
+    switch (_grouped.status) {
+        case st::GroupedSummary::OK:
+            _sum = _grouped.moments;
+            _sumStatus = SumStatus::OK;
+            break;
+        case st::GroupedSummary::EMPTY: _sumStatus = SumStatus::EMPTY; break;
+        case st::GroupedSummary::BAD_CLASS: _sumStatus = SumStatus::BAD_CLASS; break;
+        case st::GroupedSummary::OVERLAP: _sumStatus = SumStatus::OVERLAP; break;
+        case st::GroupedSummary::BAD_FREQUENCY: _sumStatus = SumStatus::BAD_FREQUENCY; break;
+    }
+}
+
 int StatisticsApp::buildLines(Line* out, int max) {
     ensureSummary();
+    const ListStore& s = ListStore::instance();
     int n = 0;
     auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
-    auto heading = [&](Str s) { Line l; l.kind = Line::HEADING; l.label = tr(s); add(l); };
+    auto heading = [&](Str str) { Line l; l.kind = Line::HEADING; l.label = tr(str); add(l); };
     auto value = [&](const char* key, const std::string& label, const char* sym, double v, bool bar = false) {
         Line l;
         l.key = key;
@@ -820,21 +1157,71 @@ int StatisticsApp::buildLines(Line* out, int max) {
         add(l);
     };
     auto note = [&](const std::string& t, Line::Kind k) { Line l; l.kind = k; l.label = t; add(l); };
-
-    if (_sumStatus == SumStatus::BAD_FREQUENCY) {
-        note(trf(S_BAD_FREQ, _badRow + 1), Line::WARNING);
-        return n;
-    }
-    if (_sumStatus == SumStatus::EMPTY) {
-        note(trf(S_EMPTY, ListStore::instance().name(_valuesList)), Line::NOTE);
+    auto leftOut = [&]() {
+        if (_skipped > 0) note(countText(_skipped, S_SKIPPED_ONE, S_SKIPPED_MANY), Line::NOTE);
         if (_excluded > 0) note(countText(_excluded, S_LEFT_OUT_ONE, S_LEFT_OUT_MANY), Line::NOTE);
+    };
+
+    switch (_sumStatus) {
+        case SumStatus::BAD_FREQUENCY: note(trf(S_BAD_FREQ, _badRow + 1), Line::WARNING); return n;
+        case SumStatus::BAD_CLASS: note(trf(S_BAD_CLASS, _badRow + 1), Line::WARNING); return n;
+        case SumStatus::OVERLAP: note(trf(S_OVERLAP, _badRow + 1), Line::WARNING); return n;
+        case SumStatus::NEED_LISTS: note(tr(S_NEED_LISTS), Line::WARNING); return n;
+        case SumStatus::NEED_GIVEN: note(tr(S_NEED_GIVEN), Line::NOTE); return n;
+        case SumStatus::EMPTY:
+            note(trf(S_EMPTY, s.name(_mode == Mode::CLASSES ? _lowerList : _valuesList)), Line::NOTE);
+            leftOut();
+            return n;
+        case SumStatus::OK: break;
+    }
+    if (_sumText) {   // a text list: how often each label appears
+        heading(S_GROUP_COUNTS);
+        for (int i = 0; i < s.labelCount(_valuesList) && i < MAX_LABELS; ++i) {
+            Line l;
+            l.label = s.label(_valuesList, i);
+            l.key = "count:" + l.label;
+            std::replace(l.key.begin(), l.key.end(), ' ', '_');
+            l.number = _catCount[i];
+            char pct[24];
+            std::snprintf(pct, sizeof(pct), "%.1f", 100.0 * _catCount[i] / _catTotal);
+            l.value = fmt(_catCount[i], 10) + "   (" + pct + " %)";
+            add(l);
+        }
+        leftOut();
         return n;
     }
+
     const st::Summary& m = _sum;   // n is in the tab's fixed head
+    if (_mode == Mode::SUMMARY) {
+        heading(S_GROUP_CENTRE);
+        value("mean", tr(S_MEAN), "x", m.mean, true);
+        heading(S_GROUP_SPREAD);
+        value("s", tr(S_SD), "s", m.s);
+        value("sigma", tr(S_SIGMA), "\xCF\x83", m.sigma);
+        value("var", tr(S_VAR), "s" SUP2, m.var);
+        value("varpop", tr(S_VARPOP), "\xCF\x83" SUP2, m.varPop);
+        value("se", tr(S_SE), "SE", m.se);
+        heading(S_GROUP_SUMS);
+        value("sum", tr(S_SUM), "\xCE\xA3x", m.sum);
+        value("sumsq", tr(S_SUMSQ), "\xCE\xA3x" SUP2, m.sumSq);
+        note(tr(S_NOTE_SUMMARY), Line::NOTE);
+        return n;
+    }
+
+    const bool classes = _mode == Mode::CLASSES;
+    const st::GroupedSummary& g = _grouped;
     heading(S_GROUP_CENTRE);
     value("mean", tr(S_MEAN), "x", m.mean, true);
-    value("median", tr(S_MEDIAN), "", m.median);
-    {
+    value("median", tr(S_MEDIAN), "", classes ? g.median : m.median);
+    if (classes) {
+        value("mode", tr(S_MODE), "", g.mode);
+        Line l;
+        l.key = "modal";
+        l.label = tr(S_MODAL_CLASS);
+        l.value = "[" + fmt(g.modalLower, 8) + ", " + fmt(g.modalUpper, 8) + ")";
+        l.number = g.modalLower;
+        add(l);
+    } else {
         Line l;
         l.key = "mode";
         l.label = tr(S_MODE);
@@ -846,28 +1233,28 @@ int StatisticsApp::buildLines(Line* out, int max) {
         }
         l.number = m.modeCount ? m.modes[0] : NAN;
         add(l);
+        value("trimmed", trf(S_TRIMMED, static_cast<int>(m.trimPercent)), "", m.trimmedMean);
     }
-    value("trimmed", trf(S_TRIMMED, static_cast<int>(m.trimPercent)), "", m.trimmedMean);
     heading(S_GROUP_SPREAD);
     value("s", tr(S_SD), "s", m.s);
     value("sigma", tr(S_SIGMA), "\xCF\x83", m.sigma);
     value("var", tr(S_VAR), "s" SUP2, m.var);
     value("varpop", tr(S_VARPOP), "\xCF\x83" SUP2, m.varPop);
     value("se", tr(S_SE), "SE", m.se);
-    value("range", tr(S_RANGE), "", m.range);
-    value("iqr", tr(S_IQR), spanish() ? "RIC" : "IQR", m.iqr);
+    value("range", tr(S_RANGE), "", classes ? g.range : m.range);
+    value("iqr", tr(S_IQR), spanish() ? "RIC" : "IQR", classes ? g.iqr : m.iqr);
     heading(S_GROUP_POSITION);
-    value("min", tr(S_MIN), "", m.min);
-    value("q1", tr(S_Q1), "Q\xE2\x82\x81", m.q1);
-    value("q3", tr(S_Q3), "Q\xE2\x82\x83", m.q3);
-    value("max", tr(S_MAX), "", m.max);
+    value("min", tr(S_MIN), "", classes ? g.min : m.min);
+    value("q1", tr(S_Q1), "Q\xE2\x82\x81", classes ? g.q1 : m.q1);
+    value("q3", tr(S_Q3), "Q\xE2\x82\x83", classes ? g.q3 : m.q3);
+    value("max", tr(S_MAX), "", classes ? g.max : m.max);
     value("sum", tr(S_SUM), "\xCE\xA3x", m.sum);
     value("sumsq", tr(S_SUMSQ), "\xCE\xA3x" SUP2, m.sumSq);
     heading(S_GROUP_SHAPE);
     value("skew", tr(S_SKEW), "G\xE2\x82\x81", m.skew);
     value("kurt", tr(S_KURT), "G\xE2\x82\x82", m.kurt);
-    if (_skipped > 0) note(countText(_skipped, S_SKIPPED_ONE, S_SKIPPED_MANY), Line::NOTE);
-    if (_excluded > 0) note(countText(_excluded, S_LEFT_OUT_ONE, S_LEFT_OUT_MANY), Line::NOTE);
+    if (classes) note(tr(S_NOTE_CLASSES), Line::NOTE);
+    leftOut();
     return n;
 }
 
@@ -881,30 +1268,50 @@ void StatisticsApp::drawStats(lv_event_t* e) {
     const lv_font_t* label = prose(12);
     const lv_font_t* num = prose(14);
     const int labelLh = lv_font_get_line_height(label), numLh = lv_font_get_line_height(num);
+    ensureSummary();
 
     // Fixed head: which data, and how much of it.
-    const std::string chip = s.name(_valuesList);
+    std::string chip, tag;
+    switch (_mode) {
+        case Mode::VALUES: {
+            chip = s.name(_valuesList);
+            if (_freqList >= 0) tag = trf(S_FREQ_TAG, s.name(_freqList));
+            const int g = groupList();
+            if (g >= 0) {
+                if (!tag.empty()) tag += "  \xC2\xB7  ";
+                tag += _group >= 0 ? trf(S_GROUP_TAG, s.label(g, _group)) : std::string(tr(S_ALL_GROUPS));
+            }
+            break;
+        }
+        case Mode::CLASSES:
+            chip = std::string("[") + s.name(_lowerList) + ", " + s.name(_upperList) + ")";
+            tag = trf(S_FREQ_TAG, s.name(_classFreqList));
+            break;
+        case Mode::SUMMARY: chip = tr(S_MODE_SUMMARY); break;
+    }
     const int chipW = textWidth(chip.c_str(), num) + 16;
     drawBox(layer, X + 6, Y + 2, X + 6 + chipW, Y + 19, FOCUS_FILL, 9, 1, ACCENT);
     drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
              Y + 19);
-    if (_freqList >= 0) {
-        const std::string freq = trf(S_FREQ_TAG, s.name(_freqList));
-        drawText(layer, freq.c_str(), label, MUTED, LV_TEXT_ALIGN_LEFT, X + 14 + chipW, Y + 2 + (18 - labelLh) / 2, X + 220,
-                 Y + 19);
-    }
-    if (_sumStatus == SumStatus::OK) {
-        const std::string count = "n = " + fmt(_sum.n, 10);
-        drawText(layer, count.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 200, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
+    std::string count;
+    if (_sumStatus == SumStatus::OK) count = "n = " + fmt(_sumText ? _catTotal : _sum.n, 10);
+    const int countW = count.empty() ? 0 : textWidth(count.c_str(), label);
+    if (!count.empty())
+        drawText(layer, count.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 306 - countW, Y + 2 + (18 - labelLh) / 2,
+                 X + 306, Y + 19);
+    if (!tag.empty()) {
+        const int tx = X + 14 + chipW, tmax = X + 306 - countW - 10 - tx;
+        tag = fitHead(tag, label, tmax);
+        drawText(layer, tag.c_str(), label, MUTED, LV_TEXT_ALIGN_LEFT, tx, Y + 2 + (18 - labelLh) / 2, tx + tmax, Y + 19);
     }
     drawHLine(layer, X, X + SCREEN_W - 1, Y + STATS_HEAD_H - 1, RULE);
 
     Line lines[MAX_LINES];
-    const int count = buildLines(lines, MAX_LINES);
-    _statsTop = std::max(0, std::min(_statsTop, count - LINES_VISIBLE));
+    const int count2 = buildLines(lines, MAX_LINES);
+    _statsTop = std::max(0, std::min(_statsTop, count2 - LINES_VISIBLE));
     for (int i = 0; i < LINES_VISIBLE; ++i) {
         const int k = _statsTop + i;
-        if (k >= count) break;
+        if (k >= count2) break;
         const Line& l = lines[k];
         const int y = Y + STATS_HEAD_H + 1 + i * LINE_H;
         const int ly = y + (LINE_H - labelLh) / 2;
@@ -934,10 +1341,10 @@ void StatisticsApp::drawStats(lv_event_t* e) {
         const int vy = y + (LINE_H - numLh) / 2;
         drawText(layer, v.c_str(), num, TEXT, LV_TEXT_ALIGN_RIGHT, valueLeft, vy, X + 306, vy + numLh);
     }
-    if (count > LINES_VISIBLE) {
+    if (count2 > LINES_VISIBLE) {
         const int track = LINES_VISIBLE * LINE_H - 2;
-        const int h = std::max(10, track * LINES_VISIBLE / count);
-        const int y = Y + STATS_HEAD_H + 1 + (track - h) * _statsTop / std::max(1, count - LINES_VISIBLE);
+        const int h = std::max(10, track * LINES_VISIBLE / count2);
+        const int y = Y + STATS_HEAD_H + 1 + (track - h) * _statsTop / std::max(1, count2 - LINES_VISIBLE);
         drawBox(layer, X + SCROLL_X, y, X + SCROLL_X + 2, y + h - 1, FAINT, 1);
     }
 }
@@ -954,12 +1361,20 @@ void StatisticsApp::keyStats(const KeyEvent& ev) {
             break;
         }
         case KeyCode::LEFT: case KeyCode::RIGHT: {
-            if (ev.action != KeyAction::PRESS) return;
+            // ←→ walk through the groups when a text list splits the values,
+            // otherwise through the lists; classes and x̄/s/n stay put.
+            if (ev.action != KeyAction::PRESS || _mode != Mode::VALUES) return;
             const int dir = ev.code == KeyCode::RIGHT ? 1 : -1;
-            _valuesList = (_valuesList + dir + ListStore::kMaxLists) % ListStore::kMaxLists;
-            if (_valuesList == _freqList) _freqList = -1;
+            const int g = groupList();
+            if (g >= 0) {
+                const int n = ListStore::instance().labelCount(g) + 1;   // every group, then each label
+                _group = (_group + 1 + dir + n) % n - 1;
+            } else {
+                _valuesList = (_valuesList + dir + ListStore::kMaxLists) % ListStore::kMaxLists;
+                if (_valuesList == _freqList) _freqList = -1;
+            }
             _statsTop = 0;
-            ensureSummary();
+            _sumDirty = true;
             break;
         }
         case KeyCode::ENTER: case KeyCode::EXE:
@@ -968,6 +1383,7 @@ void StatisticsApp::keyStats(const KeyEvent& ev) {
         default: return;
     }
     if (_stats) lv_obj_invalidate(_stats);
+    refreshFooter();
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -989,20 +1405,66 @@ void StatisticsApp::closeOverlay() {
     showTab(_tab);
 }
 
-int StatisticsApp::menuCount() const { return NUM_MENU; }
+bool StatisticsApp::menuEnabled(Overlay menu, int item) const {
+    const ListStore& s = ListStore::instance();
+    const int rows = s.rows(_list);
+    if (menu == Overlay::MENU) {
+        switch (item) {
+            case 0: return s.has(_list, _row);   // exclude / include
+            case 1: case 2: return _row < rows;  // insert, delete
+            default: return true;                // list options
+        }
+    }
+    switch (item) {
+        case 1: return s.kind(_list) == ListKind::Numeric || rows == 0;   // formula
+        case 2: case 3: case 5: return rows > 0;                          // sort, clear
+        case 4: return rows == 0;                                         // kind
+        default: return true;                                             // rename, clear all
+    }
+}
 
+void StatisticsApp::openListMenu() {
+    _menuFocus = 0;
+    openOverlay(Overlay::LIST_MENU);
+}
+
+// Cell menu.
 void StatisticsApp::menuActivate() {
     ListStore& s = ListStore::instance();
+    if (!menuEnabled(Overlay::MENU, _menuFocus)) return;
+    switch (_menuFocus) {
+        case 0: s.setMuted(_list, _row, !s.muted(_list, _row)); break;
+        case 1: s.insertRow(_list, _row); break;
+        case 2: s.deleteRow(_list, _row); break;
+        default: openListMenu(); return;
+    }
+    dataChanged();
+    closeOverlay();
+}
+
+// List menu.
+void StatisticsApp::listMenuActivate() {
+    ListStore& s = ListStore::instance();
+    if (!menuEnabled(Overlay::LIST_MENU, _menuFocus)) return;
     switch (_menuFocus) {
         case 0:
-            if (!s.has(_list, _row)) return;
-            s.setMuted(_list, _row, !s.muted(_list, _row));
+            _nameLen = 0;
+            _name[0] = '\0';
+            _nameError = 0;
+            openOverlay(Overlay::RENAME);
+            return;
+        case 1:
+            _formula.clear();
+            _formulaError = 0;
+            openOverlay(Overlay::FORMULA);
+            return;
+        case 2: s.sort(_list, false); break;
+        case 3: s.sort(_list, true); break;
+        case 4:
+            s.setKind(_list, s.kind(_list) == ListKind::Numeric ? ListKind::Categorical : ListKind::Numeric);
             break;
-        case 1: if (!s.insertRow(_list, _row) || _row >= s.rows(_list)) return; break;
-        case 2: if (!s.deleteRow(_list, _row)) return; break;
-        case 3: if (!s.clearList(_list)) return; _row = 0; break;
-        case 4: openOverlay(Overlay::CONFIRM_CLEAR_ALL); return;
-        default: return;
+        case 5: s.clearList(_list); _row = 0; break;
+        default: openOverlay(Overlay::CONFIRM_CLEAR_ALL); return;
     }
     dataChanged();
     closeOverlay();
@@ -1019,23 +1481,40 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
     const int itemLh = lv_font_get_line_height(item);
     drawBox(layer, a.x1, a.y1, a.x2, a.y2, 0xFFFFFF, 0);
     switch (_overlayKind) {
-        case Overlay::MENU: {
-            const std::string head = std::string(tr(S_MENU_TITLE)) + "  \xC2\xB7  " + s.name(_list) + "(" +
-                                     std::to_string(_row + 1) + ")";
+        case Overlay::MENU: case Overlay::LIST_MENU: {
+            const bool listMenu = _overlayKind == Overlay::LIST_MENU;
+            const std::string head =
+                listMenu ? std::string(tr(S_LIST_MENU_TITLE)) + "  \xC2\xB7  " + s.name(_list)
+                         : std::string(tr(S_MENU_TITLE)) + "  \xC2\xB7  " + s.name(_list) + "(" +
+                               std::to_string(_row + 1) + ")";
             drawText(layer, head.c_str(), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
-            for (int i = 0; i < NUM_MENU; ++i) {
-                const int y = Y + ITEM_Y0 + i * ITEM_H + (i == 4 ? 8 : 0);
+            const int count = listMenu ? NUM_LIST_MENU : NUM_CELL_MENU;
+            const bool textList = s.kind(_list) == ListKind::Categorical;
+            for (int i = 0; i < count; ++i) {
+                const bool last = i == count - 1;   // set apart below a rule
+                const int y = Y + ITEM_Y0 + i * ITEM_H + (last ? 6 : 0);
                 const bool focus = i == _menuFocus;
                 std::string text;
-                bool enabled = true;
-                switch (i) {
-                    case 0: text = tr(s.muted(_list, _row) ? S_MENU_INCLUDE : S_MENU_EXCLUDE); enabled = s.has(_list, _row); break;
-                    case 1: text = tr(S_MENU_INSERT); enabled = _row < s.rows(_list); break;
-                    case 2: text = trf(S_MENU_DELETE, s.name(_list)); enabled = _row < s.rows(_list); break;
-                    case 3: text = trf(S_MENU_CLEAR_LIST, s.name(_list)); enabled = s.rows(_list) > 0; break;
-                    default: text = tr(S_MENU_CLEAR_ALL); break;
+                if (listMenu) {
+                    switch (i) {
+                        case 0: text = trf(S_MENU_RENAME, s.name(_list)); break;
+                        case 1: text = tr(S_MENU_FORMULA); break;
+                        case 2: text = tr(S_MENU_SORT_UP); break;
+                        case 3: text = tr(S_MENU_SORT_DOWN); break;
+                        case 4: text = tr(textList ? S_MENU_MAKE_NUMBERS : S_MENU_MAKE_TEXT); break;
+                        case 5: text = trf(S_MENU_CLEAR_LIST, s.name(_list)); break;
+                        default: text = tr(S_MENU_CLEAR_ALL); break;
+                    }
+                } else {
+                    switch (i) {
+                        case 0: text = tr(s.muted(_list, _row) ? S_MENU_INCLUDE : S_MENU_EXCLUDE); break;
+                        case 1: text = tr(S_MENU_INSERT); break;
+                        case 2: text = trf(S_MENU_DELETE, s.name(_list)); break;
+                        default: text = trf(S_MENU_LIST_OPTIONS, s.name(_list)); break;
+                    }
                 }
-                if (i == 4) drawHLine(layer, X + 10, X + 310, y - 5, GRID);
+                const bool enabled = menuEnabled(_overlayKind, i);
+                if (last) drawHLine(layer, X + 10, X + 310, y - 4, GRID);
                 if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H - 2, FOCUS_FILL, 4, 2, ACCENT);
                 const int ty = y + (ITEM_H - 1 - itemLh) / 2;
                 drawText(layer, text.c_str(), item, !enabled ? FAINT : focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT,
@@ -1050,36 +1529,117 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             break;
         case Overlay::DATASET: {
             drawText(layer, tr(S_DATASET_TITLE), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
-            const Str labels[2] = {S_DATASET_VALUES, S_DATASET_FREQ};
-            for (int i = 0; i < 2; ++i) {
-                const int y = Y + ITEM_Y0 + i * (ITEM_H + 4);
+            // Four rows: how the data is given, then its three fields.
+            Str labels[4] = {S_FIELD_MODE, S_DATASET_VALUES, S_DATASET_FREQ, S_FIELD_GROUPS};
+            if (_mode == Mode::CLASSES) { labels[1] = S_FIELD_FROM; labels[2] = S_FIELD_TO; labels[3] = S_DATASET_FREQ; }
+            if (_mode == Mode::SUMMARY) { labels[1] = S_FIELD_MEAN; labels[2] = S_FIELD_SD; labels[3] = S_FIELD_N; }
+            const int rowH = ITEM_H + 3;
+            for (int i = 0; i < 4; ++i) {
+                const int y = Y + ITEM_Y0 + i * rowH + (i > 0 ? 4 : 0);
                 const bool focus = i == _datasetFocus;
-                if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H - 2, FOCUS_FILL, 4, 2, ACCENT);
+                const bool typing = focus && _fieldTyping;
+                if (i == 1) drawHLine(layer, X + 10, X + 310, y - 4, GRID);
+                if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H - 2, typing ? TYPING_FILL : FOCUS_FILL, 4, 2, ACCENT);
                 const int ty = y + (ITEM_H - 1 - itemLh) / 2;
                 drawText(layer, tr(labels[i]), item, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, ty, X + 200,
                          ty + itemLh);
-                const int l = i == 0 ? _valuesList : _freqList;
-                const std::string value =
-                    std::string("\xE2\x97\x82  ") + (l < 0 ? tr(S_NONE) : s.name(l)) + "  \xE2\x96\xB8";
-                drawText(layer, value.c_str(), item, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, ty, X + 306, ty + itemLh);
+                std::string value;
+                bool arrows = true;
+                if (i == 0) {
+                    value = tr(_mode == Mode::VALUES ? S_MODE_VALUES : _mode == Mode::CLASSES ? S_MODE_CLASSES : S_MODE_SUMMARY);
+                } else if (_mode == Mode::SUMMARY) {
+                    arrows = false;
+                    const double v = _given[i - 1];
+                    value = typing ? entryText(_buf, _len) : std::isnan(v) ? std::string("\xE2\x80\x94") : fmt(v, 10);
+                } else {
+                    const int l = _mode == Mode::CLASSES ? (i == 1 ? _lowerList : i == 2 ? _upperList : _classFreqList)
+                                                         : (i == 1 ? _valuesList : i == 2 ? _freqList : _groupList);
+                    value = l < 0 ? tr(S_NONE) : s.name(l);
+                }
+                if (arrows) value = "\xE2\x97\x82  " + value + "  \xE2\x96\xB8";
+                const int right = typing ? X + 296 : X + 306;
+                drawText(layer, value.c_str(), item, TEXT, LV_TEXT_ALIGN_RIGHT, X + 120, ty, right, ty + itemLh);
+                if (typing) drawBox(layer, X + 299, ty + itemLh - 3, X + 305, ty + itemLh - 2, ACCENT, 0);
             }
+            const Str explain = _mode == Mode::VALUES ? S_EXPLAIN_VALUES : _mode == Mode::CLASSES ? S_EXPLAIN_CLASSES
+                                                                                               : S_EXPLAIN_SUMMARY;
+            const int ey = Y + ITEM_Y0 + 4 * rowH + 10;
+            drawText(layer, tr(explain), prose(12), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, ey, X + 310, Y + CONTENT_H - 2);
             break;
         }
+        case Overlay::RENAME: case Overlay::FORMULA: drawEditor(layer, X, Y); break;
         case Overlay::NONE: break;
     }
+}
+
+// ←→ on a dataset row. Lists are offered only where they make sense: a
+// frequency is a number list, a split is a text list, classes need numbers.
+void StatisticsApp::changeDatasetField(int dir) {
+    const ListStore& s = ListStore::instance();
+    const int n = ListStore::kMaxLists;
+    // The next list after `cur` (none = −1 when allowed) that `ok` accepts.
+    auto next = [&](int cur, bool allowNone, auto ok) {
+        int pos = cur + 1;   // none, L1 … L20 as 0 … 20
+        for (int k = 0; k <= n; ++k) {
+            pos = (pos + dir + n + 1) % (n + 1);
+            if (pos == 0 ? allowNone : ok(pos - 1)) return pos - 1;
+        }
+        return cur;
+    };
+    auto numeric = [&](int l) { return s.kind(l) == ListKind::Numeric; };
+    if (_datasetFocus == 0) {
+        _mode = static_cast<Mode>((static_cast<int>(_mode) + dir + 3) % 3);
+    } else if (_mode == Mode::VALUES) {
+        if (_datasetFocus == 1) {
+            _valuesList = next(_valuesList, false, [](int) { return true; });
+            if (_valuesList == _freqList) _freqList = -1;
+            if (_valuesList == _groupList) _groupList = -1;
+        } else if (_datasetFocus == 2) {
+            _freqList = next(_freqList, true, [&](int l) { return l != _valuesList && numeric(l); });
+        } else {
+            _groupList = next(_groupList, true, [&](int l) { return l != _valuesList && !numeric(l); });
+            _group = -1;
+        }
+    } else if (_mode == Mode::CLASSES) {
+        int& l = _datasetFocus == 1 ? _lowerList : _datasetFocus == 2 ? _upperList : _classFreqList;
+        l = next(l, false, numeric);
+    }
+    _sumDirty = true;
+    _statsTop = 0;
+}
+
+void StatisticsApp::commitField() {
+    if (!_fieldTyping) return;
+    _fieldTyping = false;
+    double v = 0.0;
+    bool empty = false;
+    if (!parseEntry(_buf, v, empty)) return;   // unparsable: the old value stays
+    _given[_datasetFocus - 1] = empty ? NAN : v;
+    _sumDirty = true;
 }
 
 void StatisticsApp::keyOverlay(const KeyEvent& ev) {
     const bool press = ev.action == KeyAction::PRESS;
     ListStore& s = ListStore::instance();
     switch (_overlayKind) {
-        case Overlay::MENU:
-            if (ev.code == KeyCode::UP) _menuFocus = (_menuFocus + NUM_MENU - 1) % NUM_MENU;
-            else if (ev.code == KeyCode::DOWN) _menuFocus = (_menuFocus + 1) % NUM_MENU;
-            else if (isExe(ev) && press) { menuActivate(); return; }
-            else if (ev.code == KeyCode::TOOLBOX && press) { closeOverlay(); return; }
+        case Overlay::MENU: case Overlay::LIST_MENU: {
+            const int count = _overlayKind == Overlay::LIST_MENU ? NUM_LIST_MENU : NUM_CELL_MENU;
+            if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) {
+                // Skips the items that do not apply here; the last one always does.
+                const int step = ev.code == KeyCode::UP ? count - 1 : 1;
+                int next = _menuFocus;
+                do { next = (next + step) % count; } while (next != _menuFocus && !menuEnabled(_overlayKind, next));
+                _menuFocus = next;
+            } else if (isExe(ev) && press) {
+                if (_overlayKind == Overlay::LIST_MENU) listMenuActivate();
+                else menuActivate();
+                return;
+            } else if (ev.code == KeyCode::TOOLBOX && press) { closeOverlay(); return; }
             else return;
             break;
+        }
+        case Overlay::RENAME: keyRename(ev); return;
+        case Overlay::FORMULA: keyFormula(ev); return;
         case Overlay::CONFIRM_CLEAR_ALL:
             if (!press || !isExe(ev)) return;
             for (int l = 0; l < ListStore::kMaxLists; ++l) s.clearList(l);
@@ -1088,21 +1648,41 @@ void StatisticsApp::keyOverlay(const KeyEvent& ev) {
             closeOverlay();
             return;
         case Overlay::DATASET: {
-            if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) _datasetFocus = 1 - _datasetFocus;
-            else if (ev.code == KeyCode::LEFT || ev.code == KeyCode::RIGHT) {
-                const int dir = ev.code == KeyCode::RIGHT ? 1 : -1;
-                const int n = ListStore::kMaxLists;
-                if (_datasetFocus == 0) {
-                    _valuesList = (_valuesList + dir + n) % n;
-                    if (_valuesList == _freqList) _freqList = -1;
-                } else {
-                    // none, L1 … L20 as positions 0 … 20, skipping the values list
-                    int pos = _freqList + 1;
-                    do { pos = (pos + dir + n + 1) % (n + 1); } while (pos - 1 == _valuesList);
-                    _freqList = pos - 1;
+            (void)s;
+            const bool numberField = _mode == Mode::SUMMARY && _datasetFocus > 0;
+            const bool entryKey = keyCodeDigitValue(ev.code) >= 0 || ev.code == KeyCode::DOT || ev.code == KeyCode::EXP ||
+                                  ev.code == KeyCode::NEGATE || ev.code == KeyCode::SUB;
+            if (numberField && (entryKey || ev.code == KeyCode::DEL)) {
+                if (!_fieldTyping) {
+                    if (ev.code == KeyCode::EXP && press) return;
+                    _fieldTyping = true;
+                    _len = 0;
+                    _buf[0] = '\0';
+                    const double v = _given[_datasetFocus - 1];
+                    if (ev.code == KeyCode::DEL && !std::isnan(v)) {   // edit the value, as in a cell
+                        std::snprintf(_buf, sizeof(_buf), "%.12g", v);
+                        _len = static_cast<int>(std::strlen(_buf));
+                    }
                 }
-            } else if ((isExe(ev) || ev.code == KeyCode::TOOLBOX) && press) { closeOverlay(); return; }
-            else return;
+                editBuffer(ev);
+            } else if (ev.code == KeyCode::AC && _fieldTyping && press) {
+                _len = 0;
+                _buf[0] = '\0';
+            } else if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) {
+                commitField();
+                _datasetFocus = (_datasetFocus + (ev.code == KeyCode::DOWN ? 1 : 3)) % 4;
+            } else if (ev.code == KeyCode::LEFT || ev.code == KeyCode::RIGHT) {
+                if (!press || _fieldTyping) return;
+                changeDatasetField(ev.code == KeyCode::RIGHT ? 1 : -1);
+            } else if (isExe(ev) && press && _fieldTyping) {
+                commitField();
+            } else if ((isExe(ev) || ev.code == KeyCode::TOOLBOX) && press) {
+                commitField();
+                closeOverlay();
+                return;
+            } else {
+                return;
+            }
             break;
         }
         case Overlay::NONE: return;
@@ -1112,12 +1692,322 @@ void StatisticsApp::keyOverlay(const KeyEvent& ev) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// Rename and formula editors
+// ════════════════════════════════════════════════════════════════════════════
+
+void StatisticsApp::drawEditor(lv_layer_t* layer, int X, int Y) {
+    const ListStore& s = ListStore::instance();
+    const lv_font_t* big = prose(14);
+    const lv_font_t* small = prose(12);
+    const int bigLh = lv_font_get_line_height(big), smallLh = lv_font_get_line_height(small);
+    const bool rename = _overlayKind == Overlay::RENAME;
+    const std::string title = trf(rename ? S_RENAME_TITLE : S_FORMULA_TITLE, s.name(_list));
+    drawText(layer, title.c_str(), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
+
+    // The field: a framed line with the entry and an underline caret.
+    const int fx1 = X + 8, fx2 = X + 311, fy1 = Y + 22, fy2 = Y + 47;
+    drawBox(layer, fx1, fy1, fx2, fy2, 0xFFFFFF, 4, 2, ACCENT);
+    const int ty = fy1 + (fy2 - fy1 + 1 - bigLh) / 2;
+    int tx = fx1 + 8;
+    if (!rename) {   // "L3 =" before the formula
+        const std::string lhs = std::string(s.name(_list)) + " =";
+        const int w = textWidth(lhs.c_str(), big);
+        drawText(layer, lhs.c_str(), big, MUTED, LV_TEXT_ALIGN_LEFT, tx, ty, tx + w, ty + bigLh);
+        tx += w + 6;
+    }
+    const int maxW = fx2 - 16 - tx;
+    std::string entry = rename ? std::string(_name, _nameLen) : formulaText();
+    const bool placeholder = rename && entry.empty();
+    if (placeholder) entry = s.name(_list);   // the current name, faint, until a key is typed
+    entry = fitTail(entry, big, maxW);
+    const int w = textWidth(entry.c_str(), big);
+    drawText(layer, entry.c_str(), big, placeholder ? FAINT : TEXT, LV_TEXT_ALIGN_LEFT, tx, ty, tx + maxW, ty + bigLh);
+    const int cx = placeholder ? tx : tx + w + 1;
+    drawBox(layer, cx, ty + bigLh - 3, cx + 6, ty + bigLh - 2, ACCENT, 0);
+
+    int y = fy2 + 8;
+    // Help lines wrap at word boundaries (two lines at most) instead of being cut.
+    auto line = [&](const std::string& text, uint32_t color) {
+        lv_point_t size;
+        lv_text_get_size(&size, text.c_str(), small, 0, 0, 300, LV_TEXT_FLAG_NONE);
+        const int h = std::min<int>(size.y, 2 * smallLh);
+        drawText(layer, text.c_str(), small, color, LV_TEXT_ALIGN_LEFT, X + 10, y, X + 310, y + h - 1);
+        y += h + 5;
+    };
+    const int error = rename ? _nameError : _formulaError;
+    if (error) {
+        const char* arg = rename ? _name : _formulaErrorArg.c_str();
+        line(std::strstr(tr(static_cast<Str>(error)), "%s") ? trf(static_cast<Str>(error), arg)
+                                                             : std::string(tr(static_cast<Str>(error))),
+             WARN_TEXT);
+    }
+    if (rename) {
+        line(tr(S_RENAME_RULE), MUTED);
+        return;
+    }
+    std::string names;
+    for (int l = 0; l < ListStore::kMaxLists; ++l) {
+        if (l == _list || s.rows(l) == 0 || s.kind(l) != ListKind::Numeric) continue;
+        if (!names.empty()) names += ", ";
+        names += s.name(l);
+    }
+    if (!names.empty()) line(trf(S_FORMULA_LISTS, names.c_str()), TEXT);
+    line(tr(S_FORMULA_EXAMPLE), MUTED);
+    line(tr(S_FORMULA_ONCE), MUTED);
+}
+
+void StatisticsApp::keyRename(const KeyEvent& ev) {
+    if (ev.action != KeyAction::PRESS && ev.code != KeyCode::DEL) return;
+    const char letter = letterOf(ev);
+    const int digit = keyCodeDigitValue(ev.code);
+    if (letter && letter != ' ') {
+        if (_nameLen < NAME_LEN) { _name[_nameLen++] = letter; _name[_nameLen] = '\0'; }
+    } else if (digit >= 0) {
+        if (_nameLen > 0 && _nameLen < NAME_LEN) { _name[_nameLen++] = static_cast<char>('0' + digit); _name[_nameLen] = '\0'; }
+    } else if (ev.code == KeyCode::DEL) {
+        if (_nameLen > 0) _name[--_nameLen] = '\0';
+    } else if (ev.code == KeyCode::AC) {
+        _nameLen = 0;
+        _name[0] = '\0';
+    } else if (isExe(ev)) {
+        applyRename();
+        return;
+    } else if (ev.code == KeyCode::TOOLBOX) {
+        closeOverlay();
+        return;
+    } else {
+        return;
+    }
+    _nameError = 0;
+    if (_overlay) lv_obj_invalidate(_overlay);
+}
+
+void StatisticsApp::applyRename() {
+    ListStore& s = ListStore::instance();
+    const int other = _nameLen ? s.findList(_name) : -1;
+    if (_nameLen == 0) _nameError = S_ERR_NAME_EMPTY;
+    else if (other >= 0 && other != _list) _nameError = S_ERR_NAME_TAKEN;
+    else if (!s.rename(_list, _name)) _nameError = S_ERR_NAME_EMPTY;
+    else {
+        dataChanged();
+        closeOverlay();
+        return;
+    }
+    if (_overlay) lv_obj_invalidate(_overlay);
+}
+
+std::string StatisticsApp::formulaText() const {
+    std::string out;
+    for (const FormulaItem& it : _formula) {
+        switch (it.type) {
+            case FormulaItem::NUMBER: out += entryText(it.text.c_str(), static_cast<int>(it.text.size())); break;
+            case FormulaItem::NAME: case FormulaItem::CONSTANT: out += it.text; break;
+            case FormulaItem::OPEN: out += "("; break;
+            case FormulaItem::CLOSE: out += ")"; break;
+            case FormulaItem::SQUARE: out += SUP2; break;
+            case FormulaItem::OP:
+                switch (it.op) {
+                    case st::FormulaKind::Add: out += "+"; break;
+                    case st::FormulaKind::Mul: out += "\xC3\x97"; break;
+                    case st::FormulaKind::Div: out += "\xC3\xB7"; break;
+                    case st::FormulaKind::Pow: out += "^"; break;
+                    default: out += MINUS; break;   // Sub and Neg
+                }
+                break;
+            case FormulaItem::FUNC: {
+                static const char* const names[] = {"\xE2\x88\x9A(", "ln(", "log(", "exp(", "abs(", "sin(", "cos(", "tan("};
+                out += names[static_cast<int>(it.func)];
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+void StatisticsApp::keyFormula(const KeyEvent& ev) {
+    if (ev.action != KeyAction::PRESS && ev.code != KeyCode::DEL) return;
+    using FK = st::FormulaKind;
+    using FF = st::FormulaFunc;
+    using numos::input::SemanticId;
+    std::vector<FormulaItem>& f = _formula;
+    FormulaItem* last = f.empty() ? nullptr : &f.back();
+    const bool full = static_cast<int>(f.size()) >= MAX_FORMULA_ITEMS;
+    auto add = [&](FormulaItem::Type type, FK op = FK::Add, FF func = FF::Sqrt) {
+        if (full) return;
+        FormulaItem it;
+        it.type = type;
+        it.op = op;
+        it.func = func;
+        f.push_back(it);
+    };
+    auto addText = [&](FormulaItem::Type type, const std::string& text, double value = 0.0) {
+        if (full) return;
+        FormulaItem it;
+        it.type = type;
+        it.text = text;
+        it.value = value;
+        f.push_back(it);
+    };
+    const bool inNumber = last && last->type == FormulaItem::NUMBER;
+    const bool inName = last && last->type == FormulaItem::NAME;
+    const bool afterE = inNumber && !last->text.empty() && last->text.back() == 'e';
+    const char letter = letterOf(ev);
+    const int digit = keyCodeDigitValue(ev.code);
+    const auto semantic = static_cast<SemanticId>(ev.semanticId);
+
+    if (letter && letter != ' ') {   // a list name: ALPHA L, 1 → L1
+        if (inName) { if (static_cast<int>(last->text.size()) < NAME_LEN) last->text += letter; }
+        else addText(FormulaItem::NAME, std::string(1, letter));
+    } else if (digit >= 0) {
+        const char c = static_cast<char>('0' + digit);
+        if (inName) { if (static_cast<int>(last->text.size()) < NAME_LEN) last->text += c; }
+        else if (inNumber) { if (last->text.size() < 16) last->text += c; }
+        else addText(FormulaItem::NUMBER, std::string(1, c));
+    } else if (ev.code == KeyCode::DOT) {
+        if (!inNumber) addText(FormulaItem::NUMBER, "0.");
+        else if (last->text.find_first_of(".e") == std::string::npos) last->text += '.';
+    } else if (ev.code == KeyCode::EXP) {
+        if (inNumber && last->text.find('e') == std::string::npos && last->text.find_first_of("0123456789") != std::string::npos)
+            last->text += 'e';
+    } else if (semantic == SemanticId::pow_e) {
+        add(FormulaItem::FUNC, FK::Add, FF::Exp);
+    } else if (semantic == SemanticId::absolute_value) {
+        add(FormulaItem::FUNC, FK::Add, FF::Abs);
+    } else {
+        switch (ev.code) {
+            case KeyCode::ADD: add(FormulaItem::OP, FK::Add); break;
+            case KeyCode::SUB: case KeyCode::NEG: case KeyCode::NEGATE:
+                if (afterE) last->text += '-';   // 2E−3
+                else add(FormulaItem::OP, ev.code == KeyCode::SUB ? FK::Sub : FK::Neg);
+                break;
+            case KeyCode::MUL: add(FormulaItem::OP, FK::Mul); break;
+            case KeyCode::DIV: case KeyCode::DIVIDE: add(FormulaItem::OP, FK::Div); break;
+            case KeyCode::POW: add(FormulaItem::OP, FK::Pow); break;
+            case KeyCode::SQUARE: add(FormulaItem::SQUARE); break;
+            case KeyCode::LPAREN: add(FormulaItem::OPEN); break;
+            case KeyCode::RPAREN: add(FormulaItem::CLOSE); break;
+            case KeyCode::SQRT: add(FormulaItem::FUNC, FK::Add, FF::Sqrt); break;
+            case KeyCode::LN: add(FormulaItem::FUNC, FK::Add, FF::Ln); break;
+            case KeyCode::LOG: add(FormulaItem::FUNC, FK::Add, FF::Log); break;
+            case KeyCode::SIN: add(FormulaItem::FUNC, FK::Add, FF::Sin); break;
+            case KeyCode::COS: add(FormulaItem::FUNC, FK::Add, FF::Cos); break;
+            case KeyCode::TAN: add(FormulaItem::FUNC, FK::Add, FF::Tan); break;
+            case KeyCode::CONST_PI: addText(FormulaItem::CONSTANT, "\xCF\x80", 3.14159265358979323846); break;
+            case KeyCode::CONST_E: addText(FormulaItem::CONSTANT, "e", 2.71828182845904523536); break;
+            case KeyCode::DEL:
+                if ((inNumber || inName) && last->text.size() > 1) last->text.pop_back();
+                else if (!f.empty()) f.pop_back();
+                break;
+            case KeyCode::AC: f.clear(); break;
+            case KeyCode::ENTER: case KeyCode::EXE: applyFormula(); return;
+            case KeyCode::TOOLBOX: closeOverlay(); return;
+            default: return;
+        }
+    }
+    _formulaError = 0;
+    if (_overlay) lv_obj_invalidate(_overlay);
+}
+
+// Builds the tokens (resolving list names), evaluates every row and replaces
+// the list. A row is blank when an input is blank or the result is not
+// defined there; it is excluded when an input value is excluded.
+void StatisticsApp::applyFormula() {
+    using FK = st::FormulaKind;
+    ListStore& s = ListStore::instance();
+    std::vector<st::FormulaToken> tokens;
+    int open = 0;
+    auto push = [&](FK kind, double value = 0.0, int list = -1, st::FormulaFunc func = st::FormulaFunc::Sqrt) {
+        st::FormulaToken t;
+        t.kind = kind;
+        t.value = value;
+        t.list = list;
+        t.func = func;
+        tokens.push_back(t);
+    };
+    _formulaError = 0;
+    for (const FormulaItem& it : _formula) {
+        switch (it.type) {
+            case FormulaItem::NUMBER: {
+                double v = 0.0;
+                bool empty = false;
+                if (!parseEntry(it.text.c_str(), v, empty) || empty) _formulaError = S_ERR_FORMULA_SYNTAX;
+                push(FK::Number, v);
+                break;
+            }
+            case FormulaItem::NAME: {
+                const int l = s.findList(it.text.c_str());
+                if (l < 0 && !_formulaError) { _formulaError = S_ERR_FORMULA_UNKNOWN; _formulaErrorArg = it.text; }
+                else if (l >= 0 && s.kind(l) != ListKind::Numeric && !_formulaError) {
+                    _formulaError = S_ERR_FORMULA_TEXT;
+                    _formulaErrorArg = it.text;
+                }
+                push(FK::List, 0.0, l);
+                break;
+            }
+            case FormulaItem::OP: push(it.op); break;
+            case FormulaItem::FUNC: push(FK::Func, 0.0, -1, it.func); push(FK::LParen); ++open; break;
+            case FormulaItem::OPEN: push(FK::LParen); ++open; break;
+            case FormulaItem::CLOSE: push(FK::RParen); --open; break;
+            case FormulaItem::CONSTANT: push(FK::Number, it.value); break;
+            case FormulaItem::SQUARE: push(FK::Pow); push(FK::Number, 2.0); break;
+        }
+    }
+    while (open-- > 0) push(FK::RParen);   // closing parentheses may be left out
+    std::vector<st::FormulaToken> rpn;
+    if (!_formulaError) {
+        switch (st::compileFormula(tokens.data(), tokens.size(), rpn)) {
+            case st::FormulaError::None: break;
+            case st::FormulaError::Empty: _formulaError = S_ERR_FORMULA_EMPTY; break;
+            case st::FormulaError::Parentheses: _formulaError = S_ERR_FORMULA_PARENS; break;
+            case st::FormulaError::NoList: _formulaError = S_ERR_FORMULA_NOLIST; break;
+            case st::FormulaError::TooLong: _formulaError = S_ERR_FORMULA_LONG; break;
+            default: _formulaError = S_ERR_FORMULA_SYNTAX; break;
+        }
+    }
+    if (_formulaError) {
+        if (_overlay) lv_obj_invalidate(_overlay);
+        return;
+    }
+
+    const std::vector<int> used = st::formulaLists(rpn);
+    int rows = 0;
+    for (int l : used) rows = std::max(rows, s.rows(l));
+    std::vector<double, cas::PSRAMAllocator<double>> out(static_cast<size_t>(rows));
+    std::vector<uint8_t, cas::PSRAMAllocator<uint8_t>> mute(static_cast<size_t>(rows), 0);
+    const bool degrees = numos::angleModeIsDeg();
+    int values = 0, undefined = 0;
+    for (int r = 0; r < rows; ++r) {
+        out[r] = st::evaluateFormula(rpn, r, storeLookup, &s, degrees);
+        bool inputs = true;
+        for (int l : used) {
+            inputs = inputs && s.has(l, r);
+            if (s.has(l, r) && s.muted(l, r)) mute[r] = 1;
+        }
+        if (!std::isnan(out[r])) ++values;
+        else if (inputs) ++undefined;
+    }
+    if (s.kind(_list) != ListKind::Numeric) s.setKind(_list, ListKind::Numeric);   // empty text list
+    if (!s.setValues(_list, out.data(), rows)) { _formulaError = S_ERR_FORMULA_LONG; if (_overlay) lv_obj_invalidate(_overlay); return; }
+    for (int r = 0; r < rows; ++r)
+        if (mute[r] && s.has(_list, r)) s.setMuted(_list, r, true);
+    dataChanged();
+    closeOverlay();
+    std::string note = trf(S_NOTE_FILLED, s.name(_list), values);
+    if (undefined > 0) note += "  \xC2\xB7  " + countText(undefined, S_NOTE_UNDEFINED_ONE, S_NOTE_UNDEFINED_MANY);
+    setNote(note, undefined > 0);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // Keys
 // ════════════════════════════════════════════════════════════════════════════
 
 void StatisticsApp::handleKey(const KeyEvent& ev) {
     if (!_screen) return;
     if (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT) return;
+    if (ev.action == KeyAction::PRESS && !_note.empty()) {
+        _note.clear();
+        if (_table) lv_obj_invalidate(_table);
+    }
     if (_overlayKind != Overlay::NONE) { keyOverlay(ev); return; }
     if (ev.action == KeyAction::PRESS) {
         // SHIFT+1 / SHIFT+2 (soft keys F1, F2) open a tab directly, even
@@ -1133,11 +2023,12 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
             return;
         }
         if (ev.code == KeyCode::TOOLBOX && !_typing) {
-            if (_tab == Tab::DATA) {
-                const ListStore& s = ListStore::instance();
+            if (_tab == Tab::DATA && _onHeader) openListMenu();
+            else if (_tab == Tab::DATA) {
                 // The first item that applies here: exclude needs a value,
                 // row edits need a row inside the list.
-                _menuFocus = s.has(_list, _row) ? 0 : _row < s.rows(_list) ? 1 : s.rows(_list) > 0 ? 3 : 4;
+                _menuFocus = 0;
+                while (_menuFocus < NUM_CELL_MENU - 1 && !menuEnabled(Overlay::MENU, _menuFocus)) ++_menuFocus;
                 openOverlay(Overlay::MENU);
             }
             else { _datasetFocus = 0; openOverlay(Overlay::DATASET); }
@@ -1145,7 +2036,8 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
         }
     }
     if (_tabsFocused) { keyTabs(ev); return; }
-    if (_tab == Tab::DATA) keyData(ev);
+    if (_tab == Tab::DATA && _onHeader) keyHeader(ev);
+    else if (_tab == Tab::DATA) keyData(ev);
     else keyStats(ev);
 }
 
@@ -1167,12 +2059,20 @@ void StatisticsApp::keyTabs(const KeyEvent& ev) {
 bool StatisticsApp::navigateBack() {
     if (!_screen) return false;
     switch (_overlayKind) {
-        case Overlay::CONFIRM_CLEAR_ALL:
-            _overlayKind = Overlay::MENU;
+        case Overlay::CONFIRM_CLEAR_ALL: case Overlay::RENAME: case Overlay::FORMULA:
+            _overlayKind = Overlay::LIST_MENU;   // back to the list menu they came from
             if (_overlay) lv_obj_invalidate(_overlay);
             refreshFooter();
             return true;
-        case Overlay::MENU: case Overlay::DATASET:
+        case Overlay::DATASET:
+            if (_fieldTyping) {   // drop the entry, keep the panel
+                _fieldTyping = false;
+                if (_overlay) lv_obj_invalidate(_overlay);
+                return true;
+            }
+            closeOverlay();
+            return true;
+        case Overlay::MENU: case Overlay::LIST_MENU:
             closeOverlay();
             return true;
         case Overlay::NONE: break;
@@ -1180,6 +2080,7 @@ bool StatisticsApp::navigateBack() {
     if (_typing) { cancelTyping(); scrollIntoView(); refreshFooter(); return true; }
     if (_tab != Tab::DATA) { _tabsFocused = false; showTab(Tab::DATA); return true; }
     if (_tabsFocused) { _tabsFocused = false; invalidateAll(); refreshFooter(); return true; }
+    if (_onHeader) { _onHeader = false; _row = 0; scrollIntoView(); refreshFooter(); return true; }
     return false;
 }
 
@@ -1205,6 +2106,11 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         --l; --r;
         if (l < 0 || l >= ListStore::kMaxLists || r < 0 || r >= ListStore::kMaxRows) { detail = "bad cell"; return false; }
         if (!s.has(l, r)) { detail = "empty"; return want == "empty"; }
+        if (s.kind(l) == ListKind::Categorical) {   // a label; '_' stands for a space
+            detail = s.label(l, static_cast<int>(s.value(l, r)));
+            std::replace(want.begin(), want.end(), '_', ' ');
+            return want == detail;
+        }
         std::snprintf(buf, sizeof(buf), "%.12g", s.value(l, r));
         detail = buf;
         char* end = nullptr;
@@ -1221,15 +2127,50 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     }
     if (what == "left") return expectInt(_left + 1);
     if (what == "top") return expectInt(_top + 1);
-    if (what == "typing") {
+    if (what == "typing") {   // '_' stands for a space
         std::string want; in >> want;
+        std::replace(want.begin(), want.end(), '_', ' ');
         detail = _typing ? (_len ? std::string(_buf) : "empty") : "none";
         return want == detail;
     }
     if (what == "tabs-focused") return expectInt(_tabsFocused ? 1 : 0);
+    if (what == "header") return expectInt(_onHeader ? 1 : 0);
+    if (what == "menu-focus") return expectInt(_menuFocus + 1);
+    if (what == "kind") {   // kind LIST number|text
+        int l = 0; std::string want; in >> l >> want;
+        detail = s.kind(l - 1) == ListKind::Categorical ? "text" : "number";
+        return want == detail;
+    }
+    if (what == "name") {   // name LIST NAME
+        int l = 0; std::string want; in >> l >> want;
+        detail = s.name(l - 1);
+        return want == detail;
+    }
+    if (what == "labels") { int l = 0; in >> l; return expectInt(s.labelCount(l - 1)); }
+    if (what == "note") {   // note none|warn|info
+        std::string want; in >> want;
+        detail = _note.empty() ? "none" : _noteWarn ? "warn" : "info";
+        return want == detail;
+    }
+    if (what == "formula-error" || what == "name-error") {   // none|empty|syntax|parentheses|no-list|too-long|unknown|text|taken
+        std::string want; in >> want;
+        const int e = what == "formula-error" ? _formulaError : _nameError;
+        switch (e) {
+            case 0: detail = "none"; break;
+            case S_ERR_FORMULA_EMPTY: case S_ERR_NAME_EMPTY: detail = "empty"; break;
+            case S_ERR_FORMULA_PARENS: detail = "parentheses"; break;
+            case S_ERR_FORMULA_NOLIST: detail = "no-list"; break;
+            case S_ERR_FORMULA_LONG: detail = "too-long"; break;
+            case S_ERR_FORMULA_UNKNOWN: detail = "unknown"; break;
+            case S_ERR_FORMULA_TEXT: detail = "text"; break;
+            case S_ERR_NAME_TAKEN: detail = "taken"; break;
+            default: detail = "syntax"; break;
+        }
+        return want == detail;
+    }
     if (what == "overlay") {
         std::string want; in >> want;
-        static const char* const names[] = {"none", "menu", "confirm-clear-all", "dataset"};
+        static const char* const names[] = {"none", "menu", "list-menu", "confirm-clear-all", "dataset", "rename", "formula"};
         detail = names[static_cast<int>(_overlayKind)];
         return want == detail;
     }
@@ -1239,12 +2180,25 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         detail = buf;
         return v == _valuesList + 1 && f == _freqList + 1;
     }
+    if (what == "mode") {   // mode values|classes|summary
+        std::string want; in >> want;
+        detail = _mode == Mode::VALUES ? "values" : _mode == Mode::CLASSES ? "classes" : "summary";
+        return want == detail;
+    }
+    if (what == "group") {   // group none|all|LABEL ('_' for a space)
+        std::string want; in >> want;
+        std::replace(want.begin(), want.end(), '_', ' ');
+        const int g = groupList();
+        detail = g < 0 ? "none" : _group < 0 ? "all" : s.label(g, _group);
+        return want == detail;
+    }
     if (what == "skipped") { ensureSummary(); return expectInt(_skipped); }
     if (what == "excluded") { ensureSummary(); return expectInt(_excluded); }
     if (what == "summary") {
         ensureSummary();
         std::string want; in >> want;
-        detail = _sumStatus == SumStatus::OK ? "ok" : _sumStatus == SumStatus::EMPTY ? "empty" : "bad-frequency";
+        static const char* const names[] = {"ok", "empty", "bad-frequency", "bad-class", "overlap", "need-lists", "need-given"};
+        detail = names[static_cast<int>(_sumStatus)];
         return want == detail;
     }
     if (what == "stat") {   // stat NAME VALUE|nan (relative 1e-9)
@@ -1253,7 +2207,11 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
             ensureSummary();
             std::snprintf(buf, sizeof(buf), "%.12g", _sum.n);
             detail = buf;
-            return _sumStatus == SumStatus::OK && near(_sum.n, std::strtod(want.c_str(), nullptr));
+            if (_sumText) {
+                std::snprintf(buf, sizeof(buf), "%.12g", _catTotal);
+                detail = buf;
+            }
+            return _sumStatus == SumStatus::OK && near(_sumText ? _catTotal : _sum.n, std::strtod(want.c_str(), nullptr));
         }
         Line lines[MAX_LINES];
         const int count = buildLines(lines, MAX_LINES);

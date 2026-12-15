@@ -173,6 +173,8 @@ screenshot out/statistics_flow_stats_scrolled.ppm
 # Frequencies from L2 make no sense here (fractional): the warning shows.
 key exe
 assert_statistics overlay dataset
+assert_statistics mode values
+key down
 key down
 key right
 assert_statistics dataset 1 2
@@ -181,6 +183,7 @@ screenshot out/statistics_flow_dataset.ppm
 key exe
 assert_statistics summary bad-frequency
 key exe
+key down
 key down
 key left
 assert_statistics dataset 1 0

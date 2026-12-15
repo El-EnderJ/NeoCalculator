@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
+
+#include "../cas/PSRAMAllocator.h"
 
 namespace numos::stats {
 namespace {
@@ -167,6 +170,100 @@ Summary summarize(Weighted* d, size_t count, double trimPercent) {
     } else {
         r.kurt = kNaN;
     }
+    r.ok = true;
+    return r;
+}
+
+GroupedSummary summarizeClasses(ClassData* c, size_t count) {
+    GroupedSummary g;
+    for (size_t i = 0; i < count; ++i) {
+        if (!std::isfinite(c[i].lower) || !std::isfinite(c[i].upper) || !(c[i].lower < c[i].upper)) {
+            g.status = GroupedSummary::BAD_CLASS;
+            g.badRow = c[i].row;
+            return g;
+        }
+        const double f = c[i].f;
+        if (!(f >= 0) || f != std::floor(f) || f > 1e9) {
+            g.status = GroupedSummary::BAD_FREQUENCY;
+            g.badRow = c[i].row;
+            return g;
+        }
+    }
+    std::stable_sort(c, c + count, [](const ClassData& a, const ClassData& b) { return a.lower < b.lower; });
+    for (size_t i = 1; i < count; ++i) {
+        if (c[i].lower < c[i - 1].upper) {
+            g.status = GroupedSummary::OVERLAP;
+            g.badRow = c[i].row;
+            return g;
+        }
+    }
+    g.classes = static_cast<int>(count);
+
+    std::vector<Weighted, cas::PSRAMAllocator<Weighted>> marks;
+    marks.reserve(count);
+    double n = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (c[i].f <= 0) continue;
+        marks.push_back({(c[i].lower + c[i].upper) / 2, c[i].f});
+        n += c[i].f;
+    }
+    if (n <= 0) return g;   // EMPTY
+    g.moments = summarize(marks.data(), marks.size(), 10.0);
+
+    // Interpolated percentile: the first class whose cumulative frequency
+    // reaches p·n, then linearly inside it.
+    auto percentile = [&](double p) {
+        const double t = p * n;
+        double cum = 0;
+        for (size_t i = 0; i < count; ++i) {
+            if (c[i].f <= 0) continue;
+            if (cum + c[i].f >= t) return c[i].lower + (t - cum) / c[i].f * (c[i].upper - c[i].lower);
+            cum += c[i].f;
+        }
+        return c[count - 1].upper;
+    };
+    g.median = percentile(0.5);
+    g.q1 = percentile(0.25);
+    g.q3 = percentile(0.75);
+    g.iqr = g.q3 - g.q1;
+    size_t first = 0, last = count - 1;
+    while (c[first].f <= 0) ++first;
+    while (c[last].f <= 0) --last;
+    g.min = c[first].lower;
+    g.max = c[last].upper;
+    g.range = g.max - g.min;
+
+    // Mode: the class with the highest density, interpolated with the
+    // densities of the classes that touch it.
+    auto density = [&](size_t i) { return c[i].f / (c[i].upper - c[i].lower); };
+    size_t m = first;
+    for (size_t i = first; i <= last; ++i)
+        if (density(i) > density(m)) m = i;
+    const double hm = density(m);
+    const double before = m > 0 && c[m - 1].upper == c[m].lower ? density(m - 1) : 0.0;
+    const double after = m + 1 < count && c[m + 1].lower == c[m].upper ? density(m + 1) : 0.0;
+    const double d1 = hm - before, d2 = hm - after;
+    const double w = c[m].upper - c[m].lower;
+    g.mode = d1 + d2 > 0 ? c[m].lower + d1 / (d1 + d2) * w : c[m].lower + w / 2;
+    g.modalLower = c[m].lower;
+    g.modalUpper = c[m].upper;
+    g.status = GroupedSummary::OK;
+    return g;
+}
+
+Summary summaryFromMoments(double mean, double s, double n) {
+    Summary r;
+    if (!std::isfinite(mean) || !std::isfinite(s) || s < 0 || !(n >= 2) || n != std::floor(n) || n > 1e12) return r;
+    r.n = n;
+    r.mean = mean;
+    r.s = s;
+    r.var = s * s;
+    r.sigma = s * std::sqrt((n - 1) / n);
+    r.varPop = r.sigma * r.sigma;
+    r.se = s / std::sqrt(n);
+    r.sum = n * mean;
+    r.sumSq = (n - 1) * s * s + n * mean * mean;
+    r.min = r.q1 = r.median = r.q3 = r.max = r.iqr = r.range = r.trimmedMean = r.skew = r.kurt = kNaN;
     r.ok = true;
     return r;
 }

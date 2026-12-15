@@ -134,3 +134,43 @@ Engine changes the validation forced:
   and capped the quantiles; df = 1, p = 1e-300 now gives −3.2e299 as it should.
 - Moments are centred on a data value before the mean is subtracted. Before,
   with 1e9 + N(0, 1) data, the skewness was off by 6e-7.
+
+## 7. Phase 1A results
+
+### 1A-1: Data and Stats tabs
+
+The Data tab draws a 4 × 7 window of the lists (16 LVGL objects on screen,
+whatever the amount of data); the Stats tab lists every one-variable summary.
+Lists are saved to `/lists.dat` two seconds after the last edit and when the
+app closes. The store object itself is built in PSRAM: as a static it took
+4.8 KB of internal RAM.
+
+### 1A-2: list names, list menu, formulas, text lists
+
+| Feature | Behaviour |
+|---|---|
+| List name | UP from row 1 focuses the name. EXE opens the list menu; UP again reaches the tabs. |
+| List menu | Rename, fill with a formula, sort ascending / descending, make it a text / number list (only while empty), clear the list, clear all lists. Items that do not apply are grey and skipped. |
+| Cell menu (TOOLS) | Exclude / include, insert a blank row, delete the row, and the list menu. |
+| Rename | ALPHA letters and digits, up to 8, starting with a letter; a name in use is refused. |
+| Text lists | Typing a letter into an empty list makes it a text list; labels (up to 12 characters, 15 per list) are left-aligned. Letters are refused in a list that holds numbers. The Stats tab shows the count and share of each label. |
+| Formulas | `src/math/stats/ListFormula.*`: numbers, list names, + − × ÷ ^ ², unary minus, √ ln log exp abs sin cos tan (angle mode), π, e, implicit × (2L1), closing parentheses optional. Row by row: a blank input gives a blank; a result that is not defined there (ln 0, √−1, 1/0) gives a blank and the note says how many; an excluded input value makes the result excluded. Computed once, as a fill, not a live link. |
+| Sort | Stable; the exclusion mark moves with its value; blanks go last. A text list sorts by label. |
+
+### Dataset modes and groups (Stats tab, EXE)
+
+| Mode | Fields | What the Stats tab shows |
+|---|---|---|
+| Values | values list, frequencies (none or a number list), split by (none or a text list) | every summary; with a split, ←→ walk through all groups and each label |
+| Classes | From (≥), To (<), frequencies: three different number lists | mean, s, σ, sums, skewness and kurtosis on the class marks; median, quartiles and mode interpolated in their class (`P = L + (p·n − F)/f · w`; `Mo = L + Δ1/(Δ1+Δ2) · w` with densities f/w, so unequal widths work); the modal class; overlapping classes and From ≥ To are named by row |
+| Mean, s and n | typed in the panel | σ = s·√((n−1)/n), s², σ², SE = s/√n, Σx = n·x̄, Σx² = (n−1)s² + n·x̄² |
+
+The formula editor works on tokens (a function key adds a function, letters
+add a list name), so a list named `LOG` can never be read as the function.
+
+Checks: `python scripts/test-stats-core.py` (132 / 132, including sort, the
+formula parser — precedence, unary minus, right-associative powers, implicit ×,
+blanks, undefined results, errors — and grouped classes against exact
+fractions and scipy on the class marks); emulator flows `statistics_data_flow`,
+`statistics_lists_flow` (with LVGL pool probes: 16 objects before and after
+filling five lists) and `statistics_modes_flow`.

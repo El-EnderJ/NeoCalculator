@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ListStore.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -223,6 +224,47 @@ bool ListStore::deleteRow(int list, int row) {
     l.values.erase(l.values.begin() + row);
     l.muted.erase(l.muted.begin() + row);
     trim(l);
+    touch(list);
+    return true;
+}
+
+// Stable: equal values keep their order. An excluded value keeps its mark;
+// blanks move to the end (and are dropped there). Text lists sort by label.
+bool ListStore::sort(int list, bool descending) {
+    if (!valid(list)) return false;
+    List& l = _lists[list];
+    const size_t n = l.values.size();
+    std::vector<uint16_t, cas::PSRAMAllocator<uint16_t>> order;   // rows <= kMaxRows
+    try {
+        order.reserve(n);
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    for (size_t i = 0; i < n; ++i)
+        if (!std::isnan(l.values[i])) order.push_back(static_cast<uint16_t>(i));
+    const bool text = l.kind == ListKind::Categorical;
+    std::stable_sort(order.begin(), order.end(), [&](uint16_t a, uint16_t b) {
+        const double x = l.values[a], y = l.values[b];
+        if (text) {
+            const int c = std::strcmp(l.labels[static_cast<int>(x)], l.labels[static_cast<int>(y)]);
+            return descending ? c > 0 : c < 0;
+        }
+        return descending ? x > y : x < y;
+    });
+    Values values;
+    Flags muted;
+    try {
+        values.reserve(order.size());
+        muted.reserve(order.size());
+    } catch (const std::bad_alloc&) {
+        return false;
+    }
+    for (uint16_t i : order) {
+        values.push_back(l.values[i]);
+        muted.push_back(l.muted[i]);
+    }
+    l.values.swap(values);
+    l.muted.swap(muted);
     touch(list);
     return true;
 }

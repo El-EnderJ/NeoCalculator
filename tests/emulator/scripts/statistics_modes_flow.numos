@@ -149,7 +149,23 @@ assert_statistics box 1 low 10
 assert_statistics box 1 high 60
 wait 5
 screenshot out/statistics_modes_classes_box.ppm
+# Phase 2B: the ogive through the class bounds (0 at 10, then 5 17 25 30).
 key exe
+key down
+key exe
+assert_statistics graph ogive
+assert_statistics items 5
+assert_statistics item 1 0
+assert_statistics item 2 5
+assert_statistics item 3 17
+assert_statistics item 5 30
+key left
+assert_statistics trace x_<_60:__30___·___100.0_%
+wait 5
+screenshot out/statistics_modes_classes_ogive.ppm
+key back
+key exe
+key up
 key up
 key exe
 assert_statistics graph hist

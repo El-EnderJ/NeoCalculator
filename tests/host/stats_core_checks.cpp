@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <string>
 #include <vector>
 
 using numos::data::ListKind;
@@ -464,6 +465,93 @@ void plotChecks() {
     check(st::stacks(A.data(), A.size(), sk, 2) == 6, "stacks counts past the room it was given");
 }
 
+// Leaves of one stem line as a string ("2 4 4 4"), for compact checks.
+std::string leavesOf(const st::StemPlot& p, int line) {
+    std::string t;
+    const st::StemLine& l = p.lines[line];
+    for (int i = 0; i < l.count; ++i) {
+        if (i) t += ' ';
+        t += static_cast<char>('0' + p.leaves[l.first + i]);
+    }
+    return t;
+}
+
+void stemQQChecks() {
+    // 2 4 4 4 5 5 7 9 12.5: n 9 allows max(5, ⌈2·3⌉) = 6 lines. The data need
+    // tenths (12.5); unit 0.1 would take stems 2..12 (11 lines), so unit 1:
+    // stems 0..1, split in halves (3 lines): 0|2444, 0|5579, 1|2 (12.5 is cut).
+    std::vector<st::Weighted> A = {{2, 1}, {4, 1}, {4, 1}, {4, 1}, {5, 1}, {5, 1}, {7, 1}, {9, 1}, {12.5, 1}};
+    value("autoLeafUnit 2..12.5 -> 1", st::autoLeafUnit(A.data(), A.size()), 1);
+    st::StemPlot p = st::stemPlot(A.data(), A.size(), NAN);
+    check(p.status == st::StemPlot::OK && p.unit == 1 && p.split == 2 && p.lines.size() == 3 && p.total == 9,
+          "stem 2..12.5: unit 1, split, 3 lines");
+    check(p.lines.size() == 3 && p.lines[0].stem == 0 && !p.lines[0].high && leavesOf(p, 0) == "2 4 4 4" &&
+              p.lines[1].stem == 0 && p.lines[1].high && leavesOf(p, 1) == "5 5 7 9" && p.lines[2].stem == 1 &&
+              !p.lines[2].high && leavesOf(p, 2) == "2",
+          "stem 2..12.5: 0|2 4 4 4, 0|5 5 7 9, 1|2");
+    // Unit 0.1 typed: 11 stems; split would need 22 lines, so not split.
+    p = st::stemPlot(A.data(), A.size(), 0.1);
+    check(p.status == st::StemPlot::OK && p.split == 1 && p.lines.size() == 11 && p.lines[0].stem == 2 &&
+              leavesOf(p, 0) == "0" && p.lines[10].stem == 12 && leavesOf(p, 10) == "5" && p.lines[1].count == 0,
+          "stem unit 0.1: 2|0 … 12|5, empty lines kept");
+    p = st::stemPlot(A.data(), A.size(), 0.001);
+    check(p.status == st::StemPlot::TOO_MANY_LINES, "stem unit 0.001: too many lines");
+
+    // Negative values: −27 −22 −7 −2 0 3 15 18, unit 1, 5 lines (split would need 10 > 6).
+    std::vector<st::Weighted> B = {{-27, 1}, {-22, 1}, {-7, 1}, {-2, 1}, {0, 1}, {3, 1}, {15, 1}, {18, 1}};
+    p = st::stemPlot(B.data(), B.size(), NAN);
+    check(p.status == st::StemPlot::OK && p.unit == 1 && p.split == 1 && p.lines.size() == 5, "stem negatives: 5 lines");
+    check(p.lines.size() == 5 && p.lines[0].negative && p.lines[0].stem == 2 && leavesOf(p, 0) == "2 7" &&
+              p.lines[1].negative && p.lines[1].stem == 1 && p.lines[1].count == 0 && p.lines[2].negative &&
+              p.lines[2].stem == 0 && leavesOf(p, 2) == "2 7" && !p.lines[3].negative && p.lines[3].stem == 0 &&
+              leavesOf(p, 3) == "0 3" && p.lines[4].stem == 1 && leavesOf(p, 4) == "5 8",
+          "stem negatives: -2|2 7, -1|, -0|2 7, 0|0 3, 1|5 8");
+
+    // Tens: 120 130 150 -> unit 10, one stem 1|2 3 5. Equal values: 0|5 5 5.
+    std::vector<st::Weighted> C = {{120, 1}, {130, 1}, {150, 1}};
+    p = st::stemPlot(C.data(), C.size(), NAN);
+    check(p.status == st::StemPlot::OK && p.unit == 10 && p.split == 1 && p.lines.size() == 1 && p.lines[0].stem == 1 &&
+              leavesOf(p, 0) == "2 3 5",
+          "stem 120 130 150: unit 10, 1|2 3 5");
+    std::vector<st::Weighted> D = {{5, 1}, {5, 1}, {5, 1}};
+    p = st::stemPlot(D.data(), D.size(), NAN);
+    check(p.status == st::StemPlot::OK && p.unit == 1 && p.split == 1 && p.lines.size() == 1 && leavesOf(p, 0) == "5 5 5",
+          "stem 5 5 5: 0|5 5 5");
+    // Frequencies repeat leaves: 3 (×2), 14 -> split: 0|3 3, 0|, 1|4.
+    std::vector<st::Weighted> E = {{3, 2}, {14, 1}};
+    p = st::stemPlot(E.data(), E.size(), NAN);
+    check(p.status == st::StemPlot::OK && p.split == 2 && p.lines.size() == 3 && leavesOf(p, 0) == "3 3" &&
+              p.lines[1].count == 0 && leavesOf(p, 2) == "4",
+          "stem frequencies: 0|3 3, 0|, 1|4");
+    // 0.3 / 0.1 is 2.9999999999999996: still leaf 3.
+    std::vector<st::Weighted> F = {{0.3, 1}, {0.7, 1}, {1.1, 1}};
+    p = st::stemPlot(F.data(), F.size(), NAN);
+    check(p.status == st::StemPlot::OK && near(p.unit, 0.1) && p.split == 2 && p.lines.size() == 3 &&
+              leavesOf(p, 0) == "3" && leavesOf(p, 1) == "7" && leavesOf(p, 2) == "1",
+          "stem 0.3 0.7 1.1: unit 0.1, leaves 3 | 7 | 1");
+
+    // Normal Q-Q (Blom), references from scipy.stats.norm.ppf((i - 0.375) / (n + 0.25)).
+    st::QQPlot q = st::normalQQ(A.data(), A.size());
+    check(q.status == st::QQPlot::OK && q.n == 9, "QQ 9 points");
+    value("QQ z1", q.z[0], -1.49415490862, 1e-10);
+    value("QQ z4", q.z[3], -0.27439148786, 1e-10);
+    check(std::fabs(q.z[4]) < 1e-12, "QQ middle z is 0");
+    value("QQ r", q.r, 0.931944660505, 1e-10);
+    value("QQ sd", q.sd, 3.20156211872, 1e-10);
+    std::vector<st::Weighted> Aw = {{2, 1}, {4, 3}, {5, 2}, {7, 1}, {9, 1}, {12.5, 1}};
+    q = st::normalQQ(Aw.data(), Aw.size());
+    check(q.n == 9 && q.x[1] == 4 && q.x[3] == 4 && q.x[4] == 5, "QQ frequencies expand to copies");
+    value("QQ r with frequencies", q.r, 0.931944660505, 1e-10);
+    q = st::normalQQ(B.data(), B.size());
+    value("QQ negatives z1", q.z[0], -1.43420015969, 1e-10);
+    value("QQ negatives r", q.r, 0.978036047833, 1e-10);
+    q = st::normalQQ(D.data(), D.size());
+    check(q.status == st::QQPlot::OK && std::isnan(q.r) && q.sd == 0, "QQ equal values: r undefined");
+    std::vector<st::Weighted> G = {{1, 1001}};
+    q = st::normalQQ(G.data(), G.size());
+    check(q.status == st::QQPlot::TOO_MANY, "QQ over 1000 points refused");
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -472,6 +560,7 @@ int main() {
     groupedChecks();
     formulaChecks();
     plotChecks();
+    stemQQChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

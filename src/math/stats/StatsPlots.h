@@ -86,4 +86,52 @@ struct Stack {
 // dropped). Returns how many there are; at most `max` are written.
 size_t stacks(const Weighted* sorted, size_t count, Stack* out, size_t max);
 
+// ── Stem-and-leaf ───────────────────────────────────────────────────────────
+// Each value is cut (not rounded) to a whole number of leaf units a; its stem
+// is a / 10 and its leaf the last digit. Negative values get their own lines
+// ("−0", "−1", …) before the positive ones. With split stems each stem has two
+// lines, leaves 0–4 then 5–9. Every line from the first to the last is listed,
+// empty ones too; leaves are ascending on each line.
+constexpr int kMaxStemLines = 40;
+constexpr int kMaxLeaves = 500;
+struct StemLine {
+    int stem = 0;          // ≥ 0; shown with a minus sign when negative
+    bool negative = false;
+    bool high = false;     // split stems: the 5–9 line
+    int first = 0;         // index of its first leaf in StemPlot::leaves
+    int count = 0;
+};
+struct StemPlot {
+    enum Status : uint8_t { OK, EMPTY, TOO_MANY_LINES, TOO_MANY_LEAVES };
+    Status status = EMPTY;
+    double unit = 1;       // leaf unit, a power of ten
+    int split = 1;         // lines per stem: 1 or 2
+    double total = 0;      // leaves (total frequency)
+    std::vector<StemLine, cas::PSRAMAllocator<StemLine>> lines;
+    std::vector<uint8_t, cas::PSRAMAllocator<uint8_t>> leaves;
+};
+// The automatic leaf unit: the smallest power of ten, not finer than the
+// data's own last digit, that needs at most max(5, ⌈2√n⌉) (≤ 20) lines.
+double autoLeafUnit(const Weighted* sorted, size_t count);
+// unit ≤ 0 or NaN: automatic. Stems are split when that still keeps the
+// lines within the same limit and there are at least 2 stems. Frequencies
+// must be whole numbers (each copy is a leaf).
+StemPlot stemPlot(const Weighted* sorted, size_t count, double unit);
+
+// ── Normal Q-Q plot ─────────────────────────────────────────────────────────
+// Each value (each copy, with frequencies) against the normal score of its
+// rank: z = Φ⁻¹((i − 0.375) / (n + 0.25)) (Blom). r is the correlation of the
+// points: near 1 when the data look normal. The reference line is
+// x = x̄ + s·z.
+constexpr size_t kMaxQQPoints = 1000;
+struct QQPlot {
+    enum Status : uint8_t { OK, EMPTY, TOO_MANY };
+    Status status = EMPTY;
+    size_t n = 0;
+    std::vector<double, cas::PSRAMAllocator<double>> z, x;   // x ascending
+    double mean = 0, sd = 0;   // sample mean and standard deviation
+    double r = 0;              // NaN when every value is the same
+};
+QQPlot normalQQ(const Weighted* sorted, size_t count);
+
 }  // namespace numos::stats

@@ -161,15 +161,18 @@ private:
     PsVec<numos::stats::ClassData> _classes;
 
     // ── Graph tab ────────────────────────────────────────────────────────
-    enum class GraphType : uint8_t { HISTOGRAM, BOX, DOT, BAR };
-    static constexpr int NUM_GRAPH_TYPES = 4;
+    // In the order of the graph list; the first six need numbers, the last two a text list.
+    enum class GraphType : uint8_t { HISTOGRAM, BOX, DOT, STEM, OGIVE, QQ, BAR, PIE };
+    static constexpr int NUM_GRAPH_TYPES = 8;
     static constexpr int MAX_BOXES = 4;
-    enum class GraphStatus : uint8_t { OK, NO_DATA, SUMMARY_ONLY, TOO_MANY_BINS, ALL_BELOW };
+    enum class GraphStatus : uint8_t { OK, NO_DATA, SUMMARY_ONLY, TOO_MANY_BINS, ALL_BELOW, TOO_MANY_LINES,
+                                       TOO_MANY_VALUES };
     GraphType _graphType = GraphType::HISTOGRAM;
     double _binWidth = NAN, _binStart = NAN;   // NaN: automatic
     bool   _percent = false;                   // histogram / bar heights in %
     bool   _polygon = false;                   // frequency polygon over the histogram
     bool   _modifiedBox = true;                // outliers by the 1.5 × IQR rule
+    double _leafUnit = NAN;                    // stem-and-leaf leaf unit, NaN: automatic
     int    _cursor = -1;                       // traced item, -1 none
     int    _typeFocus = 0, _optionFocus = 0;
     // Graph cache: rebuilt when the summary or a graph option changes.
@@ -186,6 +189,11 @@ private:
     struct GraphItem { int box; int kind; double x; double w; double x2; };
     PsVec<GraphItem> _items;                   // what ←→ walks, in order
     double _dotUnit = 1;                       // values per dot
+    int    _bands = 1;                         // rows: one per group (box plot, histogram, dot plot)
+    double _bandTotal[MAX_BOXES] = {};         // values in each row (histogram percentages)
+    numos::stats::StemPlot _stem;
+    numos::stats::QQPlot _qq;
+    int    _listTop = 0;                       // first stem line / pie legend row on screen
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -241,6 +249,8 @@ private:
     int  graphOptions(int* out) const;      // the option rows of the shown graph
     void changeGraphOption(int dir);
     void commitGraphField();
+    void drawStemPlot(lv_layer_t* layer, int X, int Y);
+    void drawPieChart(lv_layer_t* layer, int X, int Y);
 
     // ── Keys ─────────────────────────────────────────────────────────────
     void keyTabs(const KeyEvent& ev);

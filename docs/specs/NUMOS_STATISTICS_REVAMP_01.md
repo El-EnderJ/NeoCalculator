@@ -229,5 +229,29 @@ classes section in `statistics_modes_flow` (density histogram and
 interpolated box). Every earlier Statistics and Regression flow still passes
 (Regression 382 asserts).
 
-Next (2B): stem-and-leaf, ogive, normal Q-Q, pie chart, groups overlaid on the
-histogram and dot plot.
+## 10. Phase 2B results: more graphs, groups on one scale
+
+The graph list (EXE on the Graph tab) now shows only the graphs that apply:
+six for a numeric list, three for classes, two for a text list.
+
+| Graph | Applies to | Details |
+|---|---|---|
+| Stem-and-leaf | numeric lists | Values are cut (not rounded) to whole leaf units; stem = units / 10, leaf = last digit. Automatic leaf unit: the smallest power of ten, not finer than the data's own last digit, that needs at most max(5, ⌈2√n⌉) (≤ 20) lines. Stems split in two lines (leaves 0–4, 5–9) when that still fits. Negative values get their own lines (−0, −1, …). TOOLS: leaf unit ×10 / ÷10 with ←→, AC back to Auto. At most 40 lines and 500 leaves; the trace lists the values a line stands for. |
+| Ogive | numeric lists, classes | Cumulative frequency (or percent) at each upper edge of the histogram's bins (same width and start options), from 0 at the first edge; with classes, at the class bounds. |
+| Normal Q-Q | numeric lists | Every value (every copy, with frequencies) against z = Φ⁻¹((i − 0.375)/(n + 0.25)) (Blom), with the line x = x̄ + s·z and the correlation r of the points (near 1: the data look normal). At most 1000 points. |
+| Pie chart | text lists | Slices clockwise from the top in list order, the traced one pulled out; a legend with each share, scrolled to the traced label. |
+
+Groups on one scale: with the dataset split by a text list and "all groups"
+shown, the histogram and the dot plot now draw one row per group (up to 4)
+like the box plot: the same bins or the same axis for every group, the
+histogram's bars on one scale (percent within each group).
+
+Engine: `stemPlot`, `autoLeafUnit` and `normalQQ` in `src/math/stats/StatsPlots`,
+with 23 more host checks (184 in all; Q-Q scores and r against
+scipy.stats.norm.ppf).
+
+Checks: new emulator flow `statistics_graph2_flow` (67 asserts: automatic and
+typed leaf units, the 40-line limit, ogive, Q-Q, groups on one scale, pie
+chart), and an ogive of classes in `statistics_modes_flow` (68 asserts). Every
+phase 2A graph screenshot is pixel-identical after the drawing code was
+reorganised; every earlier Statistics and Regression flow still passes.

@@ -255,3 +255,27 @@ typed leaf units, the 40-line limit, ogive, Q-Q, groups on one scale, pie
 chart), and an ogive of classes in `statistics_modes_flow` (68 asserts). Every
 phase 2A graph screenshot is pixel-identical after the drawing code was
 reorganised; every earlier Statistics and Regression flow still passes.
+
+## 11. Phase 3A/3B results: normality and equal spread
+
+The descriptive summary already had every value of the feature list (n, mean,
+10 % trimmed mean, median, modes, s, σ, s², σ², SE, min, Q1, Q3, max, IQR,
+range, Σx, Σx², skewness, kurtosis). Phase 3 adds tests on the Stats tab,
+engine in `src/math/stats/StatsTests`:
+
+| Section | Shown when | Contents |
+|---|---|---|
+| Normality | a numeric list (not classes, not the summary mode) | Shapiro–Wilk W and p (Royston 1995, AS R94, as scipy.stats.shapiro; 3 ≤ n ≤ 5000, values not all equal). Lilliefors D (Kolmogorov–Smirnov against the normal with the sample's mean and s, n ≥ 5) and p by the Dallal–Wilkinson approximation, which only holds up to 0.10: above it the tab says "> 0.10". A note reads the Shapiro–Wilk p at 5 %. |
+| Spread across groups | the dataset split by a text list, every group shown | Levene's test centred on the medians (Brown–Forsythe, scipy's default) W and p (F with k − 1, N − k df), Bartlett's T and p (χ² with k − 1 df; needs every group's variance above 0). Groups with fewer than 2 values take no part. A note reads Levene's p at 5 %. |
+
+Frequencies count as copies; above 5000 values the tests are not run.
+p-values below 10⁻¹⁰ are shown as "< 1e-10".
+
+Checks: 41 more host checks against scipy (225 in all: six datasets for W,
+p, D and p including n = 3, 5, 11, 12, 30, frequencies, equal values, the
+5000 cap; Levene and Bartlett for 2 and 3 groups, a one-value group, a
+constant group). Emulator flow `statistics_tests_flow` (30 asserts, with a
+new `stats-note` assertion for the Stats tab's notes).
+
+Next (3C): a second list paired with the values — Pearson r, r², Spearman ρ,
+covariances s_xy and σ_xy — and a scatter plot.

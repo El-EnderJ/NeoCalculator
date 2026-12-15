@@ -52,6 +52,7 @@
 #include "../math/stats/StatsDescriptive.h"
 #include "../math/stats/ListFormula.h"
 #include "../math/stats/StatsPlots.h"
+#include "../math/stats/StatsTests.h"
 #include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
@@ -146,6 +147,8 @@ private:
     enum class SumStatus : uint8_t { OK, EMPTY, BAD_FREQUENCY, BAD_CLASS, OVERLAP, NEED_LISTS, NEED_GIVEN };
     numos::stats::Summary _sum;
     numos::stats::GroupedSummary _grouped;
+    numos::stats::Normality _normal;     // of the values shown (VALUES mode)
+    numos::stats::Homogeneity _homog;    // across the groups, when all of them are shown
     SumStatus _sumStatus = SumStatus::EMPTY;
     int  _skipped = 0, _excluded = 0, _badRow = -1;
     uint32_t _sumRevision = 0;

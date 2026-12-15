@@ -9,7 +9,9 @@
 #include "math/stats/StatsDistributions.h"
 #include "math/stats/ListFormula.h"
 #include "math/stats/StatsPlots.h"
+#include "math/stats/StatsTests.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -552,6 +554,91 @@ void stemQQChecks() {
     check(q.status == st::QQPlot::TOO_MANY, "QQ over 1000 points refused");
 }
 
+std::vector<st::Weighted> ones(std::initializer_list<double> xs) {
+    std::vector<st::Weighted> v;
+    for (double x : xs) v.push_back({x, 1});
+    std::sort(v.begin(), v.end(), [](const st::Weighted& a, const st::Weighted& b) { return a.x < b.x; });
+    return v;
+}
+
+void testChecks() {
+    // References: scipy.stats.shapiro, kstest(x, 'norm', (mean, s)) for D,
+    // and the Dallal–Wilkinson formula (statsmodels' pval_lf) for its p.
+    struct Case { const char* name; std::vector<st::Weighted> x; double w, pW, d, pD; bool above; };
+    std::vector<double> dv;
+    for (int i = 0; i < 30; ++i) dv.push_back(std::round(std::exp(3.0 * i / 29) * 1000) / 1000);
+    std::vector<st::Weighted> D;
+    for (double x : dv) D.push_back({x, 1});
+    const Case cases[] = {
+        {"A n=9", ones({2, 4, 4, 4, 5, 5, 7, 9, 12.5}), 0.879437754953, 0.154894907647, 0.26934647078, 0.058769560285, false},
+        {"n=3", ones({1, 2, 4}), 0.964285714286, 0.636886845029, NAN, NAN, false},
+        {"n=5", ones({3.1, 2.2, 5.9, 4.4, 1.0}), 0.988892754472, 0.975672629664, 0.145982643058, 0.1, true},
+        {"n=11", ones({148, 154, 158, 160, 161, 162, 166, 170, 182, 195, 236}), 0.788814694863, 0.0067038140619,
+         0.259215357149, 0.0374076218, false},
+        {"n=30 exp", D, 0.863058199155, 0.00117828127582, 0.160210929156, 0.0478141492828, false},
+        {"n=12 skewed", ones({1, 1, 1, 1, 2, 2, 3, 10, 20, 40, 80, 160}), 0.624230227251, 0.000172118417607,
+         0.305709564126, 0.00283304181021, false},
+    };
+    for (const Case& c : cases) {
+        const st::Normality r = st::normality(c.x.data(), c.x.size());
+        char name[80];
+        std::snprintf(name, sizeof name, "Shapiro-Wilk W %s", c.name);
+        value(name, r.w, c.w, 1e-9);
+        std::snprintf(name, sizeof name, "Shapiro-Wilk p %s", c.name);
+        value(name, r.pW, c.pW, 1e-7);
+        if (std::isnan(c.d)) {
+            std::snprintf(name, sizeof name, "Lilliefors needs n >= 5 (%s)", c.name);
+            check(!r.lfOk, name);
+            continue;
+        }
+        std::snprintf(name, sizeof name, "Lilliefors D %s", c.name);
+        value(name, r.d, c.d, 1e-9);
+        std::snprintf(name, sizeof name, "Lilliefors p %s", c.name);
+        if (c.above) check(r.pDAbove && r.pD == 0.1, name);
+        else { value(name, r.pD, c.pD, 1e-9); check(!r.pDAbove, "Lilliefors p below 0.10 is not capped"); }
+    }
+    // Frequencies are copies: 4 (×3) and 5 (×2) give the same as listing them.
+    std::vector<st::Weighted> Aw = {{2, 1}, {4, 3}, {5, 2}, {7, 1}, {9, 1}, {12.5, 1}};
+    st::Normality r = st::normality(Aw.data(), Aw.size());
+    value("Shapiro-Wilk W with frequencies", r.w, 0.879437754953, 1e-9);
+    std::vector<st::Weighted> same = ones({5, 5, 5, 5, 5});
+    r = st::normality(same.data(), same.size());
+    check(!r.swOk && !r.lfOk, "normality of equal values: not defined");
+    std::vector<st::Weighted> big = {{1, 3000}, {2, 2001}};
+    r = st::normality(big.data(), big.size());
+    check(!r.swOk && !r.lfOk, "normality over 5000 values: not run");
+
+    // Levene (median) and Bartlett: scipy.stats.levene / bartlett.
+    std::vector<st::Weighted> A = ones({2, 4, 5, 7, 12.5}), T = ones({4, 4, 5, 9}), G = ones({1, 3, 8, 9, 15});
+    const st::Weighted* g2[] = {A.data(), T.data()};
+    const size_t n2[] = {A.size(), T.size()};
+    st::Homogeneity h = st::homogeneity(g2, n2, 2);
+    check(h.ok && h.bartlettOk && h.k == 2 && h.n == 9 && h.df1 == 1 && h.df2 == 7, "homogeneity of 2 groups");
+    value("Levene W 2 groups", h.levene, 0.489082969432, 1e-9);
+    value("Levene p 2 groups", h.leveneP, 0.506902597166, 1e-9);
+    value("Bartlett T 2 groups", h.bartlett, 0.741522750256, 1e-9);
+    value("Bartlett p 2 groups", h.bartlettP, 0.389173523155, 1e-9);
+    const st::Weighted* g3[] = {A.data(), T.data(), G.data()};
+    const size_t n3[] = {A.size(), T.size(), G.size()};
+    h = st::homogeneity(g3, n3, 3);
+    value("Levene W 3 groups", h.levene, 0.857679764556, 1e-9);
+    value("Levene p 3 groups", h.leveneP, 0.450663332615, 1e-9);
+    value("Bartlett T 3 groups", h.bartlett, 1.8474871951, 1e-9);
+    value("Bartlett p 3 groups", h.bartlettP, 0.397029935224, 1e-9);
+    // A group of one value takes no part; with it, still 2 groups.
+    std::vector<st::Weighted> one = ones({42});
+    const st::Weighted* gx[] = {A.data(), one.data(), T.data()};
+    const size_t nx[] = {A.size(), one.size(), T.size()};
+    h = st::homogeneity(gx, nx, 3);
+    check(h.k == 2 && near(h.levene, 0.489082969432, 1e-9), "a one-value group is left out");
+    // A constant group: Levene still runs, Bartlett cannot.
+    std::vector<st::Weighted> flat = ones({3, 3, 3});
+    const st::Weighted* gf[] = {A.data(), flat.data()};
+    const size_t nf[] = {A.size(), flat.size()};
+    h = st::homogeneity(gf, nf, 2);
+    check(h.ok && !h.bartlettOk, "constant group: Levene only");
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -561,6 +648,7 @@ int main() {
     formulaChecks();
     plotChecks();
     stemQQChecks();
+    testChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

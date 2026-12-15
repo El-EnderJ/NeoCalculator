@@ -71,7 +71,7 @@ constexpr int SCROLL_X = 314;
 constexpr int STATS_HEAD_H = 22;
 constexpr int LINE_H = 17;
 constexpr int LINES_VISIBLE = (CONTENT_H - STATS_HEAD_H - 2) / LINE_H;
-constexpr int MAX_LINES = 40;
+constexpr int MAX_LINES = 48;
 
 // Overlays
 constexpr int ITEM_H = 20, ITEM_Y0 = 20;
@@ -308,6 +308,8 @@ enum Str : int {
     S_GRAPH_STEM, S_GRAPH_OGIVE, S_GRAPH_QQ, S_GRAPH_PIE, S_DESC_STEM, S_DESC_OGIVE, S_DESC_QQ, S_DESC_PIE,
     S_OPT_LEAF, S_INFO_STEM, S_INFO_OGIVE_COUNT, S_INFO_OGIVE_PCT, S_INFO_QQ, S_INFO_QQ_FLAT, S_INFO_SAME_SCALE,
     S_STEM_TRACE, S_NONE_HERE, S_GRAPH_TOO_MANY_LINES, S_GRAPH_TOO_MANY_VALUES,
+    S_GROUP_NORMALITY, S_GROUP_HOMOG, S_SHAPIRO, S_LILLIEFORS, S_LEVENE, S_BARTLETT, S_P_VALUE, S_NORMAL_OK,
+    S_NORMAL_NO, S_NORMAL_NEED, S_SPREAD_OK, S_SPREAD_NO, S_BARTLETT_NOTE,
     S_COUNT_STR
 };
 
@@ -533,6 +535,19 @@ const Text TEXTS[S_COUNT_STR] = {
     {"Over 40 stems: choose a larger leaf unit (TOOLS).",
      "M\xC3\xA1s de 40 tallos: elige una unidad de hoja mayor (TOOLS)."},
     {"Too many values for this graph (at most %d).", "Demasiados valores para esta gr\xC3\xA1" "fica (m\xC3\xA1ximo %d)."},
+    {"Normality", "Normalidad"},
+    {"Spread across groups", "Dispersi\xC3\xB3n entre grupos"},
+    {"Shapiro\xE2\x80\x93Wilk", "Shapiro\xE2\x80\x93Wilk"},
+    {"Lilliefors (K\xE2\x80\x93S)", "Lilliefors (K\xE2\x80\x93S)"},
+    {"Levene (median)", "Levene (mediana)"},
+    {"Bartlett", "Bartlett"},
+    {"p-value", "valor p"},
+    {"At 5 %: nothing against a normal shape", "Al 5 %: nada indica que no sea normal"},
+    {"At 5 %: unlikely to be normal", "Al 5 %: es poco probable que sea normal"},
+    {"Needs 3 values or more, not all equal.", "Necesita 3 valores o m\xC3\xA1s, no todos iguales."},
+    {"At 5 % (Levene): spreads look alike", "Al 5 % (Levene): dispersiones parecidas"},
+    {"At 5 % (Levene): spreads differ", "Al 5 % (Levene): las dispersiones difieren"},
+    {"Bartlett assumes normal data.", "Bartlett supone datos normales."},
 };
 
 bool spanish() { return numos::i18n::isSpanish(numos::i18n::productLocale); }
@@ -1222,6 +1237,8 @@ void StatisticsApp::ensureSummary() {
     _catTotal = 0;
     _sum = st::Summary();
     _grouped = st::GroupedSummary();
+    _normal = st::Normality();
+    _homog = st::Homogeneity();
     _sumStatus = SumStatus::EMPTY;
     switch (_mode) {
         case Mode::SUMMARY:
@@ -1266,6 +1283,20 @@ void StatisticsApp::summarizeValues() {
     if (_sumText) { _sumStatus = _catTotal > 0 ? SumStatus::OK : SumStatus::EMPTY; return; }
     _sum = st::summarize(data.data(), data.size(), 10.0);
     _sumStatus = _sum.ok ? SumStatus::OK : SumStatus::EMPTY;
+    if (!_sum.ok) return;
+    _normal = st::normality(data.data(), data.size());
+    if (g >= 0 && !filter) {   // every group shown: is their spread the same?
+        const int k = std::min(s.labelCount(g), static_cast<int>(MAX_LABELS));
+        std::vector<PsVec<st::Weighted>, cas::PSRAMAllocator<PsVec<st::Weighted>>> parts(k);
+        const st::Weighted* ptr[MAX_LABELS];
+        size_t len[MAX_LABELS];
+        for (int i = 0; i < k; ++i) {
+            gatherGroup(i, parts[i]);
+            ptr[i] = parts[i].data();
+            len[i] = parts[i].size();
+        }
+        _homog = st::homogeneity(ptr, len, k);
+    }
 }
 
 void StatisticsApp::summarizeClassRows() {
@@ -1410,6 +1441,45 @@ int StatisticsApp::buildLines(Line* out, int max) {
     heading(S_GROUP_SHAPE);
     value("skew", tr(S_SKEW), "G\xE2\x82\x81", m.skew);
     value("kurt", tr(S_KURT), "G\xE2\x82\x82", m.kurt);
+    // A p-value; "< 1e-10" below that (the approximations say no more).
+    auto pValue = [&](const char* key, double p, bool above = false) {
+        Line l;
+        l.key = key;
+        l.label = tr(S_P_VALUE);
+        l.symbol = "p";
+        l.number = p;
+        if (above) l.value = "> 0.10";
+        else if (p < 1e-10) l.value = "< 1e-10";
+        add(l);
+    };
+    if (!classes) {
+        heading(S_GROUP_NORMALITY);
+        const st::Normality& t = _normal;
+        if (t.swOk) {
+            value("sw", tr(S_SHAPIRO), "W", t.w);
+            pValue("sw-p", t.pW);
+        }
+        if (t.lfOk) {
+            value("lf", tr(S_LILLIEFORS), "D", t.d);
+            pValue("lf-p", t.pD, t.pDAbove);
+        }
+        if (t.swOk) note(tr(t.pW < 0.05 ? S_NORMAL_NO : S_NORMAL_OK), Line::NOTE);
+        else note(tr(S_NORMAL_NEED), Line::NOTE);
+    }
+    if (_homog.k >= 2) {
+        heading(S_GROUP_HOMOG);
+        const st::Homogeneity& h = _homog;
+        if (h.ok) {
+            value("levene", tr(S_LEVENE), "W", h.levene);
+            pValue("levene-p", h.leveneP);
+        }
+        if (h.bartlettOk) {
+            value("bartlett", tr(S_BARTLETT), "T", h.bartlett);
+            pValue("bartlett-p", h.bartlettP);
+        }
+        if (h.ok) note(tr(h.leveneP < 0.05 ? S_SPREAD_NO : S_SPREAD_OK), Line::NOTE);
+        if (h.bartlettOk) note(tr(S_BARTLETT_NOTE), Line::NOTE);
+    }
     if (classes) note(tr(S_NOTE_CLASSES), Line::NOTE);
     leftOut();
     return n;
@@ -3358,6 +3428,20 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         return want == detail;
     }
     if (what == "labels") { int l = 0; in >> l; return expectInt(s.labelCount(l - 1)); }
+    if (what == "stats-note") {   // stats-note TEXT: one of the Stats tab's notes ('_' for a space)
+        std::string want; std::getline(in, want);
+        while (!want.empty() && want[0] == ' ') want.erase(0, 1);
+        std::replace(want.begin(), want.end(), '_', ' ');
+        Line lines[MAX_LINES];
+        const int n = buildLines(lines, MAX_LINES);
+        detail.clear();
+        for (int i = 0; i < n; ++i) {
+            if (lines[i].kind != Line::NOTE && lines[i].kind != Line::WARNING) continue;
+            if (lines[i].label == want) return true;
+            detail += lines[i].label + " | ";
+        }
+        return false;
+    }
     if (what == "note") {   // note none|warn|info
         std::string want; in >> want;
         detail = _note.empty() ? "none" : _noteWarn ? "warn" : "info";

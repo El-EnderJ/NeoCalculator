@@ -1,0 +1,222 @@
+# statistics_tests_flow.numos — STATISTICS-REVAMP-01 phase 3A/3B: normality
+# and equal spread on the Stats tab. References: scipy.stats.shapiro,
+# kstest (D) with the Dallal–Wilkinson p, levene (median), bartlett.
+#
+# L1 = 148 154 158 160 161 162 166 170 182 195 236 (n 11, skewed):
+#   W 0.788814694863, p 0.0067038140619; D 0.259215357149, p 0.0374076218.
+# L2 = 2 4 5 7 12.5 4 4 5 9, L3 = A A A A A T T T T:
+#   pooled W 0.879437754953, p 0.154894907647; D 0.26934647078, p 0.058769560285
+#   Levene W 0.489082969432, p 0.506902597166; Bartlett T 0.741522750256, p 0.389173523155.
+
+log "statistics_tests_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# L1
+key 1
+key 4
+key 8
+key exe
+key 1
+key 5
+key 4
+key exe
+key 1
+key 5
+key 8
+key exe
+key 1
+key 6
+key 0
+key exe
+key 1
+key 6
+key 1
+key exe
+key 1
+key 6
+key 2
+key exe
+key 1
+key 6
+key 6
+key exe
+key 1
+key 7
+key 0
+key exe
+key 1
+key 8
+key 2
+key exe
+key 1
+key 9
+key 5
+key exe
+key 2
+key 3
+key 6
+key exe
+assert_statistics rows 1 11
+
+# L2
+key right
+assert_statistics focus 2 1
+key 2
+key exe
+key 4
+key exe
+key 5
+key exe
+key 7
+key exe
+key 1
+key 2
+key dot
+key 5
+key exe
+key 4
+key exe
+key 4
+key exe
+key 5
+key exe
+key 9
+key exe
+assert_statistics rows 2 9
+
+# L3 = A A A A A T T T T
+key right
+assert_statistics focus 3 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+assert_statistics kind 3 text
+
+# Stats of L1: clearly not normal
+key shift
+key 2
+wait 20
+assert_statistics summary ok
+assert_statistics stat n 11
+assert_statistics stat sw 0.788814694863
+assert_statistics stat sw-p 0.0067038140619
+assert_statistics stat lf 0.259215357149
+assert_statistics stat lf-p 0.0374076218
+assert_statistics stats-note At_5_%:_unlikely_to_be_normal
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests_normality.ppm
+
+# L2 split by L3, every group: pooled normality and equal spread
+key exe
+assert_statistics overlay dataset
+key down
+key right
+key down
+key down
+key right
+key exe
+assert_statistics overlay none
+assert_statistics dataset 2 0
+assert_statistics group all
+assert_statistics stat n 9
+assert_statistics stat sw 0.879437754953
+assert_statistics stat sw-p 0.154894907647
+assert_statistics stat lf 0.26934647078
+assert_statistics stat lf-p 0.058769560285
+assert_statistics stats-note At_5_%:_nothing_against_a_normal_shape
+assert_statistics stat levene 0.489082969432
+assert_statistics stat levene-p 0.506902597166
+assert_statistics stat bartlett 0.741522750256
+assert_statistics stat bartlett-p 0.389173523155
+assert_statistics stats-note At_5_%_(Levene):_spreads_look_alike
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests_groups.ppm
+
+# One group (RIGHT): its own normality, no comparison
+key right
+assert_statistics group A
+assert_statistics stat n 5
+wait 5
+screenshot out/statistics_tests_group_a.ppm
+log "statistics_tests_flow: done"

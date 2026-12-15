@@ -76,6 +76,21 @@ constexpr int MAX_LINES = 40;
 // Overlays
 constexpr int ITEM_H = 20, ITEM_Y0 = 20;
 
+// Graph tab (panel coordinates): head 0..20, plot 28..134 (x axis at 134),
+// x labels 137..149, the info line 151..167.
+constexpr int G_HEAD_H = 21;
+constexpr int G_TOP = 30, G_AXIS = 134, G_LABEL_Y = 137, G_INFO_Y = 151;
+constexpr int G_LEFT_Y = 36;     // with y-axis labels
+constexpr int G_LEFT = 14;       // without
+constexpr int G_LEFT_GROUPS = 54;
+constexpr int G_RIGHT = 306;
+constexpr int DOT_R = 3, DOT_PITCH = 7;
+constexpr uint32_t BAR_FILL  = 0xFFE0B2;
+constexpr uint32_t BAR_PICK  = 0xFFB74D;
+constexpr uint32_t BOX_FILL  = 0xFFF3E0;
+constexpr uint32_t DOT_FILL  = 0xFB8C00;
+constexpr uint32_t AXIS_INK  = 0x8A8A8A;
+
 #define MINUS "\xE2\x88\x92"
 #define SUP2  "\xC2\xB2"
 
@@ -140,6 +155,18 @@ void drawBox(lv_layer_t* layer, int x1, int y1, int x2, int y2, uint32_t fill, i
 // 1-pixel rules as filled rectangles: exact pixels, no anti-aliased line ends.
 void drawHLine(lv_layer_t* layer, int x1, int x2, int y, uint32_t color) { drawBox(layer, x1, y, x2, y, color, 0); }
 void drawVLine(lv_layer_t* layer, int x, int y1, int y2, uint32_t color) { drawBox(layer, x, y1, x, y2, color, 0); }
+
+void drawLine(lv_layer_t* layer, int x1, int y1, int x2, int y2, uint32_t color, int width) {
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = lv_color_hex(color);
+    d.width = width;
+    d.round_start = 1;
+    d.round_end = 1;
+    d.p1 = {static_cast<lv_value_precise_t>(x1), static_cast<lv_value_precise_t>(y1)};
+    d.p2 = {static_cast<lv_value_precise_t>(x2), static_cast<lv_value_precise_t>(y2)};
+    lv_draw_line(layer, &d);
+}
 
 void drawTriangle(lv_layer_t* layer, int ax, int ay, int bx, int by, int cx, int cy, uint32_t color) {
     lv_draw_triangle_dsc_t d;
@@ -270,6 +297,14 @@ enum Str : int {
     S_FIELD_MEAN, S_FIELD_SD, S_FIELD_N,
     S_EXPLAIN_VALUES, S_EXPLAIN_CLASSES, S_EXPLAIN_SUMMARY, S_NOTE_CLASSES, S_NOTE_SUMMARY, S_MODAL_CLASS,
     S_BAD_CLASS, S_OVERLAP, S_NEED_LISTS, S_NEED_GIVEN, S_ALL_GROUPS, S_GROUP_TAG, S_GROUP_SUMS,
+    S_TAB_GRAPH, S_GRAPH_HIST, S_GRAPH_BOX, S_GRAPH_DOT, S_GRAPH_BAR,
+    S_DESC_HIST, S_DESC_BOX, S_DESC_DOT, S_DESC_BAR, S_NEEDS_NUMBERS, S_NEEDS_TEXT, S_NEEDS_VALUES,
+    S_GRAPH_TYPES_TITLE, S_GRAPH_OPTIONS_TITLE, S_OPT_WIDTH, S_OPT_START, S_OPT_HEIGHTS, S_OPT_COUNT, S_OPT_PERCENT,
+    S_OPT_POLYGON, S_OPT_OUTLIERS, S_OPT_RULE, S_OPT_MINMAX, S_OPT_ON, S_OPT_OFF, S_OPT_AUTO, S_OPT_DATASET,
+    S_OPT_NONE_HERE, S_HINT_GRAPH, S_HINT_GRAPH_TRACE, S_HINT_GRAPH_TYPES, S_HINT_OPTIONS, S_HINT_OPTIONS_NUMBER,
+    S_INFO_BINS, S_INFO_BELOW, S_INFO_CLASSES, S_INFO_DENSITY, S_INFO_BOX_RULE, S_INFO_BOX_MINMAX, S_INFO_BOX_CLASSES,
+    S_INFO_GROUPS_MORE, S_INFO_DOTS, S_INFO_DOT_UNIT, S_PART_MIN, S_PART_MAX, S_PART_LOW, S_PART_HIGH, S_PART_OUTLIER,
+    S_GRAPH_SUMMARY_ONLY, S_GRAPH_TOO_MANY, S_GRAPH_ALL_BELOW,
     S_COUNT_STR
 };
 
@@ -418,6 +453,63 @@ const Text TEXTS[S_COUNT_STR] = {
     {"all groups", "todos los grupos"},
     {"group %s", "grupo %s"},
     {"Sums", "Sumas"},
+    {"Graph", "Gr\xC3\xA1" "fica"},
+    {"Histogram", "Histograma"},
+    {"Box plot", "Diagrama de caja"},
+    {"Dot plot", "Diagrama de puntos"},
+    {"Bar chart", "Diagrama de barras"},
+    {"counts in equal bins", "recuentos en clases iguales"},
+    {"quartiles and outliers", "cuartiles y at\xC3\xADpicos"},
+    {"every value as a dot", "cada valor, un punto"},
+    {"how often each label", "cu\xC3\xA1ntas veces cada etiqueta"},
+    {"needs numbers", "necesita n\xC3\xBAmeros"},
+    {"needs a text list", "necesita una lista de texto"},
+    {"needs single values", "necesita valores sueltos"},
+    {"Graph", "Gr\xC3\xA1" "fica"},
+    {"%s options", "Opciones: %s"},
+    {"Bin width", "Ancho de clase"},
+    {"Start", "Inicio"},
+    {"Heights", "Alturas"},
+    {"Count", "Recuento"},
+    {"Percent", "Porcentaje"},
+    {"Frequency polygon", "Pol\xC3\xADgono de frecuencias"},
+    {"Outliers", "At\xC3\xADpicos"},
+    {"1.5 \xC3\x97 IQR rule", "Regla 1,5 \xC3\x97 RIC"},
+    {"None: min to max", "No: de m\xC3\xADn. a m\xC3\xA1x."},
+    {"On", "S\xC3\xAD"},
+    {"Off", "No"},
+    {"Auto", "Auto"},
+    {"Dataset\xE2\x80\xA6", "Datos analizados\xE2\x80\xA6"},
+    {"This graph has no other options.", "Esta gr\xC3\xA1" "fica no tiene m\xC3\xA1s opciones."},
+    {"\xE2\x86\x90\xE2\x86\x92 Trace   EXE Graphs   TOOLS Options",
+     "\xE2\x86\x90\xE2\x86\x92 Recorrer   EXE Gr\xC3\xA1" "ficas   TOOLS Opciones"},
+    {"\xE2\x86\x90\xE2\x86\x92 Trace   BACK Stop   EXE Graphs",
+     "\xE2\x86\x90\xE2\x86\x92 Recorrer   BACK Parar   EXE Gr\xC3\xA1" "ficas"},
+    {"\xE2\x86\x91\xE2\x86\x93 Choose   EXE Show   BACK Close",
+     "\xE2\x86\x91\xE2\x86\x93 Elegir   EXE Mostrar   BACK Cerrar"},
+    {"\xE2\x86\x91\xE2\x86\x93 Option   \xE2\x86\x90\xE2\x86\x92 Change   EXE Done",
+     "\xE2\x86\x91\xE2\x86\x93 Opci\xC3\xB3n   \xE2\x86\x90\xE2\x86\x92 Cambiar   EXE Listo"},
+    {"0\xE2\x80\x93" "9 Type   AC Auto   \xE2\x86\x91\xE2\x86\x93 Option   EXE Done",
+     "0\xE2\x80\x93" "9 Escribir   AC Auto   \xE2\x86\x91\xE2\x86\x93 Opci\xC3\xB3n   EXE Listo"},
+    {"%d bins of %s from %s", "%d clases de %s desde %s"},
+    {"%s below the start", "%s bajo el inicio"},
+    {"%d classes", "%d clases"},
+    {"heights = frequency / width", "alturas = frecuencia / ancho"},
+    {"Outliers: beyond 1.5 \xC3\x97 IQR from the box", "At\xC3\xADpicos: a m\xC3\xA1s de 1,5 \xC3\x97 RIC de la caja"},
+    {"Whiskers to the minimum and maximum", "Bigotes hasta el m\xC3\xADnimo y el m\xC3\xA1ximo"},
+    {"Quartiles interpolated in the classes", "Cuartiles interpolados en las clases"},
+    {"First 4 of %d groups", "Primeros 4 de %d grupos"},
+    {"%d different values", "%d valores distintos"},
+    {"each dot = %d values", "cada punto = %d valores"},
+    {"Minimum", "M\xC3\xADnimo"},
+    {"Maximum", "M\xC3\xA1ximo"},
+    {"Lower whisker", "Bigote inferior"},
+    {"Upper whisker", "Bigote superior"},
+    {"Outlier", "At\xC3\xADpico"},
+    {"Graphs need the data itself, not only the mean, s and n.",
+     "Las gr\xC3\xA1" "ficas necesitan los datos, no solo la media, s y n."},
+    {"Over 100 bins: choose a wider bin (TOOLS).", "M\xC3\xA1s de 100 clases: elige un ancho mayor (TOOLS)."},
+    {"Every value is below the start (TOOLS).", "Todos los valores est\xC3\xA1n bajo el inicio (TOOLS)."},
 };
 
 bool spanish() { return numos::i18n::isSpanish(numos::i18n::productLocale); }
@@ -438,6 +530,12 @@ std::string trf(Str s, const char* a) {
 std::string trf(Str s, const char* a, int n) {
     char buf[128];
     std::snprintf(buf, sizeof(buf), tr(s), a, n);
+    return buf;
+}
+
+std::string trf(Str s, int n, const char* a, const char* b) {
+    char buf[128];
+    std::snprintf(buf, sizeof(buf), tr(s), n, a, b);
     return buf;
 }
 
@@ -473,6 +571,7 @@ DRAW_CB(tabsDrawCb, drawTabs)
 DRAW_CB(tableDrawCb, drawTable)
 DRAW_CB(statsDrawCb, drawStats)
 DRAW_CB(overlayDrawCb, drawOverlay)
+DRAW_CB(graphDrawCb, drawGraph)
 #undef DRAW_CB
 
 constexpr uint32_t SAVE_IDLE_MS = 2000;
@@ -480,6 +579,11 @@ constexpr int NUM_CELL_MENU = 4;   // exclude, insert, delete | list options
 constexpr int NUM_LIST_MENU = 7;   // rename, formula, sort up, sort down, kind, clear | clear all
 constexpr int MAX_FORMULA_ITEMS = 40;
 constexpr int LABEL_LEN = 12;       // ListStore::kLabelLen
+
+// Graph option rows
+enum GraphOption : int { OPT_WIDTH, OPT_START, OPT_HEIGHTS, OPT_POLYGON, OPT_OUTLIERS, OPT_DATASET };
+constexpr int MAX_GRAPH_OPTIONS = 6;
+enum BoxPart : int { PART_LOW, PART_Q1, PART_MEDIAN, PART_Q3, PART_HIGH, PART_OUTLIER };
 
 double storeLookup(void* ctx, int list, int row) {
     const auto* s = static_cast<const ListStore*>(ctx);
@@ -531,6 +635,7 @@ void StatisticsApp::begin() {
     _tabStrip = drawnObject(_screen, 0, TAB_Y, SCREEN_W, TAB_H + 2, tabsDrawCb, this);
     _table = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, tableDrawCb, this);
     _stats = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, statsDrawCb, this);
+    _graph = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, graphDrawCb, this);
     _overlay = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, overlayDrawCb, this);
     setHidden(_overlay, true);
 
@@ -556,7 +661,8 @@ void StatisticsApp::end() {
     if (_saveTimer) { lv_timer_delete(_saveTimer); _saveTimer = nullptr; }
     _statusBar.destroy();
     lv_obj_delete(_screen);
-    _screen = _tabStrip = _table = _stats = _overlay = _footer = nullptr;
+    _screen = _tabStrip = _table = _stats = _graph = _overlay = _footer = nullptr;
+    _cursor = -1;
     _typing = _typingText = _tabsFocused = _onHeader = false;
     _note.clear();
     _overlayKind = Overlay::NONE;
@@ -597,12 +703,14 @@ void StatisticsApp::setNote(const std::string& text, bool warn) {
 // ════════════════════════════════════════════════════════════════════════════
 
 void StatisticsApp::showTab(Tab t) {
-    if (t != _tab) _statsTop = 0;
+    if (t != _tab) { _statsTop = 0; _cursor = -1; }
     _tab = t;
     const bool overlay = _overlayKind != Overlay::NONE;
     setHidden(_table, t != Tab::DATA || overlay);
     setHidden(_stats, t != Tab::STATS || overlay);
+    setHidden(_graph, t != Tab::GRAPH || overlay);
     if (t == Tab::DATA) scrollIntoView();
+    else if (t == Tab::GRAPH) ensureGraph();
     else ensureSummary();
     invalidateAll();
     refreshFooter();
@@ -612,6 +720,7 @@ void StatisticsApp::invalidateAll() {
     if (_tabStrip) lv_obj_invalidate(_tabStrip);
     if (_table) lv_obj_invalidate(_table);
     if (_stats) lv_obj_invalidate(_stats);
+    if (_graph) lv_obj_invalidate(_graph);
     if (_overlay) lv_obj_invalidate(_overlay);
 }
 
@@ -620,7 +729,7 @@ void StatisticsApp::drawTabs(lv_event_t* e) {
     if (!layer || !_tabStrip) return;
     lv_area_t a;
     lv_obj_get_coords(_tabStrip, &a);
-    const Str names[NUM_TABS] = {S_TAB_DATA, S_TAB_STATS};
+    const Str names[NUM_TABS] = {S_TAB_DATA, S_TAB_STATS, S_TAB_GRAPH};
     for (int i = 0; i < NUM_TABS; ++i) {
         const bool active = i == static_cast<int>(_tab);
         const int x1 = a.x1 + 2 + i * TAB_W, x2 = x1 + TAB_W - 5;
@@ -643,8 +752,17 @@ void StatisticsApp::refreshFooter() {
             break;
         case Overlay::RENAME: hint = S_HINT_RENAME; break;
         case Overlay::FORMULA: hint = S_HINT_FORMULA; break;
+        case Overlay::GRAPH_TYPES: hint = S_HINT_GRAPH_TYPES; break;
+        case Overlay::GRAPH_OPTIONS: {
+            int opts[MAX_GRAPH_OPTIONS];
+            const int n = graphOptions(opts);
+            const int o = _optionFocus < n ? opts[_optionFocus] : OPT_DATASET;
+            hint = o == OPT_WIDTH || o == OPT_START ? S_HINT_OPTIONS_NUMBER : S_HINT_OPTIONS;
+            break;
+        }
         case Overlay::NONE:
             if (_tabsFocused) hint = S_HINT_TABS;
+            else if (_tab == Tab::GRAPH) hint = _cursor >= 0 ? S_HINT_GRAPH_TRACE : S_HINT_GRAPH;
             else if (_tab == Tab::STATS)
                 hint = _mode != Mode::VALUES ? S_HINT_STATS_FIXED : groupList() >= 0 ? S_HINT_STATS_GROUP : S_HINT_STATS;
             else if (_typing) hint = _typingText ? S_HINT_TEXT : S_HINT_TYPING;
@@ -1058,6 +1176,9 @@ void StatisticsApp::ensureSummary() {
     if (!_sumDirty && _sumRevision == s.revision()) return;
     _sumDirty = false;
     _sumRevision = s.revision();
+    ++_sumGeneration;
+    _data.clear();
+    _classes.clear();
     _skipped = _excluded = 0;
     _badRow = -1;
     _sumText = false;
@@ -1085,7 +1206,7 @@ void StatisticsApp::summarizeValues() {
     const bool filter = g >= 0 && _group >= 0;
     _sumText = s.kind(v) == ListKind::Categorical;
     const int rows = std::max({s.rows(v), f >= 0 ? s.rows(f) : 0, filter ? s.rows(g) : 0});
-    std::vector<st::Weighted, cas::PSRAMAllocator<st::Weighted>> data;
+    PsVec<st::Weighted>& data = _data;   // kept (sorted by summarize) for the graphs
     data.reserve(static_cast<size_t>(rows));
     for (int r = 0; r < rows; ++r) {
         const bool hv = s.has(v, r), hf = f < 0 || s.has(f, r), hg = !filter || s.has(g, r);
@@ -1118,7 +1239,7 @@ void StatisticsApp::summarizeClassRows() {
                          s.kind(f) == ListKind::Numeric;
     if (lo == hi || lo == f || hi == f || !numbers) { _sumStatus = SumStatus::NEED_LISTS; return; }
     const int rows = std::max({s.rows(lo), s.rows(hi), s.rows(f)});
-    std::vector<st::ClassData, cas::PSRAMAllocator<st::ClassData>> classes;
+    PsVec<st::ClassData>& classes = _classes;   // kept (sorted by lower bound) for the graphs
     classes.reserve(static_cast<size_t>(rows));
     for (int r = 0; r < rows; ++r) {
         const int have = (s.has(lo, r) ? 1 : 0) + (s.has(hi, r) ? 1 : 0) + (s.has(f, r) ? 1 : 0);
@@ -1395,6 +1516,7 @@ void StatisticsApp::openOverlay(Overlay kind) {
     setHidden(_overlay, false);
     setHidden(_table, true);
     setHidden(_stats, true);
+    setHidden(_graph, true);
     invalidateAll();
     refreshFooter();
 }
@@ -1568,6 +1690,72 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             break;
         }
         case Overlay::RENAME: case Overlay::FORMULA: drawEditor(layer, X, Y); break;
+        case Overlay::GRAPH_TYPES: {
+            drawText(layer, tr(S_GRAPH_TYPES_TITLE), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
+            static const Str names[NUM_GRAPH_TYPES] = {S_GRAPH_HIST, S_GRAPH_BOX, S_GRAPH_DOT, S_GRAPH_BAR};
+            static const Str descs[NUM_GRAPH_TYPES] = {S_DESC_HIST, S_DESC_BOX, S_DESC_DOT, S_DESC_BAR};
+            for (int i = 0; i < NUM_GRAPH_TYPES; ++i) {
+                const int y = Y + ITEM_Y0 + i * (ITEM_H + 4);
+                const bool focus = i == _typeFocus;
+                const bool on = graphApplies(static_cast<GraphType>(i));
+                if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H + 1, FOCUS_FILL, 4, 2, ACCENT);
+                const int ty = y + (ITEM_H + 2 - itemLh) / 2;
+                drawText(layer, tr(names[i]), item, !on ? FAINT : focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, ty,
+                         X + 170, ty + itemLh);
+                Str why = descs[i];
+                if (!on) why = i == 3 ? S_NEEDS_TEXT : _mode == Mode::CLASSES && i == 2 ? S_NEEDS_VALUES : S_NEEDS_NUMBERS;
+                const int sy = y + (ITEM_H + 2 - lv_font_get_line_height(prose(12))) / 2;
+                drawText(layer, tr(why), prose(12), on ? MUTED : FAINT, LV_TEXT_ALIGN_RIGHT, X + 150, sy, X + 306,
+                         sy + lv_font_get_line_height(prose(12)));
+            }
+            break;
+        }
+        case Overlay::GRAPH_OPTIONS: {
+            static const Str names[NUM_GRAPH_TYPES] = {S_GRAPH_HIST, S_GRAPH_BOX, S_GRAPH_DOT, S_GRAPH_BAR};
+            const std::string title = trf(S_GRAPH_OPTIONS_TITLE, tr(names[static_cast<int>(_shownType)]));
+            drawText(layer, title.c_str(), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
+            int opts[MAX_GRAPH_OPTIONS];
+            const int n = graphOptions(opts);
+            for (int i = 0; i < n; ++i) {
+                const int o = opts[i];
+                const bool last = o == OPT_DATASET;
+                const int y = Y + ITEM_Y0 + i * (ITEM_H + 3) + (last && n > 1 ? 6 : 0);
+                const bool focus = i == _optionFocus;
+                const bool typing = focus && _fieldTyping;
+                if (last && n > 1) drawHLine(layer, X + 10, X + 310, y - 4, GRID);
+                if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H - 2, typing ? TYPING_FILL : FOCUS_FILL, 4, 2, ACCENT);
+                const int ty = y + (ITEM_H - 1 - itemLh) / 2;
+                static const Str labels[] = {S_OPT_WIDTH, S_OPT_START, S_OPT_HEIGHTS, S_OPT_POLYGON, S_OPT_OUTLIERS,
+                                             S_OPT_DATASET};
+                drawText(layer, tr(labels[o]), item, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, ty, X + 200,
+                         ty + itemLh);
+                std::string value;
+                switch (o) {
+                    case OPT_WIDTH: case OPT_START: {
+                        const double v = o == OPT_WIDTH ? _binWidth : _binStart;
+                        const double a2 = o == OPT_WIDTH ? _autoWidth : _hist.start;
+                        if (typing) value = entryText(_buf, _len);
+                        else if (std::isnan(v)) value = std::string(tr(S_OPT_AUTO)) + "  \xC2\xB7  " + fmt(a2, 8);
+                        else value = fmt(v, 10);
+                        break;
+                    }
+                    case OPT_HEIGHTS: value = "\xE2\x97\x82  " + std::string(tr(_percent ? S_OPT_PERCENT : S_OPT_COUNT)) + "  \xE2\x96\xB8"; break;
+                    case OPT_POLYGON: value = "\xE2\x97\x82  " + std::string(tr(_polygon ? S_OPT_ON : S_OPT_OFF)) + "  \xE2\x96\xB8"; break;
+                    case OPT_OUTLIERS:
+                        value = "\xE2\x97\x82  " + std::string(tr(_modifiedBox ? S_OPT_RULE : S_OPT_MINMAX)) + "  \xE2\x96\xB8";
+                        break;
+                    default: break;
+                }
+                const int right = typing ? X + 296 : X + 306;
+                if (!value.empty())
+                    drawText(layer, value.c_str(), item, TEXT, LV_TEXT_ALIGN_RIGHT, X + 120, ty, right, ty + itemLh);
+                if (typing) drawBox(layer, X + 299, ty + itemLh - 3, X + 305, ty + itemLh - 2, ACCENT, 0);
+            }
+            if (n == 1)
+                drawText(layer, tr(S_OPT_NONE_HERE), prose(12), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + ITEM_Y0 + ITEM_H + 12,
+                         X + 310, Y + CONTENT_H - 2);
+            break;
+        }
         case Overlay::NONE: break;
     }
 }
@@ -1678,6 +1866,66 @@ void StatisticsApp::keyOverlay(const KeyEvent& ev) {
                 commitField();
             } else if ((isExe(ev) || ev.code == KeyCode::TOOLBOX) && press) {
                 commitField();
+                closeOverlay();
+                return;
+            } else {
+                return;
+            }
+            break;
+        }
+        case Overlay::GRAPH_TYPES:
+            if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) {
+                const int step = ev.code == KeyCode::UP ? NUM_GRAPH_TYPES - 1 : 1;
+                int next = _typeFocus;
+                do { next = (next + step) % NUM_GRAPH_TYPES; }
+                while (next != _typeFocus && !graphApplies(static_cast<GraphType>(next)));
+                _typeFocus = next;
+            } else if (isExe(ev) && press) {
+                if (!graphApplies(static_cast<GraphType>(_typeFocus))) return;
+                _graphType = static_cast<GraphType>(_typeFocus);
+                _graphDirty = true;
+                _cursor = -1;
+                closeOverlay();
+                return;
+            } else return;
+            break;
+        case Overlay::GRAPH_OPTIONS: {
+            int opts[MAX_GRAPH_OPTIONS];
+            const int n = graphOptions(opts);
+            _optionFocus = std::min(_optionFocus, n - 1);
+            const int o = opts[_optionFocus];
+            const bool numberField = o == OPT_WIDTH || o == OPT_START;
+            const bool entryKey = keyCodeDigitValue(ev.code) >= 0 || ev.code == KeyCode::DOT || ev.code == KeyCode::EXP ||
+                                  ev.code == KeyCode::NEGATE || ev.code == KeyCode::SUB;
+            double& field = o == OPT_WIDTH ? _binWidth : _binStart;
+            if (numberField && (entryKey || ev.code == KeyCode::DEL)) {
+                if (!_fieldTyping) {
+                    if (ev.code == KeyCode::EXP && press) return;
+                    _fieldTyping = true;
+                    _len = 0;
+                    _buf[0] = '\0';
+                    if (ev.code == KeyCode::DEL && !std::isnan(field)) {   // edit the typed value
+                        std::snprintf(_buf, sizeof(_buf), "%.12g", field);
+                        _len = static_cast<int>(std::strlen(_buf));
+                    }
+                }
+                editBuffer(ev);
+            } else if (ev.code == KeyCode::AC && numberField && press) {
+                if (_fieldTyping) { _len = 0; _buf[0] = '\0'; }
+                else { field = NAN; _graphDirty = true; _cursor = -1; }   // back to automatic
+            } else if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) {
+                commitGraphField();
+                _optionFocus = (_optionFocus + (ev.code == KeyCode::DOWN ? 1 : n - 1)) % n;
+            } else if (ev.code == KeyCode::LEFT || ev.code == KeyCode::RIGHT) {
+                if (!press || _fieldTyping) return;
+                changeGraphOption(ev.code == KeyCode::RIGHT ? 1 : -1);
+            } else if (isExe(ev) && press && _fieldTyping) {
+                commitGraphField();
+            } else if (isExe(ev) && press && o == OPT_DATASET) {
+                _datasetFocus = 0;
+                _overlayKind = Overlay::DATASET;
+            } else if ((isExe(ev) || ev.code == KeyCode::TOOLBOX) && press) {
+                commitGraphField();
                 closeOverlay();
                 return;
             } else {
@@ -2015,6 +2263,7 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
         int target = -1;
         if (ev.code == KeyCode::F1) target = 0;
         else if (ev.code == KeyCode::F2) target = 1;
+        else if (ev.code == KeyCode::F3) target = 2;
         else if (ev.code == KeyCode::GRAPH && !_typing) target = (static_cast<int>(_tab) + 1) % NUM_TABS;
         if (target >= 0) {
             commitTyping();
@@ -2031,6 +2280,7 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
                 while (_menuFocus < NUM_CELL_MENU - 1 && !menuEnabled(Overlay::MENU, _menuFocus)) ++_menuFocus;
                 openOverlay(Overlay::MENU);
             }
+            else if (_tab == Tab::GRAPH) { ensureGraph(); _optionFocus = 0; _fieldTyping = false; openOverlay(Overlay::GRAPH_OPTIONS); }
             else { _datasetFocus = 0; openOverlay(Overlay::DATASET); }
             return;
         }
@@ -2038,6 +2288,7 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
     if (_tabsFocused) { keyTabs(ev); return; }
     if (_tab == Tab::DATA && _onHeader) keyHeader(ev);
     else if (_tab == Tab::DATA) keyData(ev);
+    else if (_tab == Tab::GRAPH) keyGraph(ev);
     else keyStats(ev);
 }
 
@@ -2072,16 +2323,567 @@ bool StatisticsApp::navigateBack() {
             }
             closeOverlay();
             return true;
-        case Overlay::MENU: case Overlay::LIST_MENU:
+        case Overlay::MENU: case Overlay::LIST_MENU: case Overlay::GRAPH_TYPES:
+            closeOverlay();
+            return true;
+        case Overlay::GRAPH_OPTIONS:
+            if (_fieldTyping) {   // drop the entry, keep the panel
+                _fieldTyping = false;
+                if (_overlay) lv_obj_invalidate(_overlay);
+                refreshFooter();
+                return true;
+            }
             closeOverlay();
             return true;
         case Overlay::NONE: break;
     }
     if (_typing) { cancelTyping(); scrollIntoView(); refreshFooter(); return true; }
+    if (_tab == Tab::GRAPH && _cursor >= 0) {
+        _cursor = -1;
+        if (_graph) lv_obj_invalidate(_graph);
+        refreshFooter();
+        return true;
+    }
     if (_tab != Tab::DATA) { _tabsFocused = false; showTab(Tab::DATA); return true; }
     if (_tabsFocused) { _tabsFocused = false; invalidateAll(); refreshFooter(); return true; }
     if (_onHeader) { _onHeader = false; _row = 0; scrollIntoView(); refreshFooter(); return true; }
     return false;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Graph tab
+// ════════════════════════════════════════════════════════════════════════════
+
+bool StatisticsApp::graphApplies(GraphType t) const {
+    if (_mode == Mode::SUMMARY) return false;
+    if (_mode == Mode::CLASSES) return t == GraphType::HISTOGRAM || t == GraphType::BOX;
+    const bool text = ListStore::instance().kind(_valuesList) == ListKind::Categorical;
+    return text ? t == GraphType::BAR : t != GraphType::BAR;
+}
+
+// The values of one group of the split, by the same row rules as the summary.
+void StatisticsApp::gatherGroup(int label, PsVec<st::Weighted>& out) const {
+    const ListStore& s = ListStore::instance();
+    const int v = _valuesList, f = _freqList, g = groupList();
+    const int rows = std::max({s.rows(v), f >= 0 ? s.rows(f) : 0, s.rows(g)});
+    out.clear();
+    for (int r = 0; r < rows; ++r) {
+        if (!s.has(v, r) || !s.has(g, r) || (f >= 0 && !s.has(f, r))) continue;
+        if (s.muted(v, r) || s.muted(g, r) || (f >= 0 && s.muted(f, r))) continue;
+        if (static_cast<int>(s.value(g, r)) != label) continue;
+        const double w = f < 0 ? 1.0 : s.value(f, r);
+        if (!(w >= 0) || w != std::floor(w) || w > 1e9) continue;
+        out.push_back({s.value(v, r), w});
+    }
+}
+
+void StatisticsApp::ensureGraph() {
+    ensureSummary();
+    if (!_graphDirty && _graphGeneration == _sumGeneration) return;
+    _graphDirty = false;
+    _graphGeneration = _sumGeneration;
+    _items.clear();
+    _boxes.clear();
+    _hist = st::Histogram();
+    _groupsTotal = 0;
+    _unequalClasses = false;
+    _dotUnit = 1;
+    _shownType = _graphType;
+    if (!graphApplies(_shownType)) {
+        for (int t = 0; t < NUM_GRAPH_TYPES; ++t)
+            if (graphApplies(static_cast<GraphType>(t))) { _shownType = static_cast<GraphType>(t); break; }
+    }
+    if (_cursor >= 0) _cursor = -1;
+    if (_mode == Mode::SUMMARY) { _graphStatus = GraphStatus::SUMMARY_ONLY; return; }
+    if (_sumStatus != SumStatus::OK) { _graphStatus = GraphStatus::NO_DATA; return; }
+    _graphStatus = GraphStatus::OK;
+    const bool classes = _mode == Mode::CLASSES;
+    const ListStore& s = ListStore::instance();
+    switch (_shownType) {
+        case GraphType::HISTOGRAM: {
+            if (classes) {
+                double w0 = NAN;
+                for (const st::ClassData& c : _classes) {
+                    const double w = c.upper - c.lower;
+                    if (std::isnan(w0)) w0 = w;
+                    else if (std::fabs(w - w0) > 1e-9 * std::fabs(w0)) _unequalClasses = true;
+                    _items.push_back({-1, 0, c.lower, c.f, c.upper});
+                }
+                if (_items.empty()) _graphStatus = GraphStatus::NO_DATA;
+                break;
+            }
+            st::autoBins(_data.data(), _data.size(), _autoStart, _autoWidth);
+            const double width = std::isnan(_binWidth) ? _autoWidth : _binWidth;
+            double start = _binStart;
+            if (std::isnan(start)) {
+                start = _autoStart;
+                if (!std::isnan(_binWidth) && !_data.empty()) {
+                    const double q = _data.front().x / width;
+                    const double r = std::round(q);
+                    start = (std::fabs(q - r) <= 1e-9 * std::max(1.0, std::fabs(q)) ? r : std::floor(q)) * width;
+                    if (start == 0.0) start = 0.0;
+                }
+            }
+            _hist = st::histogram(_data.data(), _data.size(), start, width);
+            if (_hist.status == st::Histogram::TOO_MANY_BINS) { _graphStatus = GraphStatus::TOO_MANY_BINS; break; }
+            if (_hist.status != st::Histogram::OK) {
+                _graphStatus = _hist.below > 0 ? GraphStatus::ALL_BELOW : GraphStatus::NO_DATA;
+                break;
+            }
+            for (int k = 0; k < _hist.bins; ++k)
+                _items.push_back({-1, 0, start + k * width, _hist.counts[k], start + (k + 1) * width});
+            break;
+        }
+        case GraphType::BOX: {
+            if (classes) {
+                _boxes.push_back(st::boxPlotFromClasses(_grouped));
+                _boxLabel[0] = -1;
+            } else if (groupList() >= 0 && _group < 0) {
+                const int g = groupList();
+                _groupsTotal = s.labelCount(g);
+                PsVec<st::Weighted> part;
+                for (int k = 0; k < _groupsTotal && static_cast<int>(_boxes.size()) < MAX_BOXES; ++k) {
+                    gatherGroup(k, part);
+                    const st::BoxPlot b = st::boxPlot(part.data(), part.size(), _modifiedBox);
+                    if (!b.ok) continue;   // a label with no values left
+                    _boxLabel[_boxes.size()] = k;
+                    _boxes.push_back(b);
+                }
+            } else {
+                _boxes.push_back(st::boxPlot(_data.data(), _data.size(), _modifiedBox));
+                _boxLabel[0] = groupList() >= 0 ? _group : -1;
+            }
+            if (_boxes.empty() || !_boxes[0].ok) { _boxes.clear(); _graphStatus = GraphStatus::NO_DATA; break; }
+            // Left to right in each box: low outliers, whisker, Q1, median, Q3, whisker, high outliers.
+            for (int b = 0; b < static_cast<int>(_boxes.size()); ++b) {
+                const st::BoxPlot& bx = _boxes[b];
+                const int kept = std::min(bx.outliers, st::kMaxOutliers);
+                for (int i = 0; i < kept; ++i)
+                    if (bx.outlier[i] < bx.lowWhisker) _items.push_back({b, PART_OUTLIER, bx.outlier[i], bx.outlierW[i], 0});
+                _items.push_back({b, PART_LOW, bx.lowWhisker, 0, 0});
+                _items.push_back({b, PART_Q1, bx.q1, 0, 0});
+                _items.push_back({b, PART_MEDIAN, bx.median, 0, 0});
+                _items.push_back({b, PART_Q3, bx.q3, 0, 0});
+                _items.push_back({b, PART_HIGH, bx.highWhisker, 0, 0});
+                for (int i = 0; i < kept; ++i)
+                    if (bx.outlier[i] > bx.highWhisker) _items.push_back({b, PART_OUTLIER, bx.outlier[i], bx.outlierW[i], 0});
+            }
+            break;
+        }
+        case GraphType::DOT: {
+            // Distinct values; those closer than a dot on screen share a column.
+            PsVec<st::Stack> stk(_data.size() + 1);
+            const size_t n = st::stacks(_data.data(), _data.size(), stk.data(), stk.size());
+            if (n == 0) { _graphStatus = GraphStatus::NO_DATA; break; }
+            const st::Axis ax = st::niceAxis(stk[0].x, stk[n - 1].x, 5);
+            auto px = [&](double v) { return G_LEFT + (v - ax.lo) / (ax.hi - ax.lo) * (G_RIGHT - G_LEFT); };
+            double anchor = 0, maxCount = 0;
+            for (size_t i = 0; i < n; ++i) {
+                const double p = px(stk[i].x);
+                if (!_items.empty() && p - anchor < DOT_PITCH) {
+                    _items.back().x2 = stk[i].x;
+                    _items.back().w += stk[i].count;
+                } else {
+                    _items.push_back({-1, 0, stk[i].x, stk[i].count, stk[i].x});
+                    anchor = p;
+                }
+                maxCount = std::max(maxCount, _items.back().w);
+            }
+            const int room = (G_AXIS - G_TOP) / DOT_PITCH;
+            _dotUnit = maxCount <= room ? 1 : std::ceil(maxCount / room);
+            break;
+        }
+        case GraphType::BAR:
+            for (int i = 0; i < s.labelCount(_valuesList) && i < MAX_LABELS; ++i)
+                _items.push_back({-1, i, static_cast<double>(i), _catCount[i], static_cast<double>(i)});
+            if (_items.empty()) _graphStatus = GraphStatus::NO_DATA;
+            break;
+    }
+}
+
+int StatisticsApp::graphOptions(int* out) const {
+    int n = 0;
+    if (_graphStatus == GraphStatus::OK || _graphStatus == GraphStatus::TOO_MANY_BINS ||
+        _graphStatus == GraphStatus::ALL_BELOW) {
+        switch (_shownType) {
+            case GraphType::HISTOGRAM:
+                if (_mode == Mode::VALUES) { out[n++] = OPT_WIDTH; out[n++] = OPT_START; }
+                out[n++] = OPT_HEIGHTS;
+                out[n++] = OPT_POLYGON;
+                break;
+            case GraphType::BOX: if (_mode == Mode::VALUES) out[n++] = OPT_OUTLIERS; break;
+            case GraphType::BAR: out[n++] = OPT_HEIGHTS; break;
+            case GraphType::DOT: break;
+        }
+    }
+    out[n++] = OPT_DATASET;
+    return n;
+}
+
+void StatisticsApp::changeGraphOption(int dir) {
+    (void)dir;   // every choice has two values: either arrow flips it
+    int opts[MAX_GRAPH_OPTIONS];
+    const int n = graphOptions(opts);
+    switch (opts[std::min(_optionFocus, n - 1)]) {
+        case OPT_HEIGHTS: _percent = !_percent; break;
+        case OPT_POLYGON: _polygon = !_polygon; break;
+        case OPT_OUTLIERS: _modifiedBox = !_modifiedBox; break;
+        default: return;
+    }
+    _graphDirty = true;
+    _cursor = -1;
+}
+
+void StatisticsApp::commitGraphField() {
+    if (!_fieldTyping) return;
+    _fieldTyping = false;
+    int opts[MAX_GRAPH_OPTIONS];
+    const int n = graphOptions(opts);
+    const int o = opts[std::min(_optionFocus, n - 1)];
+    double v = 0.0;
+    bool empty = false;
+    if (!parseEntry(_buf, v, empty)) return;   // unparsable: the old value stays
+    if (o == OPT_WIDTH) {
+        if (empty) _binWidth = NAN;
+        else if (v > 0) _binWidth = v;          // a width must be positive
+        else return;
+    } else if (o == OPT_START) {
+        _binStart = empty ? NAN : v;
+    }
+    _graphDirty = true;
+    _cursor = -1;
+}
+
+// The info line when nothing is traced.
+std::string StatisticsApp::graphInfo() const {
+    if (_graphStatus != GraphStatus::OK) return "";
+    switch (_shownType) {
+        case GraphType::HISTOGRAM: {
+            if (_mode == Mode::CLASSES) {
+                std::string t = trf(S_INFO_CLASSES, static_cast<int>(_items.size()));
+                if (_unequalClasses) t += std::string("  \xC2\xB7  ") + tr(S_INFO_DENSITY);
+                return t;
+            }
+            std::string t = trf(S_INFO_BINS, _hist.bins, fmt(_hist.width, 8).c_str(), fmt(_hist.start, 8).c_str());
+            if (_hist.below > 0) t += "  \xC2\xB7  " + trf(S_INFO_BELOW, fmt(_hist.below, 8).c_str());
+            return t;
+        }
+        case GraphType::BOX: {
+            std::string t = tr(_mode == Mode::CLASSES ? S_INFO_BOX_CLASSES : _modifiedBox ? S_INFO_BOX_RULE : S_INFO_BOX_MINMAX);
+            if (_groupsTotal > MAX_BOXES) t = trf(S_INFO_GROUPS_MORE, _groupsTotal);
+            return t;
+        }
+        case GraphType::DOT: {
+            std::string t = "n = " + fmt(_sum.n, 10) + "  \xC2\xB7  " + trf(S_INFO_DOTS, _sum.distinct);
+            if (_dotUnit > 1) t += "  \xC2\xB7  " + trf(S_INFO_DOT_UNIT, static_cast<int>(_dotUnit));
+            return t;
+        }
+        case GraphType::BAR:
+            return "n = " + fmt(_catTotal, 10) + "  \xC2\xB7  " +
+                   countText(static_cast<int>(_items.size()), S_LABELS_ONE, S_LABELS_MANY);
+    }
+    return "";
+}
+
+// The info line for the traced item.
+std::string StatisticsApp::itemText(int i) const {
+    if (i < 0 || i >= static_cast<int>(_items.size())) return "";
+    const GraphItem& it = _items[i];
+    char pct[24];
+    switch (_shownType) {
+        case GraphType::HISTOGRAM: {
+            std::snprintf(pct, sizeof(pct), "%.1f %%", _sum.n > 0 ? 100.0 * it.w / _sum.n : 0.0);
+            return "[" + fmt(it.x, 8) + ", " + fmt(it.x2, 8) + "):  " + fmt(it.w, 10) + "   \xC2\xB7   " + pct;
+        }
+        case GraphType::BOX: {
+            const st::BoxPlot& b = _boxes[it.box];
+            std::string t;
+            if (_boxes.size() > 1 && _boxLabel[it.box] >= 0)
+                t = std::string(ListStore::instance().label(groupList(), _boxLabel[it.box])) + ":  ";
+            switch (it.kind) {
+                case PART_LOW: t += tr(b.lowWhisker == b.min ? S_PART_MIN : S_PART_LOW); break;
+                case PART_Q1: t += "Q\xE2\x82\x81"; break;
+                case PART_MEDIAN: t += tr(S_MEDIAN); break;
+                case PART_Q3: t += "Q\xE2\x82\x83"; break;
+                case PART_HIGH: t += tr(b.highWhisker == b.max ? S_PART_MAX : S_PART_HIGH); break;
+                default: t += tr(S_PART_OUTLIER); break;
+            }
+            t += " = " + fmt(it.x, 10);
+            if (it.kind == PART_OUTLIER && it.w > 1) t += "   (\xC3\x97" + fmt(it.w, 10) + ")";
+            return t;
+        }
+        case GraphType::DOT: {
+            std::string t = it.x == it.x2 ? "x = " + fmt(it.x, 10) : fmt(it.x, 8) + " \xE2\x80\x93 " + fmt(it.x2, 8);
+            return t + "   \xC2\xB7   \xC3\x97" + fmt(it.w, 10);
+        }
+        case GraphType::BAR: {
+            std::snprintf(pct, sizeof(pct), "%.1f %%", _catTotal > 0 ? 100.0 * it.w / _catTotal : 0.0);
+            return std::string(ListStore::instance().label(_valuesList, it.kind)) + ":  " + fmt(it.w, 10) +
+                   "   \xC2\xB7   " + pct;
+        }
+    }
+    return "";
+}
+
+void StatisticsApp::keyGraph(const KeyEvent& ev) {
+    const bool press = ev.action == KeyAction::PRESS;
+    ensureGraph();
+    const int n = _graphStatus == GraphStatus::OK ? static_cast<int>(_items.size()) : 0;
+    switch (ev.code) {
+        case KeyCode::LEFT: case KeyCode::RIGHT: {
+            if (n == 0) return;
+            const bool right = ev.code == KeyCode::RIGHT;
+            if (_cursor < 0) _cursor = right ? 0 : n - 1;
+            else _cursor = std::max(0, std::min(n - 1, _cursor + (right ? 1 : -1)));
+            break;
+        }
+        case KeyCode::UP:
+            if (!press) return;
+            _tabsFocused = true;
+            invalidateAll();
+            break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (!press) return;
+            _typeFocus = static_cast<int>(_shownType);
+            openOverlay(Overlay::GRAPH_TYPES);
+            return;
+        default: return;
+    }
+    if (_graph) lv_obj_invalidate(_graph);
+    refreshFooter();
+}
+
+void StatisticsApp::drawGraph(lv_event_t* e) {
+    lv_layer_t* layer = lv_event_get_layer(e);
+    if (!layer || !_graph) return;
+    lv_area_t a;
+    lv_obj_get_coords(_graph, &a);
+    const int X = a.x1, Y = a.y1;
+    const ListStore& s = ListStore::instance();
+    ensureGraph();
+    const lv_font_t* small = prose(10);
+    const lv_font_t* label = prose(12);
+    const lv_font_t* num = prose(14);
+    const int smallLh = lv_font_get_line_height(small), labelLh = lv_font_get_line_height(label);
+    const int numLh = lv_font_get_line_height(num);
+
+    // Head: the graph as a chip, the dataset on the right.
+    static const Str names[NUM_GRAPH_TYPES] = {S_GRAPH_HIST, S_GRAPH_BOX, S_GRAPH_DOT, S_GRAPH_BAR};
+    const std::string chip = tr(names[static_cast<int>(_shownType)]);
+    const int chipW = textWidth(chip.c_str(), num) + 16;
+    drawBox(layer, X + 6, Y + 2, X + 6 + chipW, Y + 19, FOCUS_FILL, 9, 1, ACCENT);
+    drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
+             Y + 19);
+    std::string what;
+    if (_mode == Mode::VALUES) {
+        what = s.name(_valuesList);
+        const int g = groupList();
+        if (g >= 0) what += "  \xC2\xB7  " + (_group >= 0 ? trf(S_GROUP_TAG, s.label(g, _group)) : std::string(tr(S_ALL_GROUPS)));
+    } else if (_mode == Mode::CLASSES) {
+        what = std::string("[") + s.name(_lowerList) + ", " + s.name(_upperList) + ")";
+    }
+    if (!what.empty()) {
+        const int tx = X + 14 + chipW;
+        what = fitHead(what, label, X + 306 - tx);
+        drawText(layer, what.c_str(), label, MUTED, LV_TEXT_ALIGN_RIGHT, tx, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
+    }
+    drawHLine(layer, X, X + SCREEN_W - 1, Y + G_HEAD_H, RULE);
+
+    if (_graphStatus != GraphStatus::OK) {
+        std::string msg;
+        switch (_graphStatus) {
+            case GraphStatus::SUMMARY_ONLY: msg = tr(S_GRAPH_SUMMARY_ONLY); break;
+            case GraphStatus::TOO_MANY_BINS: msg = tr(S_GRAPH_TOO_MANY); break;
+            case GraphStatus::ALL_BELOW: msg = tr(S_GRAPH_ALL_BELOW); break;
+            default: {   // the Stats tab's own explanation
+                Line lines[MAX_LINES];
+                if (buildLines(lines, MAX_LINES) > 0) msg = lines[0].label;
+                break;
+            }
+        }
+        const bool warn = _graphStatus == GraphStatus::TOO_MANY_BINS || _sumStatus != SumStatus::OK;
+        drawText(layer, msg.c_str(), label, warn ? WARN_TEXT : MUTED, LV_TEXT_ALIGN_CENTER, X + 20, Y + 64, X + 300,
+                 Y + 64 + 3 * labelLh);
+        return;
+    }
+
+    const int top = Y + G_TOP, axis = Y + G_AXIS;
+    const bool yAxis = _shownType == GraphType::HISTOGRAM || _shownType == GraphType::BAR;
+    const bool groupRows = _shownType == GraphType::BOX && _boxes.size() > 1;
+    const int L = X + (yAxis ? G_LEFT_Y : groupRows ? G_LEFT_GROUPS : G_LEFT), R = X + G_RIGHT;
+    const int nItems = static_cast<int>(_items.size());
+
+    // ── x range and ticks ──────────────────────────────────────────────
+    double lo = 0, hi = 1, step = 1;
+    bool edges = false;   // ticks on the bin edges
+    if (_shownType == GraphType::HISTOGRAM) {
+        lo = _items.front().x;
+        hi = _items.back().x2;
+        edges = nItems <= 10;
+        if (!edges) step = st::niceAxis(lo, hi, 6).step;
+        if (_polygon) {
+            lo -= _items.front().x2 - _items.front().x;
+            hi += _items.back().x2 - _items.back().x;
+        }
+    } else if (_shownType == GraphType::BOX || _shownType == GraphType::DOT) {
+        double mn = INFINITY, mx = -INFINITY;
+        if (_shownType == GraphType::BOX)
+            for (const st::BoxPlot& b : _boxes) { mn = std::min(mn, b.min); mx = std::max(mx, b.max); }
+        else { mn = _items.front().x; mx = _items.back().x2; }
+        const st::Axis ax = st::niceAxis(mn, mx, 5);
+        lo = ax.lo; hi = ax.hi; step = ax.step;
+    }
+    auto px = [&](double v) { return L + static_cast<int>(std::lround((v - lo) / (hi - lo) * (R - L))); };
+
+    // ── y axis (histogram, bar chart) ──────────────────────────────────
+    double yTop = 1;
+    auto height = [&](const GraphItem& it) {
+        double h = it.w;
+        if (_shownType == GraphType::HISTOGRAM && _unequalClasses) h /= it.x2 - it.x;
+        const double n = _shownType == GraphType::BAR ? _catTotal : _sum.n;
+        if (_percent && n > 0) h *= 100.0 / n;
+        return h;
+    };
+    if (yAxis) {
+        double mh = 0;
+        for (const GraphItem& it : _items) mh = std::max(mh, height(it));
+        const st::Axis ay = st::niceAxis(0, mh > 0 ? mh : 1, 4);
+        yTop = ay.hi;
+        for (double t = 0; t <= yTop * (1 + 1e-9); t += ay.step) {
+            const int y = axis - static_cast<int>(std::lround(t / yTop * (axis - top)));
+            if (t > 0) drawHLine(layer, L, R, y, GRID);
+            std::string lab = fmt(t, 4) + (_percent ? "%" : "");
+            drawText(layer, lab.c_str(), small, MUTED, LV_TEXT_ALIGN_RIGHT, X, y - smallLh / 2, L - 4, y + smallLh / 2 + 1);
+        }
+    }
+    auto py = [&](double h) { return axis - static_cast<int>(std::lround(h / yTop * (axis - top))); };
+
+    // ── marks ──────────────────────────────────────────────────────────
+    switch (_shownType) {
+        case GraphType::HISTOGRAM: {
+            for (int i = 0; i < nItems; ++i) {
+                const GraphItem& it = _items[i];
+                if (!(it.w > 0)) continue;
+                const int x1 = px(it.x), x2 = px(it.x2), y = py(height(it));
+                if (x2 - x1 >= 2 && axis - y >= 1) drawBox(layer, x1 + 1, y + 1, x2 - 1, axis - 1, i == _cursor ? BAR_PICK : BAR_FILL, 0);
+                drawVLine(layer, x1, y, axis, ACCENT);
+                drawVLine(layer, x2, y, axis, ACCENT);
+                drawHLine(layer, x1, x2, y, ACCENT);
+            }
+            if (_polygon) {
+                // Through the bin midpoints, closed on the axis half a bin outside.
+                int prevX = px(lo + (_items.front().x - lo) / 2), prevY = axis;
+                for (int i = 0; i < nItems; ++i) {
+                    const GraphItem& it = _items[i];
+                    const int x = px((it.x + it.x2) / 2), y = py(height(it));
+                    drawLine(layer, prevX, prevY, x, y, 0x1565C0, 2);
+                    prevX = x;
+                    prevY = y;
+                }
+                drawLine(layer, prevX, prevY, px(hi - (hi - _items.back().x2) / 2), axis, 0x1565C0, 2);
+                for (int i = 0; i < nItems; ++i) {
+                    const GraphItem& it = _items[i];
+                    const int x = px((it.x + it.x2) / 2), y = py(height(it));
+                    drawBox(layer, x - 2, y - 2, x + 2, y + 2, 0x1565C0, LV_RADIUS_CIRCLE);
+                }
+            }
+            break;
+        }
+        case GraphType::BAR: {
+            const double slot = static_cast<double>(R - L) / nItems;
+            const int bw = std::max(4, std::min(40, static_cast<int>(slot * 0.62)));
+            for (int i = 0; i < nItems; ++i) {
+                const GraphItem& it = _items[i];
+                const int cx = L + static_cast<int>(slot * (i + 0.5));
+                const int y = py(height(it));
+                if (it.w > 0) {
+                    drawBox(layer, cx - bw / 2, y, cx + bw / 2, axis - 1, i == _cursor ? BAR_PICK : BAR_FILL, 0, 1, ACCENT);
+                }
+                const std::string name = fitHead(s.label(_valuesList, it.kind), small, static_cast<int>(slot) - 4);
+                drawText(layer, name.c_str(), small, i == _cursor ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_CENTER,
+                         cx - static_cast<int>(slot / 2) + 1, Y + G_LABEL_Y, cx + static_cast<int>(slot / 2) - 1,
+                         Y + G_LABEL_Y + smallLh);
+            }
+            break;
+        }
+        case GraphType::BOX: {
+            const int nb = static_cast<int>(_boxes.size());
+            const int rowH = (axis - top) / nb;
+            const int boxH = std::min(24, rowH - 10);
+            const GraphItem* pick = _cursor >= 0 ? &_items[_cursor] : nullptr;
+            for (int b = 0; b < nb; ++b) {
+                const st::BoxPlot& bx = _boxes[b];
+                const int cy = top + rowH * b + rowH / 2;
+                const int y1 = cy - boxH / 2, y2 = cy + boxH / 2;
+                if (groupRows && _boxLabel[b] >= 0) {
+                    const std::string name = fitHead(s.label(groupList(), _boxLabel[b]), label, L - X - 10);
+                    drawText(layer, name.c_str(), label, TEXT, LV_TEXT_ALIGN_LEFT, X + 6, cy - labelLh / 2, L - 4,
+                             cy + labelLh / 2 + 1);
+                }
+                const int xl = px(bx.lowWhisker), xq1 = px(bx.q1), xm = px(bx.median), xq3 = px(bx.q3), xh = px(bx.highWhisker);
+                drawHLine(layer, xl, xq1, cy, TEXT);
+                drawHLine(layer, xq3, xh, cy, TEXT);
+                drawVLine(layer, xl, cy - boxH / 4, cy + boxH / 4, TEXT);
+                drawVLine(layer, xh, cy - boxH / 4, cy + boxH / 4, TEXT);
+                drawBox(layer, xq1, y1, std::max(xq1, xq3), y2, BOX_FILL, 0, 1, ACCENT);
+                drawBox(layer, xm - 1, y1, xm, y2, ACCENT_DARK, 0);
+                const int kept = std::min(bx.outliers, st::kMaxOutliers);
+                for (int i = 0; i < kept; ++i) {
+                    const int ox = px(bx.outlier[i]);
+                    drawBox(layer, ox - DOT_R, cy - DOT_R, ox + DOT_R, cy + DOT_R, 0xFFFFFF, LV_RADIUS_CIRCLE, 2, ACCENT);
+                }
+                if (pick && pick->box == b) {   // a marker above the traced part
+                    const int mx = px(pick->x);
+                    drawTriangle(layer, mx - 5, y1 - 9, mx + 5, y1 - 9, mx, y1 - 3, ACCENT_DARK);
+                }
+            }
+            break;
+        }
+        case GraphType::DOT: {
+            for (int i = 0; i < nItems; ++i) {
+                const GraphItem& it = _items[i];
+                const int cx = px((it.x + it.x2) / 2);
+                const int dots = static_cast<int>(std::ceil(it.w / _dotUnit - 1e-9));
+                const uint32_t ink = i == _cursor ? ACCENT_DARK : DOT_FILL;
+                for (int k = 0; k < dots; ++k) {
+                    const int cy = axis - DOT_R - 2 - k * DOT_PITCH;
+                    drawBox(layer, cx - DOT_R, cy - DOT_R, cx + DOT_R, cy + DOT_R, ink, LV_RADIUS_CIRCLE);
+                }
+            }
+            break;
+        }
+    }
+
+    // ── x axis: the line, ticks and their labels (never overlapping) ───
+    drawHLine(layer, L, R, axis, AXIS_INK);
+    if (_shownType != GraphType::BAR) {
+        std::vector<double> ticks;
+        if (edges) {
+            for (const GraphItem& it : _items) ticks.push_back(it.x);
+            ticks.push_back(_items.back().x2);
+        } else {
+            const double first = std::ceil(lo / step - 1e-9) * step;
+            for (double t = first; t <= hi + step * 1e-9; t += step) ticks.push_back(std::fabs(t) < step * 1e-9 ? 0.0 : t);
+        }
+        int lastRight = -1000;
+        for (double t : ticks) {
+            const int x = px(t);
+            drawVLine(layer, x, axis, axis + 3, AXIS_INK);
+            const std::string lab = fmt(t, 6);
+            const int w = textWidth(lab.c_str(), small);
+            int x1 = x - w / 2;
+            x1 = std::max(X + 1, std::min(x1, X + SCREEN_W - 2 - w));
+            if (x1 <= lastRight + 4) continue;
+            drawText(layer, lab.c_str(), small, MUTED, LV_TEXT_ALIGN_LEFT, x1, Y + G_LABEL_Y, x1 + w + 1, Y + G_LABEL_Y + smallLh);
+            lastRight = x1 + w;
+        }
+    }
+
+    // ── info line ──────────────────────────────────────────────────────
+    std::string info = _cursor >= 0 ? itemText(_cursor) : graphInfo();
+    info = fitHead(info, label, 300);
+    drawText(layer, info.c_str(), label, _cursor >= 0 ? TEXT : MUTED, LV_TEXT_ALIGN_LEFT, X + 8, Y + G_INFO_Y + 1, X + 312,
+             Y + G_INFO_Y + 1 + labelLh);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2098,7 +2900,7 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     auto expectInt = [&](int actual) { int n = -99; in >> n; detail = std::to_string(actual); return n == actual; };
     if (what == "tab") {
         std::string want; in >> want;
-        detail = _tab == Tab::DATA ? "data" : "stats";
+        detail = _tab == Tab::DATA ? "data" : _tab == Tab::STATS ? "stats" : "graph";
         return want == detail;
     }
     if (what == "cell") {   // cell LIST ROW VALUE|empty, both 1-based as on screen
@@ -2170,7 +2972,8 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     }
     if (what == "overlay") {
         std::string want; in >> want;
-        static const char* const names[] = {"none", "menu", "list-menu", "confirm-clear-all", "dataset", "rename", "formula"};
+        static const char* const names[] = {"none",    "menu",    "list-menu",   "confirm-clear-all", "dataset",
+                                            "rename",  "formula", "graph-types", "graph-options"};
         detail = names[static_cast<int>(_overlayKind)];
         return want == detail;
     }
@@ -2226,6 +3029,68 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         }
         detail = "no such line";
         return false;
+    }
+    if (what == "graph") {   // graph hist|box|dot|bar|none (what is drawn)
+        ensureGraph();
+        std::string want; in >> want;
+        static const char* const names[] = {"hist", "box", "dot", "bar"};
+        detail = _graphStatus != GraphStatus::OK ? "none" : names[static_cast<int>(_shownType)];
+        return want == detail;
+    }
+    if (what == "graph-status") {   // ok|no-data|summary-only|too-many-bins|all-below
+        ensureGraph();
+        std::string want; in >> want;
+        static const char* const names[] = {"ok", "no-data", "summary-only", "too-many-bins", "all-below"};
+        detail = names[static_cast<int>(_graphStatus)];
+        return want == detail;
+    }
+    if (what == "bins") { ensureGraph(); return expectInt(_graphStatus == GraphStatus::OK && _shownType == GraphType::HISTOGRAM ? static_cast<int>(_items.size()) : 0); }
+    if (what == "items") { ensureGraph(); return expectInt(static_cast<int>(_items.size())); }
+    if (what == "boxes") { ensureGraph(); return expectInt(static_cast<int>(_boxes.size())); }
+    if (what == "cursor") return expectInt(_cursor + 1);
+    if (what == "bin-width" || what == "bin-start") {
+        ensureGraph();
+        double w = 0; in >> w;
+        const double v = what == "bin-width" ? _hist.width : _hist.start;
+        std::snprintf(buf, sizeof(buf), "%.12g", v);
+        detail = buf;
+        return near(v, w);
+    }
+    if (what == "item") {   // item K COUNT|VALUE (1-based): a bin or bar's count, a box part's or dot's value
+        ensureGraph();
+        int k = 0; double w = 0; in >> k >> w;
+        if (k < 1 || k > static_cast<int>(_items.size())) { detail = "no such item"; return false; }
+        const GraphItem& it = _items[k - 1];
+        const double v = _shownType == GraphType::BOX ? it.x : _shownType == GraphType::DOT ? it.x : it.w;
+        std::snprintf(buf, sizeof(buf), "%.12g", v);
+        detail = buf;
+        return near(v, w);
+    }
+    if (what == "box") {   // box B PART VALUE: B 1-based, PART min|q1|median|q3|max|low|high|outliers
+        ensureGraph();
+        int b = 0; std::string part; double w = 0; in >> b >> part >> w;
+        if (b < 1 || b > static_cast<int>(_boxes.size())) { detail = "no such box"; return false; }
+        const st::BoxPlot& bx = _boxes[b - 1];
+        double v = NAN;
+        if (part == "min") v = bx.min;
+        else if (part == "q1") v = bx.q1;
+        else if (part == "median") v = bx.median;
+        else if (part == "q3") v = bx.q3;
+        else if (part == "max") v = bx.max;
+        else if (part == "low") v = bx.lowWhisker;
+        else if (part == "high") v = bx.highWhisker;
+        else if (part == "outliers") v = bx.outliers;
+        std::snprintf(buf, sizeof(buf), "%.12g", v);
+        detail = buf;
+        return near(v, w);
+    }
+    if (what == "trace") {   // trace TEXT: the info line, '_' for a space
+        ensureGraph();
+        std::string want; std::getline(in, want);
+        while (!want.empty() && want[0] == ' ') want.erase(0, 1);
+        std::replace(want.begin(), want.end(), '_', ' ');
+        detail = _cursor >= 0 ? itemText(_cursor) : graphInfo();
+        return want == detail;
     }
     if (what == "lang") {
         std::string want; in >> want;

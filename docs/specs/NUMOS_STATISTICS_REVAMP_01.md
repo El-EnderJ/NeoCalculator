@@ -201,3 +201,33 @@ Regression both ways, exclusion seen in both apps, the picker, clearing):
 existing flows is pixel-identical to the build before this phase (76 of 76);
 the Data screens differ only by the list names and the footer, and the clear
 confirmation by its new line.
+
+## 9. Phase 2A results: the Graph tab
+
+A third tab (SHIFT+3) draws the current dataset (the same values, frequencies,
+classes and groups as the Stats tab). The chip at the top names the graph;
+EXE opens the list of graphs (only those that apply are offered), TOOLS the
+options of the shown graph, ←→ trace it item by item (BACK stops).
+
+| Graph | Applies to | Details |
+|---|---|---|
+| Histogram | numeric lists, classes | Automatic bins: Sturges (⌈log₂ n⌉ + 1), a 1/2/2.5/5 × 10ᵏ width (whole widths for whole data), a start on a multiple of the width. Width and start can be typed (AC returns to Auto); heights as counts or percent; optional frequency polygon. Classes: one bar per class, heights = frequency / width when the widths differ. At most 100 bins. |
+| Box plot | numeric lists, classes | Quartiles as on the Stats tab. Outliers by the 1.5 × IQR rule (hollow circles, whiskers to the last value inside the fences) or whiskers to min and max. Classes: quartiles interpolated in the classes. Split by a text list: one box per group (up to 4) on a shared axis. |
+| Dot plot | numeric lists | One dot per value, equal values stacked; columns closer than the dot pitch are merged (the trace shows the range); a dot stands for several values when a column would not fit. |
+| Bar chart | text lists | One bar per label, in order of appearance; counts or percent. |
+
+Engine: `src/math/stats/StatsPlots` (nice axes and steps, `autoBins`,
+`histogram` with a 1e-9 edge tolerance, `boxPlot`, `boxPlotFromClasses`,
+`stacks`), with 29 hand-worked checks in `tests/host/stats_core_checks.cpp`
+(161 checks in all). Drawn by hand like the tables, from cached items in
+PSRAM, recomputed only when the data, dataset or options change.
+
+Checks: new emulator flow `statistics_graph_flow` (78 asserts: automatic and
+typed bins, trace text, percent and polygon, box plot with and without an
+outlier, both whisker rules, dot plot, two groups, bar chart, Spanish), and a
+classes section in `statistics_modes_flow` (density histogram and
+interpolated box). Every earlier Statistics and Regression flow still passes
+(Regression 382 asserts).
+
+Next (2B): stem-and-leaf, ogive, normal Q-Q, pie chart, groups overlaid on the
+histogram and dot plot.

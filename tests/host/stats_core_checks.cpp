@@ -8,6 +8,7 @@
 #include "math/stats/StatsDescriptive.h"
 #include "math/stats/StatsDistributions.h"
 #include "math/stats/ListFormula.h"
+#include "math/stats/StatsPlots.h"
 
 #include <cmath>
 #include <cstdio>
@@ -372,6 +373,97 @@ void formulaChecks() {
 }
 }  // namespace
 
+// Phase 2: the numbers behind the graphs, worked out by hand.
+void plotChecks() {
+    // Nice steps and axes
+    value("niceStep 0.13 -> 0.2", st::niceStep(0.13), 0.2);
+    value("niceStep 2.1 -> 2.5", st::niceStep(2.1), 2.5);
+    value("niceStep 7 -> 10", st::niceStep(7), 10);
+    value("niceStep 1 -> 1", st::niceStep(1), 1);
+    value("niceStep 0.003 -> 0.005", st::niceStep(0.003), 0.005);
+    value("niceStep whole 3.17 -> 5", st::niceStep(3.17, true), 5);
+    value("niceStep whole 0.4 -> 1", st::niceStep(0.4, true), 1);
+    value("niceStep whole 12 -> 20", st::niceStep(12, true), 20);
+    st::Axis a = st::niceAxis(0, 12.5, 6);
+    check(a.lo == 0 && a.hi == 12.5 && a.step == 2.5, "niceAxis 0..12.5 in 2.5 steps");
+    a = st::niceAxis(-3.2, 47, 5);
+    check(a.lo == -20 && a.hi == 60 && a.step == 20, "niceAxis -3.2..47 -> -20..60 by 20");
+    a = st::niceAxis(5, 5, 4);
+    check(near(a.lo, 4.5) && near(a.hi, 5.5) && a.step == 0.25, "niceAxis of one value widens around it");
+
+    // Histogram of 2 4 4 4 5 5 7 9 12.5: Sturges 5 bins, width 2.1 -> 2.5,
+    // start 0; 5 and 12.5 sit on edges and start their bins.
+    std::vector<st::Weighted> A = {{2, 1}, {4, 1}, {4, 1}, {4, 1}, {5, 1}, {5, 1}, {7, 1}, {9, 1}, {12.5, 1}};
+    double start = -1, width = -1;
+    st::autoBins(A.data(), A.size(), start, width);
+    check(start == 0 && width == 2.5, "autoBins: start 0, width 2.5");
+    st::Histogram h = st::histogram(A.data(), A.size(), start, width);
+    const double wantA[] = {1, 3, 3, 1, 0, 1};
+    bool okA = h.status == st::Histogram::OK && h.bins == 6 && h.total == 9 && h.maxCount == 3 && h.below == 0;
+    for (int i = 0; okA && i < 6; ++i) okA = h.counts[i] == wantA[i];
+    check(okA, "histogram counts 1 3 3 1 0 1 (edges start their bin)");
+    h = st::histogram(A.data(), A.size(), 3, 2);
+    const double wantB[] = {3, 2, 1, 1, 1};
+    bool okB = h.status == st::Histogram::OK && h.bins == 5 && h.below == 1 && h.total == 8;
+    for (int i = 0; okB && i < 5; ++i) okB = h.counts[i] == wantB[i];
+    check(okB, "start 3 width 2: 2 is below the bins, counts 3 2 1 1 1");
+    std::vector<st::Weighted> tenth = {{0.3, 1}, {0.1, 1}};
+    h = st::histogram(tenth.data(), tenth.size(), 0, 0.1);
+    check(h.bins == 4 && h.counts[3] == 1 && h.counts[1] == 1, "0.3 / 0.1 rounding noise still lands in bin 3");
+    check(st::histogram(A.data(), A.size(), 0, 0.01).status == st::Histogram::TOO_MANY_BINS, "1250 bins refused");
+    check(st::histogram(A.data(), A.size(), 0, 0).status == st::Histogram::BAD_WIDTH &&
+              st::histogram(A.data(), A.size(), 0, -1).status == st::Histogram::BAD_WIDTH &&
+              st::histogram(A.data(), A.size(), kNaN, 1).status == st::Histogram::BAD_WIDTH,
+          "width 0, negative or NaN start refused");
+    check(st::histogram(A.data(), A.size(), 20, 1).status == st::Histogram::EMPTY &&
+              st::histogram(A.data(), A.size(), 20, 1).below == 9,
+          "start above every value: empty, all 9 below");
+    std::vector<st::Weighted> C;
+    for (int i = 1; i <= 20; ++i) C.push_back({double(i), 1});
+    st::autoBins(C.data(), C.size(), start, width);
+    check(start == 0 && width == 5, "integers 1..20: whole width 5 from 0");
+    h = st::histogram(C.data(), C.size(), start, width);
+    check(h.bins == 5 && h.counts[0] == 4 && h.counts[1] == 5 && h.counts[4] == 1, "1..20 in 5s: 4 5 5 5 1");
+    std::vector<st::Weighted> one = {{7, 3}};
+    st::autoBins(one.data(), one.size(), start, width);
+    check(start == 7 && width == 1, "one integer value: width 1 from itself");
+
+    // Box plots. 2 4 4 4 5 5 7 9 12.5: Q1 4, median 5, Q3 8, fences -2 and 14.
+    st::BoxPlot b = st::boxPlot(A.data(), A.size(), true);
+    check(b.ok && b.q1 == 4 && b.median == 5 && b.q3 == 8 && b.lowFence == -2 && b.highFence == 14 &&
+              b.outliers == 0 && b.lowWhisker == 2 && b.highWhisker == 12.5,
+          "box: quartiles 4 5 8, no outliers, whiskers 2 and 12.5");
+    // -20, 1..9, 50 twice: Q1 2.5, Q3 8.5, fences -6.5 and 17.5.
+    std::vector<st::Weighted> B = {{50, 2}, {-20, 1}};
+    for (int i = 1; i <= 9; ++i) B.push_back({double(i), 1});
+    b = st::boxPlot(B.data(), B.size(), true);
+    check(b.ok && b.n == 12 && b.q1 == 2.5 && b.median == 5.5 && b.q3 == 8.5 && b.lowFence == -6.5 &&
+              b.highFence == 17.5,
+          "box with weights: Q1 2.5, median 5.5, Q3 8.5, fences -6.5 17.5");
+    check(b.outliers == 2 && b.outlierCount == 3 && b.outlier[0] == -20 && b.outlier[1] == 50 && b.outlierW[1] == 2 &&
+              b.lowWhisker == 1 && b.highWhisker == 9,
+          "outliers -20 and 50 (x2), whiskers 1 and 9");
+    b = st::boxPlot(B.data(), B.size(), false);
+    check(b.ok && b.outliers == 0 && b.lowWhisker == -20 && b.highWhisker == 50, "standard box: whiskers to min and max");
+    b = st::boxPlot(one.data(), one.size(), true);
+    check(b.ok && b.q1 == 7 && b.q3 == 7 && b.lowWhisker == 7 && b.highWhisker == 7, "one value: a flat box");
+
+    // Classes [10,20) 5, [20,30) 12, [30,40) 8, [40,60) 5 (exact fractions).
+    st::ClassData cls[] = {{10, 20, 5, 0}, {20, 30, 12, 1}, {30, 40, 8, 2}, {40, 60, 5, 3}};
+    const st::GroupedSummary g = st::summarizeClasses(cls, 4);
+    b = st::boxPlotFromClasses(g);
+    check(b.ok && !b.modified && b.min == 10 && b.max == 60 && near(b.q1, 265.0 / 12) && near(b.median, 85.0 / 3) &&
+              near(b.q3, 36.875),
+          "box of classes: 10, 265/12, 85/3, 36.875, 60");
+
+    // Dot-plot stacks of A: 2, 4x3, 5x2, 7, 9, 12.5.
+    st::summarize(A.data(), A.size(), 10.0);   // sorts
+    st::Stack sk[8];
+    const size_t ns = st::stacks(A.data(), A.size(), sk, 8);
+    check(ns == 6 && sk[1].x == 4 && sk[1].count == 3 && sk[2].count == 2 && sk[5].x == 12.5, "stacks 2 4x3 5x2 7 9 12.5");
+    check(st::stacks(A.data(), A.size(), sk, 2) == 6, "stacks counts past the room it was given");
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -379,6 +471,7 @@ int main() {
     sortChecks();
     groupedChecks();
     formulaChecks();
+    plotChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

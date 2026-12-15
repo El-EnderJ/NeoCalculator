@@ -125,6 +125,35 @@ assert_statistics stat kurt -0.482303825203
 wait 5
 screenshot out/statistics_modes_classes.ppm
 
+# Phase 2A: the classes as a histogram (densities: the last class is twice as
+# wide) and as a box plot from the interpolated quartiles.
+key shift
+key 3
+wait 20
+assert_statistics graph hist
+assert_statistics graph-status ok
+assert_statistics bins 4
+assert_statistics item 1 5
+assert_statistics item 2 12
+assert_statistics item 4 5
+wait 5
+screenshot out/statistics_modes_classes_hist.ppm
+key exe
+key down
+key exe
+assert_statistics graph box
+assert_statistics box 1 q1 22.0833333333
+assert_statistics box 1 median 28.3333333333
+assert_statistics box 1 q3 36.875
+assert_statistics box 1 low 10
+assert_statistics box 1 high 60
+wait 5
+screenshot out/statistics_modes_classes_box.ppm
+key exe
+key up
+key exe
+assert_statistics graph hist
+
 # Overlapping classes are named by row.
 key shift
 key 1

@@ -30,6 +30,11 @@
  *   Stats — every one-variable summary of the chosen list (and optional
  *           frequency list), with how many blank or excluded rows were
  *           skipped; for a text list, the count and share of each label.
+ *   Graph — the same dataset drawn: histogram (bins, start, count or %,
+ *           frequency polygon), box plot (1.5 × IQR outliers or min-max
+ *           whiskers; one box per group, up to 4), dot plot, and a bar chart
+ *           for a text list. ←→ trace the bins, box parts, dots or bars; EXE
+ *           picks the graph, TOOLS its options.
  *
  * TOOLS opens the cell menu (Data) or the dataset (Stats). UP from a list
  * name focuses the tab strip; SHIFT+1 / SHIFT+2 open the tabs directly. BACK
@@ -46,6 +51,8 @@
 #include "../input/KeyCodes.h"
 #include "../math/stats/StatsDescriptive.h"
 #include "../math/stats/ListFormula.h"
+#include "../math/stats/StatsPlots.h"
+#include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
 public:
@@ -69,11 +76,14 @@ public:
     void drawTable(lv_event_t* e);
     void drawStats(lv_event_t* e);
     void drawOverlay(lv_event_t* e);
+    void drawGraph(lv_event_t* e);
 
 private:
-    enum class Tab : uint8_t { DATA = 0, STATS = 1 };
-    static constexpr int NUM_TABS = 2;
-    enum class Overlay : uint8_t { NONE, MENU, LIST_MENU, CONFIRM_CLEAR_ALL, DATASET, RENAME, FORMULA };
+    enum class Tab : uint8_t { DATA = 0, STATS = 1, GRAPH = 2 };
+    static constexpr int NUM_TABS = 3;
+    enum class Overlay : uint8_t {
+        NONE, MENU, LIST_MENU, CONFIRM_CLEAR_ALL, DATASET, RENAME, FORMULA, GRAPH_TYPES, GRAPH_OPTIONS
+    };
 
     static constexpr int VISIBLE_COLS = 4;
     static constexpr int VISIBLE_ROWS = 7;
@@ -87,6 +97,7 @@ private:
     lv_obj_t*     _tabStrip = nullptr;
     lv_obj_t*     _table = nullptr;     // Data tab
     lv_obj_t*     _stats = nullptr;     // Stats tab
+    lv_obj_t*     _graph = nullptr;     // Graph tab
     lv_obj_t*     _overlay = nullptr;
     lv_obj_t*     _footer = nullptr;
     lv_timer_t*   _saveTimer = nullptr;
@@ -142,6 +153,39 @@ private:
     bool _sumText = false;              // the values list holds labels
     double _catCount[MAX_LABELS] = {};
     double _catTotal = 0;
+    uint32_t _sumGeneration = 0;        // bumped whenever the summary is recomputed
+    // The values behind the summary, sorted (VALUES mode), and the classes
+    // (CLASSES mode): the graphs draw these. PSRAM: up to 1000 rows.
+    template <typename T> using PsVec = std::vector<T, cas::PSRAMAllocator<T>>;
+    PsVec<numos::stats::Weighted> _data;
+    PsVec<numos::stats::ClassData> _classes;
+
+    // ── Graph tab ────────────────────────────────────────────────────────
+    enum class GraphType : uint8_t { HISTOGRAM, BOX, DOT, BAR };
+    static constexpr int NUM_GRAPH_TYPES = 4;
+    static constexpr int MAX_BOXES = 4;
+    enum class GraphStatus : uint8_t { OK, NO_DATA, SUMMARY_ONLY, TOO_MANY_BINS, ALL_BELOW };
+    GraphType _graphType = GraphType::HISTOGRAM;
+    double _binWidth = NAN, _binStart = NAN;   // NaN: automatic
+    bool   _percent = false;                   // histogram / bar heights in %
+    bool   _polygon = false;                   // frequency polygon over the histogram
+    bool   _modifiedBox = true;                // outliers by the 1.5 × IQR rule
+    int    _cursor = -1;                       // traced item, -1 none
+    int    _typeFocus = 0, _optionFocus = 0;
+    // Graph cache: rebuilt when the summary or a graph option changes.
+    bool   _graphDirty = true;
+    uint32_t _graphGeneration = 0;
+    GraphStatus _graphStatus = GraphStatus::NO_DATA;
+    GraphType _shownType = GraphType::HISTOGRAM;   // what is drawn (the choice may not apply)
+    numos::stats::Histogram _hist;
+    double _autoStart = 0, _autoWidth = 1;
+    bool   _unequalClasses = false;            // class histogram heights are densities
+    PsVec<numos::stats::BoxPlot> _boxes;
+    int    _boxLabel[MAX_BOXES] = {};          // label index per box, -1 for the whole dataset
+    int    _groupsTotal = 0;                   // groups in the split (more than MAX_BOXES: first 4)
+    struct GraphItem { int box; int kind; double x; double w; double x2; };
+    PsVec<GraphItem> _items;                   // what ←→ walks, in order
+    double _dotUnit = 1;                       // values per dot
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -186,6 +230,17 @@ private:
     void keyFormula(const KeyEvent& ev);
     std::string formulaText() const;
     void applyFormula();
+
+    // ── Graph ────────────────────────────────────────────────────────────
+    void ensureGraph();
+    bool graphApplies(GraphType t) const;
+    void gatherGroup(int label, PsVec<numos::stats::Weighted>& out) const;
+    std::string graphInfo() const;
+    std::string itemText(int i) const;
+    void keyGraph(const KeyEvent& ev);
+    int  graphOptions(int* out) const;      // the option rows of the shown graph
+    void changeGraphOption(int dir);
+    void commitGraphField();
 
     // ── Keys ─────────────────────────────────────────────────────────────
     void keyTabs(const KeyEvent& ev);

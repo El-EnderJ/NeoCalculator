@@ -21,6 +21,9 @@
  *            a value, EXE moves on; a new row always waits at the end. Rows
  *            with a missing value are skipped by the fit and marked; points
  *            the fit flags (outlier, high leverage, influential) are marked.
+ *            Each column is a shared list (ListStore: L1 x, L2 y by default),
+ *            the same lists Statistics edits; UP from row 1 reaches the column
+ *            heads, where EXE picks the list. FORMAT excludes a point.
  *   Model  — model selector (Auto + 11 models), the fitted equation typeset
  *            by MathCanvas (no "1x", "x^1", "+ −" or zero terms), the
  *            coefficients and R². EXE opens a list ranking every model.
@@ -97,7 +100,7 @@ private:
     static constexpr int NUM_CHOICES = 1 + RegressionEngine::NUM_MODELS;   // Auto + models
     static constexpr int AUTO = 0;
 
-    enum class Overlay : uint8_t { NONE, MENU, CONFIRM_CLEAR, MODELS, AUTO_WARNING };
+    enum class Overlay : uint8_t { NONE, MENU, CONFIRM_CLEAR, MODELS, AUTO_WARNING, LISTS };
 
     /** Why there is no equation (OK when there is one). */
     enum class Status : uint8_t {
@@ -124,13 +127,17 @@ private:
     vpam::MathCanvas _canvas[NUM_CANVASES];
     vpam::NodePtr    _node[NUM_CANVASES];
 
-    // ── Data (persists across app sessions) ──────────────────────────────
-    // Columns 0..2 hold x₁..x₃, column 3 holds y. Hidden x columns keep their values.
+    // ── Data: the shared lists (ListStore, /lists.dat) ───────────────────
+    // Storage columns 0..2 are x₁..x₃ and column 3 is y; each one reads and
+    // writes one shared list, so Statistics sees the same numbers. A row is
+    // the same row of every shown list.
     static constexpr int YCOL = 3;
-    double _v[4][MAX_ROWS] = {};
-    bool   _has[4][MAX_ROWS] = {};
-    int    _rows = 0;                       // rows holding at least one value
+    int    _bind[4] = {0, 2, 3, 1};         // x₁ L1, x₂ L3, x₃ L4, y L2
+    int    _rows = 0;                       // longest shown list, at most MAX_ROWS
+    int    _listRows = 0;                   // longest shown list
     int    _nx = 1;                         // x columns shown and used (1..3)
+    uint32_t _seenRevision = 0;             // ListStore revision the fit was made from
+    lv_timer_t* _saveTimer = nullptr;       // writes /lists.dat once the keypad is idle
 
     // ── Settings (/regression.dat) ───────────────────────────────────────
     bool _autoEnabled = true;
@@ -142,7 +149,9 @@ private:
     // ── Navigation / editing state ───────────────────────────────────────
     Tab  _tab = Tab::DATA;
     bool _tabsFocused = false;
+    bool _onHeader = false;                 // focus on a column head: its list
     int  _row = 0, _col = 0, _top = 0;     // _col is a display column (0.._nx)
+    int  _pickFocus = 0, _pickTop = 0;      // list picker (Overlay::LISTS)
     bool _typing = false;
     char _buf[BUF_LEN + 1] = {};
     int  _len = 0;
@@ -173,6 +182,7 @@ private:
     int    _sampleRow[MAX_ROWS] = {};       // table row of each sample
     int    _points = 0;                     // complete points used by the fit
     int    _incomplete = 0;                 // rows with some but not all values
+    int    _excluded = 0;                   // complete rows with an excluded value
     Status _status = Status::FewPoints;
     RegressionEngine::Diagnostics _diag;
     bool   _hasDiag = false;
@@ -207,10 +217,22 @@ private:
     void moveFocus(int dr, int dc);
     void advance();
     void deleteRow(int row);
-    void compact();
+    void compactRow(int row);
     void sortRows();
+    void clearData();
     void setColumns(int nx);
     void dataChanged();
+    bool cellHas(int sc, int r) const;      // a number in that cell
+    double cellValue(int sc, int r) const;
+    bool rowMuted(int r) const;             // a shown value of the row is excluded
+    int  shownLists(int out[4]) const;      // distinct lists of the shown columns
+    int  textColumn() const;                // first shown column on a text list, or -1
+    std::string shownListNames() const;     // "L1 and L2", "L1, L3 and L2"
+    void syncFromStore();
+    void toggleRowMute();
+    void keyHeader(const KeyEvent& ev);
+    void openListPicker();
+    static void saveTimerCb(lv_timer_t* t);
 
     // ── Fit ──────────────────────────────────────────────────────────────
     void ensureFits();

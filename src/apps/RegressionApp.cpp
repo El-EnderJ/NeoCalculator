@@ -26,6 +26,8 @@
 #include "../ui/TutorFonts.h"
 #include "../fonts/StixMathFont.h"
 #include "../math/CalculationFormat.h"
+#include "../data/ListStore.h"
+#include "../data/ListStoreFile.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -495,7 +497,11 @@ constexpr const char* PREFS_PATH = "/regression.dat";
 constexpr const char* PREFS_TEMP = "/regression.tmp";
 constexpr uint8_t PREFS_MAGIC[4] = {'R', 'G', 'S', '1'};
 #endif
+constexpr uint32_t SAVE_IDLE_MS = 2000;   // /lists.dat: once the keypad is idle
 }  // namespace
+
+using numos::data::ListKind;
+using numos::data::ListStore;
 
 // ════════════════════════════════════════════════════════════════════════════
 // Lifecycle
@@ -506,6 +512,7 @@ RegressionApp::~RegressionApp() { end(); }
 
 void RegressionApp::begin() {
     if (_screen) return;
+    numos::data::loadListStoreOnce();
     loadPrefs();
     _screen = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(_screen, lv_color_white(), 0);
@@ -529,9 +536,19 @@ void RegressionApp::begin() {
     // has been idle for FIT_IDLE_MS. Every key restarts the wait.
     _fitTimer = lv_timer_create(fitTimerCb, FIT_IDLE_MS, this);
     lv_timer_pause(_fitTimer);
+    // The shared lists are written after an edit once the keypad has been
+    // idle for SAVE_IDLE_MS, and when the app closes: not per keystroke.
+    _saveTimer = lv_timer_create(saveTimerCb, SAVE_IDLE_MS, this);
+    lv_timer_pause(_saveTimer);
+    syncFromStore();   // lists changed since the last session: the fits are stale
     scheduleFits();
 
     showTab(Tab::DATA);
+}
+
+void RegressionApp::saveTimerCb(lv_timer_t* t) {
+    lv_timer_pause(t);
+    numos::data::saveListStoreIfChanged();
 }
 
 void RegressionApp::scheduleFits() {
@@ -551,11 +568,13 @@ void RegressionApp::fitTimerCb(lv_timer_t* t) {
 void RegressionApp::end() {
     if (!_screen) return;
     if (_fitTimer) { lv_timer_delete(_fitTimer); _fitTimer = nullptr; }
+    if (_saveTimer) { lv_timer_delete(_saveTimer); _saveTimer = nullptr; }
+    numos::data::saveListStoreIfChanged();
     clearBody();
     _statusBar.destroy();
     lv_obj_delete(_screen);
     _screen = _tabStrip = _footer = _dataPanel = _body = _overlay = nullptr;
-    _typing = _tabsFocused = _predicting = false;
+    _typing = _tabsFocused = _predicting = _onHeader = false;
     _overlayKind = Overlay::NONE;
     _trace = -1;
     _tab = Tab::DATA;
@@ -563,11 +582,11 @@ void RegressionApp::end() {
 
 void RegressionApp::load() {
     if (!_screen) begin();
-    _typing = _tabsFocused = _predicting = _hasPrediction = false;
+    _typing = _tabsFocused = _predicting = _hasPrediction = _onHeader = false;
     if (_overlay) { lv_obj_delete(_overlay); _overlay = nullptr; }
     _overlayKind = Overlay::NONE;
     _trace = -1;
-    _row = std::min(_row, _rows);
+    syncFromStore();   // another app may have changed the lists
     showTab(Tab::DATA);
     _statusBar.update();
     lv_screen_load_anim(_screen, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, false);
@@ -585,14 +604,25 @@ void RegressionApp::loadPrefs() {
     if (!LittleFS.exists(PREFS_PATH)) return;
     auto file = LittleFS.open(PREFS_PATH, "r");
     if (!file) return;   // first run: defaults
-    uint8_t rec[8] = {};
-    const bool complete = file.size() == sizeof(rec) && file.read(rec, sizeof(rec)) == sizeof(rec);
+    // v1: 8 bytes (settings). v2: 12 bytes, + x columns and the four lists.
+    uint8_t rec[12] = {};
+    const size_t size = file.size();
+    const bool complete = (size == 8 || size == 12) && file.read(rec, size) == size;
     file.close();
-    if (!complete || std::memcmp(rec, PREFS_MAGIC, 4) != 0 || rec[4] != 1) return;
+    if (!complete || std::memcmp(rec, PREFS_MAGIC, 4) != 0) return;
+    if (!((rec[4] == 1 && size == 8) || (rec[4] == 2 && size == 12))) return;
     _autoEnabled = rec[5] & 1;
     _autoWarned  = rec[5] & 2;
     _showBand    = rec[5] & 4;
     _showResid   = rec[5] & 8;
+    if (rec[4] == 2) {
+        bool good = rec[6] >= 1 && rec[6] <= RE::MAX_X;
+        for (int c = 0; c < 4; ++c) good = good && rec[8 + c] < ListStore::kMaxLists;
+        if (good) {
+            _nx = rec[6];
+            for (int c = 0; c < 4; ++c) _bind[c] = rec[8 + c];
+        }
+    }
 #endif
 }
 
@@ -601,10 +631,12 @@ void RegressionApp::savePrefs() const {
 #if NUMOS_BOARD_PROD_WROOM1U_N16R8 && NUMOS_PRODUCTION_DEMO_PROFILE
     if (numos::demo::safeModeActive()) return;
 #endif
-    const uint8_t rec[8] = {PREFS_MAGIC[0], PREFS_MAGIC[1], PREFS_MAGIC[2], PREFS_MAGIC[3], 1,
-                            static_cast<uint8_t>((_autoEnabled ? 1 : 0) | (_autoWarned ? 2 : 0) |
-                                                 (_showBand ? 4 : 0) | (_showResid ? 8 : 0)),
-                            0, 0};
+    const uint8_t rec[12] = {PREFS_MAGIC[0], PREFS_MAGIC[1], PREFS_MAGIC[2], PREFS_MAGIC[3], 2,
+                             static_cast<uint8_t>((_autoEnabled ? 1 : 0) | (_autoWarned ? 2 : 0) |
+                                                  (_showBand ? 4 : 0) | (_showResid ? 8 : 0)),
+                             static_cast<uint8_t>(_nx), 0,
+                             static_cast<uint8_t>(_bind[0]), static_cast<uint8_t>(_bind[1]),
+                             static_cast<uint8_t>(_bind[2]), static_cast<uint8_t>(_bind[3])};
     if (LittleFS.exists(PREFS_TEMP)) LittleFS.remove(PREFS_TEMP);
     auto file = LittleFS.open(PREFS_TEMP, "w");
     if (!file) return;
@@ -685,6 +717,7 @@ void RegressionApp::refreshFooter() {
         case Overlay::MENU:          hint = "\xE2\x86\x91\xE2\x86\x93 Choose   EXE / \xE2\x86\x90\xE2\x86\x92 Change   BACK Close"; break;
         case Overlay::CONFIRM_CLEAR: hint = "EXE Clear all   BACK Keep"; break;
         case Overlay::AUTO_WARNING:  hint = "EXE Use Auto   BACK Cancel"; break;
+        case Overlay::LISTS:         hint = "\xE2\x86\x91\xE2\x86\x93 Choose   EXE Use list   BACK Close"; break;
         case Overlay::MODELS: {
             hint = "\xE2\x86\x91\xE2\x86\x93 Choose   EXE Use model   BACK Close";
             if (_listFocus >= 0 && _listFocus < _listCount && _listOrder[_listFocus] != AUTO) {
@@ -695,9 +728,18 @@ void RegressionApp::refreshFooter() {
         }
         case Overlay::NONE:
             if (_tabsFocused) hint = "\xE2\x86\x90\xE2\x86\x92 Switch tab   \xE2\x86\x93 Enter   BACK Data";
-            else if (_tab == Tab::DATA)
-                hint = _typing ? "EXE Confirm   DEL Erase   (\xE2\x88\x92) Sign   BACK Cancel"
-                               : "Type a number   EXE Next   AC Delete point   TOOLS Menu";
+            else if (_tab == Tab::DATA) {
+                const int textCol = textColumn();
+                if (_typing) hint = "EXE Confirm   DEL Erase   (\xE2\x88\x92) Sign   BACK Cancel";
+                else if (_onHeader) hint = "\xE2\x86\x90\xE2\x86\x92 Column   EXE Choose list   \xE2\x86\x93 Table   \xE2\x86\x91 Tabs";
+                else if (textCol >= 0)
+                    hint = std::string(ListStore::instance().name(_bind[storageCol(textCol)])) +
+                           " holds text: \xE2\x86\x91 on its column head picks a list";
+                else if (_row < _rows && rowMuted(_row)) hint = "Excluded from the fit   FORMAT Include   AC Delete";
+                else if (_listRows > MAX_ROWS && _row >= _rows - 1)
+                    hint = "Regression uses the first " + std::to_string(MAX_ROWS) + " rows of the lists";
+                else hint = "Type a number   EXE Next   AC Delete   FORMAT Exclude";
+            }
             else if (_tab == Tab::MODEL) hint = "\xE2\x86\x90\xE2\x86\x92 Model   EXE Compare all   TOOLS Menu";
             else if (_tab == Tab::GRAPH) {
                 if (_predicting) hint = "EXE Predict   DEL Erase   (\xE2\x88\x92) Sign   BACK Cancel";
@@ -714,15 +756,71 @@ void RegressionApp::refreshFooter() {
 // Data tab
 // ════════════════════════════════════════════════════════════════════════════
 
+bool RegressionApp::cellHas(int sc, int r) const {
+    const ListStore& s = ListStore::instance();
+    return s.kind(_bind[sc]) == ListKind::Numeric && s.has(_bind[sc], r);
+}
+
+double RegressionApp::cellValue(int sc, int r) const { return ListStore::instance().value(_bind[sc], r); }
+
 bool RegressionApp::rowComplete(int r) const {
-    if (!_has[YCOL][r]) return false;
-    for (int j = 0; j < _nx; ++j) if (!_has[j][r]) return false;
+    if (!cellHas(YCOL, r)) return false;
+    for (int j = 0; j < _nx; ++j) if (!cellHas(j, r)) return false;
     return true;
 }
 
+// Empty in every shown list (text included: a label is not nothing).
 bool RegressionApp::rowEmpty(int r) const {
-    for (int c = 0; c < 4; ++c) if (_has[c][r]) return false;
+    for (int c = 0; c <= _nx; ++c) if (ListStore::instance().has(_bind[storageCol(c)], r)) return false;
     return true;
+}
+
+bool RegressionApp::rowMuted(int r) const {
+    for (int c = 0; c <= _nx; ++c) if (ListStore::instance().muted(_bind[storageCol(c)], r)) return true;
+    return false;
+}
+
+int RegressionApp::shownLists(int out[4]) const {
+    int n = 0;
+    for (int c = 0; c <= _nx; ++c) {
+        const int l = _bind[storageCol(c)];
+        bool seen = false;
+        for (int i = 0; i < n; ++i) seen = seen || out[i] == l;
+        if (!seen) out[n++] = l;
+    }
+    return n;
+}
+
+int RegressionApp::textColumn() const {
+    for (int c = 0; c <= _nx; ++c)
+        if (ListStore::instance().kind(_bind[storageCol(c)]) == ListKind::Categorical) return c;
+    return -1;
+}
+
+std::string RegressionApp::shownListNames() const {
+    int lists[4];
+    const int n = shownLists(lists);
+    std::string out;
+    for (int i = 0; i < n; ++i) {
+        if (i > 0) out += i == n - 1 ? " and " : ", ";
+        out += ListStore::instance().name(lists[i]);
+    }
+    return out;
+}
+
+// Rows follow the shown lists; a change made anywhere (here or in another
+// app) makes the fits stale.
+void RegressionApp::syncFromStore() {
+    const ListStore& s = ListStore::instance();
+    int len = 0;
+    for (int c = 0; c <= _nx; ++c) len = std::max(len, s.rows(_bind[storageCol(c)]));
+    _listRows = len;
+    _rows = std::min(len, MAX_ROWS);
+    _row = std::max(0, std::min(_row, std::min(_rows, MAX_ROWS - 1)));
+    if (s.revision() != _seenRevision) {
+        _seenRevision = s.revision();
+        dataChanged();
+    }
 }
 
 bool RegressionApp::rowFlagged(int r) const {
@@ -761,9 +859,30 @@ void RegressionApp::drawTable(lv_event_t* e) {
     drawText(layer, "#", prose(12), FAINT, LV_TEXT_ALIGN_CENTER, X + IDX_X, Y + 2, X + IDX_X + IDX_W - 1, Y + HEAD_H);
     static const char* const heads1[] = {"x", "y"};
     static const char* const headsN[] = {"x\xE2\x82\x81", "x\xE2\x82\x82", "x\xE2\x82\x83"};
+    const ListStore& store = ListStore::instance();
     for (int c = 0; c < cols; ++c) {
         const char* head = c == _nx ? "y" : (_nx == 1 ? heads1[0] : headsN[c]);
-        drawText(layer, head, prose(14), MUTED, LV_TEXT_ALIGN_RIGHT, colX(c) + 6, Y, colX(c) + colW - 12, Y + HEAD_H);
+        const int x1 = colX(c), x2 = x1 + colW - 1;
+        const bool focus = _onHeader && !_tabsFocused && _overlayKind == Overlay::NONE && c == _col;
+        if (focus) drawBox(layer, x1, Y, x2, Y + HEAD_H, FOCUS_FILL, 4, 2, ACCENT);
+        const int headW = textWidth(head, prose(14));
+        drawText(layer, head, prose(14), focus ? ACCENT_DARK : MUTED, LV_TEXT_ALIGN_RIGHT, x1 + 6, Y,
+                 x2 - 11, Y + HEAD_H);
+        // The list this column reads, on the left of its head.
+        const int list = _bind[storageCol(c)];
+        const bool text = store.kind(list) == ListKind::Categorical;
+        std::string name = store.name(list);
+        const int room = colW - headW - 22;
+        if (textWidth(name.c_str(), prose(10)) > room) {
+            while (name.size() > 1 && textWidth((name + "\xE2\x80\xA6").c_str(), prose(10)) > room) {
+                size_t cut = name.size() - 1;
+                while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;
+                name.erase(cut);
+            }
+            name += "\xE2\x80\xA6";
+        }
+        drawText(layer, name.c_str(), prose(10), text ? ACCENT : focus ? ACCENT_DARK : AXIS, LV_TEXT_ALIGN_LEFT,
+                 x1 + 6, Y + 5, x2 - headW - 12, Y + HEAD_H);
     }
     drawHLine(layer, X + IDX_X, X + TABLE_R - 2, Y + HEAD_H + 1, RULE);
 
@@ -777,14 +896,16 @@ void RegressionApp::drawTable(lv_event_t* e) {
         // The waiting new row reads lighter; an incomplete row is in the
         // accent colour; a point the fit flags sits on an amber tag.
         const bool flagged = r < _rows && rowFlagged(r);
+        const bool excluded = r < _rows && rowMuted(r);
         if (flagged) drawBox(layer, X + IDX_X + 2, y + 2, X + IDX_X + IDX_W - 3, y + ROW_H - 4, FLAG, 6);
-        const uint32_t idxColor = flagged ? FLAG_TEXT : r >= _rows ? FAINT : rowComplete(r) ? MUTED : ACCENT;
+        const uint32_t idxColor = flagged ? FLAG_TEXT : r >= _rows || excluded ? FAINT
+                                : rowComplete(r) ? MUTED : ACCENT;
         drawText(layer, idx, prose(12), idxColor, LV_TEXT_ALIGN_CENTER, X + IDX_X, y + 3, X + IDX_X + IDX_W - 1,
                  y + ROW_H - 2);
         for (int c = 0; c < cols; ++c) {
             const int sc = storageCol(c);
             const int x1 = colX(c), x2 = x1 + colW - 1;
-            const bool focus = !_tabsFocused && _overlayKind == Overlay::NONE && r == _row && c == _col;
+            const bool focus = !_tabsFocused && !_onHeader && _overlayKind == Overlay::NONE && r == _row && c == _col;
             const bool typing = focus && _typing;
             if (focus) drawBox(layer, x1, y, x2, y + ROW_H - 2, typing ? TYPING_FILL : FOCUS_FILL, 4, 2, ACCENT);
             else drawHLine(layer, x1, x2, y + ROW_H - 2, RULE);
@@ -803,12 +924,23 @@ void RegressionApp::drawTable(lv_event_t* e) {
                     value.erase(0, cut);
                     if (value.compare(0, 3, "\xE2\x80\xA6") != 0) value = "\xE2\x80\xA6" + value;
                 }
-            } else if (r < _rows && _has[sc][r]) {
-                value = fitNumber(_v[sc][r], 10, font, maxW);
+            } else if (r < _rows && cellHas(sc, r)) {
+                value = fitNumber(cellValue(sc, r), 10, font, maxW);
+            } else if (r < _rows && store.has(_bind[sc], r)) {   // a label of a text list: not a number
+                value = store.label(_bind[sc], static_cast<int>(store.value(_bind[sc], r)));
+                while (value.size() > 1 && textWidth(value.c_str(), font) > maxW) value.pop_back();
             }
-            if (!value.empty())
-                drawText(layer, value.c_str(), font, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_RIGHT,
-                         x1 + 4, y + (cols <= 3 ? 1 : 3), x2 - 12, y + ROW_H - 2);
+            const bool cellOut = !typing && r < _rows && store.muted(_bind[sc], r);
+            const uint32_t ink = cellOut || (!typing && r < _rows && !cellHas(sc, r)) ? FAINT
+                               : focus ? ACCENT_DARK : excluded ? MUTED : TEXT;
+            if (!value.empty()) {
+                const int ty = y + (cols <= 3 ? 1 : 3);
+                drawText(layer, value.c_str(), font, ink, LV_TEXT_ALIGN_RIGHT, x1 + 4, ty, x2 - 12, y + ROW_H - 2);
+                if (cellOut) {   // struck through: still there, left out of the fit
+                    const int w = std::min(textWidth(value.c_str(), font), maxW);
+                    drawHLine(layer, x2 - 12 - w - 1, x2 - 11, ty + lv_font_get_line_height(font) / 2 + 1, MUTED);
+                }
+            }
             if (typing) drawBox(layer, x2 - 10, y + 3, x2 - 9, y + 16, ACCENT, 0);
         }
     }
@@ -887,15 +1019,13 @@ void RegressionApp::commitTyping() {
     double value = 0.0;
     bool empty = false;
     if (!parseEntry(_buf, value, empty)) return;   // unparsable text: keep the old value
-    if (_row >= _rows) {
-        if (empty || _rows >= MAX_ROWS) return;
-        for (int c = 0; c < 4; ++c) { _v[c][_rows] = 0.0; _has[c][_rows] = false; }
-        ++_rows;
-    }
-    const int sc = storageCol(_col);
-    _v[sc][_row] = empty ? 0.0 : value;
-    _has[sc][_row] = !empty;
-    compact();
+    if (_row >= _rows && (empty || _rows >= MAX_ROWS)) return;
+    ListStore& s = ListStore::instance();
+    const int list = _bind[storageCol(_col)];
+    if (empty) s.clearCell(list, _row);
+    else s.setValue(list, _row, value);   // refused on a text list: nothing changes
+    compactRow(_row);
+    syncFromStore();
 }
 
 void RegressionApp::cancelTyping() {
@@ -909,49 +1039,83 @@ void RegressionApp::dataChanged() {
     _hasDiag = false;
     _hasPrediction = false;
     scheduleFits();
+    if (_saveTimer) { lv_timer_reset(_saveTimer); lv_timer_resume(_saveTimer); }
 }
 
-void RegressionApp::compact() {
-    int w = 0;
-    for (int r = 0; r < _rows; ++r) {
-        if (rowEmpty(r)) {
-            if (r < _row) --_row;
-            continue;
-        }
-        for (int c = 0; c < 4; ++c) { _v[c][w] = _v[c][r]; _has[c][w] = _has[c][r]; }
-        ++w;
-    }
-    _rows = w;
-    _row = std::max(0, std::min(_row, std::min(_rows, MAX_ROWS - 1)));
-    dataChanged();
+// A row left with no value in any shown list disappears, as before the lists
+// were shared: the same row goes from each of those lists.
+void RegressionApp::compactRow(int row) {
+    if (row < 0 || row >= _rows || !rowEmpty(row)) return;
+    int lists[4];
+    const int n = shownLists(lists);
+    for (int i = 0; i < n; ++i) ListStore::instance().deleteRow(lists[i], row);
 }
 
 void RegressionApp::deleteRow(int row) {
     if (row < 0 || row >= _rows) return;
-    for (int r = row; r + 1 < _rows; ++r)
-        for (int c = 0; c < 4; ++c) { _v[c][r] = _v[c][r + 1]; _has[c][r] = _has[c][r + 1]; }
-    --_rows;
+    int lists[4];
+    const int n = shownLists(lists);
+    for (int i = 0; i < n; ++i) ListStore::instance().deleteRow(lists[i], row);
+    syncFromStore();
     _row = std::min(_row, _rows);
-    dataChanged();
 }
 
+// Stable sort of the shown lists together by x₁ (whole lists, past
+// MAX_ROWS too); rows without x₁ keep their order at the end. Exclusion
+// marks move with their values. Not done while a shown list holds text.
 void RegressionApp::sortRows() {
-    // Stable insertion sort by x₁; rows without x₁ keep their order at the end.
-    for (int i = 1; i < _rows; ++i) {
-        double v[4]; bool h[4];
-        for (int c = 0; c < 4; ++c) { v[c] = _v[c][i]; h[c] = _has[c][i]; }
-        int j = i - 1;
-        auto after = [&](int k) {
-            if (!_has[0][k]) return h[0];
-            return h[0] && _v[0][k] > v[0];
-        };
-        while (j >= 0 && after(j)) {
-            for (int c = 0; c < 4; ++c) { _v[c][j + 1] = _v[c][j]; _has[c][j + 1] = _has[c][j]; }
-            --j;
-        }
-        for (int c = 0; c < 4; ++c) { _v[c][j + 1] = v[c]; _has[c][j + 1] = h[c]; }
+    if (textColumn() >= 0) return;
+    ListStore& s = ListStore::instance();
+    int lists[4];
+    const int n = shownLists(lists);
+    const int len = _listRows;
+    const int key = _bind[0];
+    std::vector<uint16_t, cas::PSRAMAllocator<uint16_t>> order;
+    std::vector<double, cas::PSRAMAllocator<double>> values;
+    std::vector<uint8_t, cas::PSRAMAllocator<uint8_t>> marks;
+    try {
+        order.resize(static_cast<size_t>(len));
+        values.resize(static_cast<size_t>(len));
+        marks.resize(static_cast<size_t>(len));
+    } catch (const std::bad_alloc&) {
+        return;
     }
-    dataChanged();
+    for (int r = 0; r < len; ++r) order[r] = static_cast<uint16_t>(r);
+    std::stable_sort(order.begin(), order.end(), [&](uint16_t a, uint16_t b) {
+        const bool ha = s.has(key, a), hb = s.has(key, b);
+        if (ha != hb) return ha;
+        return ha && s.value(key, a) < s.value(key, b);
+    });
+    for (int i = 0; i < n; ++i) {
+        for (int r = 0; r < len; ++r) {
+            values[r] = s.value(lists[i], order[r]);
+            marks[r] = s.muted(lists[i], order[r]) ? 1 : 0;
+        }
+        if (!s.setValues(lists[i], values.data(), len)) continue;
+        for (int r = 0; r < len; ++r) if (marks[r]) s.setMuted(lists[i], r, true);
+    }
+    syncFromStore();
+}
+
+void RegressionApp::clearData() {
+    int lists[4];
+    const int n = shownLists(lists);
+    for (int i = 0; i < n; ++i) ListStore::instance().clearList(lists[i]);
+    _row = 0; _col = 0; _top = 0;
+    syncFromStore();
+}
+
+// FORMAT: leave the focused point out of the fit, or put it back. Every
+// shown value of the row is marked, so Statistics leaves it out too.
+void RegressionApp::toggleRowMute() {
+    if (_row >= _rows || rowEmpty(_row)) return;
+    ListStore& s = ListStore::instance();
+    const bool mute = !rowMuted(_row);
+    for (int c = 0; c <= _nx; ++c) {
+        const int l = _bind[storageCol(c)];
+        if (s.has(l, _row)) s.setMuted(l, _row, mute);
+    }
+    syncFromStore();
 }
 
 void RegressionApp::setColumns(int nx) {
@@ -959,6 +1123,8 @@ void RegressionApp::setColumns(int nx) {
     if (nx == _nx) return;
     _nx = nx;
     _col = std::min(_col, _nx);
+    savePrefs();
+    syncFromStore();
     dataChanged();
 }
 
@@ -990,16 +1156,17 @@ const RE::Result& RegressionApp::current() const { return _fits[static_cast<int>
 
 void RegressionApp::ensureFits() {
     if (!_fitsDirty) return;
-    _points = _incomplete = 0;
+    _points = _incomplete = _excluded = 0;
     for (int r = 0; r < _rows; ++r) {
         if (rowComplete(r)) {
+            if (rowMuted(r)) { ++_excluded; continue; }
             RE::Sample& s = _samples[_points];
-            for (int j = 0; j < RE::MAX_X; ++j) s.x[j] = j < _nx ? _v[j][r] : 0.0;
-            s.y = _v[YCOL][r];
+            for (int j = 0; j < RE::MAX_X; ++j) s.x[j] = j < _nx ? cellValue(j, r) : 0.0;
+            s.y = cellValue(YCOL, r);
             _sampleRow[_points++] = r;
         } else {
-            bool any = _has[YCOL][r];
-            for (int j = 0; j < _nx; ++j) any = any || _has[j][r];
+            bool any = cellHas(YCOL, r);
+            for (int j = 0; j < _nx; ++j) any = any || cellHas(j, r);
             if (any) ++_incomplete;
         }
     }
@@ -1371,6 +1538,7 @@ void RegressionApp::buildModelTab() {
         std::snprintf(ignored, sizeof(ignored), "%d incomplete row%s ignored", _incomplete, _incomplete == 1 ? "" : "s");
         add(ignored);
     }
+    if (_excluded > 0) add(std::to_string(_excluded) + " excluded");
     if (!note.empty()) {
         _note = text(_body, note.c_str(), prose(12), ACCENT);
         // DOTS only truncates a label whose height is fixed: one line.
@@ -1959,7 +2127,7 @@ void RegressionApp::drawOverlay(lv_event_t* e) {
                     case 0: value = _nx == 1 ? "x, y" : _nx == 2 ? "x\xE2\x82\x81, x\xE2\x82\x82, y"
                                                                  : "x\xE2\x82\x81, x\xE2\x82\x82, x\xE2\x82\x83, y";
                             value = "\xE2\x97\x82 " + value + " \xE2\x96\xB8"; color = TEXT; break;
-                    case 2: if (_rows > 0) value = std::to_string(_rows) + (_rows == 1 ? " row" : " rows"); break;
+                    case 2: if (_listRows > 0) value = std::to_string(_listRows) + (_listRows == 1 ? " row" : " rows"); break;
                     case 3: value = _autoEnabled ? "On" : "Off"; color = _autoEnabled ? 0x2E7D32 : 0xB71C1C; break;
                     case 4: value = _showBand ? "On" : "Off"; color = _showBand ? 0x2E7D32 : 0xB71C1C; break;
                     case 5: value = _showResid ? "On" : "Off"; color = _showResid ? 0x2E7D32 : 0xB71C1C; break;
@@ -1975,9 +2143,52 @@ void RegressionApp::drawOverlay(lv_event_t* e) {
         }
         case Overlay::CONFIRM_CLEAR: {
             char msg[48];
-            std::snprintf(msg, sizeof(msg), "Clear all %d rows of data?", _rows);
+            std::snprintf(msg, sizeof(msg), "Clear all %d rows of data?", _listRows);
             drawText(layer, msg, prose(14), TEXT, LV_TEXT_ALIGN_CENTER, X + 10, Y + 50, X + 310, Y + 68);
-            drawText(layer, "This cannot be undone.", prose(12), MUTED, LV_TEXT_ALIGN_CENTER, X + 10, Y + 76, X + 310, Y + 92);
+            const std::string lists = "Empties " + shownListNames() + " in every app.";
+            drawText(layer, lists.c_str(), prose(12), MUTED, LV_TEXT_ALIGN_CENTER, X + 10, Y + 76, X + 310, Y + 92);
+            drawText(layer, "This cannot be undone.", prose(12), MUTED, LV_TEXT_ALIGN_CENTER, X + 10, Y + 94, X + 310, Y + 110);
+            break;
+        }
+        case Overlay::LISTS: {
+            const ListStore& st = ListStore::instance();
+            static const char* const heads1[] = {"x", "y"};
+            static const char* const headsN[] = {"x\xE2\x82\x81", "x\xE2\x82\x82", "x\xE2\x82\x83"};
+            const char* head = _col == _nx ? "y" : (_nx == 1 ? heads1[0] : headsN[_col]);
+            const std::string title = std::string("List for ") + head;
+            drawText(layer, title.c_str(), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 14, Y + 4, X + 200, Y + 17);
+            drawHLine(layer, X + 6, X + 312, Y + 18, RULE);
+            const int current = _bind[storageCol(_col)];
+            for (int i = 0; i < LIST_VISIBLE; ++i) {
+                const int l = _pickTop + i;
+                if (l >= ListStore::kMaxLists) break;
+                const int y = Y + LIST_Y0 + i * LIST_ROW_H;
+                const bool focus = l == _pickFocus;
+                const bool text = st.kind(l) == ListKind::Categorical;
+                if (focus) drawBox(layer, X + 4, y, X + 307, y + LIST_ROW_H - 1, FOCUS_FILL, 4, 2, ACCENT);
+                const uint32_t ink = text ? FAINT : focus ? ACCENT_DARK : TEXT;
+                drawText(layer, st.name(l), prose(14), ink, LV_TEXT_ALIGN_LEFT, X + 14, y + 1, X + 110, y + LIST_ROW_H);
+                std::string info;
+                const int n = st.rows(l);
+                if (text) info = "text";
+                else if (n == 0) info = "empty";
+                else info = std::to_string(n) + (n == 1 ? " row" : " rows");
+                // Used by another shown column of this table
+                for (int c = 0; c <= _nx; ++c) {
+                    if (c == _col || _bind[storageCol(c)] != l) continue;
+                    const char* other = c == _nx ? "y" : (_nx == 1 ? heads1[0] : headsN[c]);
+                    info += std::string(" \xC2\xB7 also ") + other;
+                }
+                if (l == current) info = "in use \xC2\xB7 " + info;
+                drawText(layer, info.c_str(), prose(12), text ? FAINT : l == current ? ACCENT : MUTED,
+                         LV_TEXT_ALIGN_RIGHT, X + 110, y + 3, X + 300, y + LIST_ROW_H);
+            }
+            if (ListStore::kMaxLists > LIST_VISIBLE) {
+                const int track = LIST_VISIBLE * LIST_ROW_H - 2;
+                const int h = std::max(12, track * LIST_VISIBLE / ListStore::kMaxLists);
+                const int y = Y + LIST_Y0 + (track - h) * _pickTop / (ListStore::kMaxLists - LIST_VISIBLE);
+                drawBox(layer, X + 313, y, X + 315, y + h - 1, FAINT, 1);
+            }
             break;
         }
         case Overlay::AUTO_WARNING: {
@@ -2088,7 +2299,7 @@ void RegressionApp::menuActivate(int dir) {
             showTab(Tab::DATA);
             return;
         case 2:
-            if (dir != 0 || _rows == 0) return;
+            if (dir != 0 || _listRows == 0) return;
             _overlayKind = Overlay::CONFIRM_CLEAR;
             break;
         case 3:
@@ -2122,8 +2333,7 @@ void RegressionApp::keyOverlay(const KeyEvent& ev) {
         case Overlay::CONFIRM_CLEAR:
             if (!press) return;
             if (isExe(ev)) {
-                _rows = 0; _row = 0; _col = 0; _top = 0;
-                dataChanged();
+                clearData();
                 _overlayKind = Overlay::NONE;
                 closeOverlay();
                 showTab(Tab::DATA);
@@ -2165,8 +2375,35 @@ void RegressionApp::keyOverlay(const KeyEvent& ev) {
             if (_overlay) lv_obj_invalidate(_overlay);
             refreshFooter();
             return;
+        case Overlay::LISTS: {
+            const int last = ListStore::kMaxLists - 1;
+            if (ev.code == KeyCode::UP) _pickFocus = std::max(0, _pickFocus - 1);
+            else if (ev.code == KeyCode::DOWN) _pickFocus = std::min(last, _pickFocus + 1);
+            else if (press && isExe(ev)) {
+                if (ListStore::instance().kind(_pickFocus) == ListKind::Categorical) return;   // text: not offered
+                _bind[storageCol(_col)] = _pickFocus;
+                savePrefs();
+                _row = 0; _top = 0;
+                syncFromStore();
+                dataChanged();
+                closeOverlay();
+                showTab(Tab::DATA);
+                return;
+            } else if (press && ev.code == KeyCode::AC) { closeOverlay(); return; }
+            else return;
+            if (_pickFocus < _pickTop) _pickTop = _pickFocus;
+            if (_pickFocus >= _pickTop + LIST_VISIBLE) _pickTop = _pickFocus - LIST_VISIBLE + 1;
+            if (_overlay) lv_obj_invalidate(_overlay);
+            return;
+        }
         case Overlay::NONE: return;
     }
+}
+
+void RegressionApp::openListPicker() {
+    _pickFocus = _bind[storageCol(_col)];
+    _pickTop = std::max(0, std::min(_pickFocus - LIST_VISIBLE / 2, ListStore::kMaxLists - LIST_VISIBLE));
+    openOverlay(Overlay::LISTS);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2228,7 +2465,29 @@ void RegressionApp::keyTabs(const KeyEvent& ev) {
     }
 }
 
+// Focus on a column head: LEFT/RIGHT pick the column, EXE its list, DOWN goes
+// back to the table, UP on to the tabs.
+void RegressionApp::keyHeader(const KeyEvent& ev) {
+    switch (ev.code) {
+        case KeyCode::LEFT:  _col = std::max(0, _col - 1); break;
+        case KeyCode::RIGHT: _col = std::min(_nx, _col + 1); break;
+        case KeyCode::DOWN:  _onHeader = false; break;
+        case KeyCode::UP:
+            _onHeader = false;
+            _tabsFocused = true;
+            invalidateAll();
+            break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (ev.action != KeyAction::PRESS) return;
+            openListPicker();
+            return;
+        default: return;
+    }
+    refreshTable(); refreshFooter();
+}
+
 void RegressionApp::keyData(const KeyEvent& ev) {
+    if (_onHeader) { keyHeader(ev); return; }
     // Only arrows and DEL repeat while held; every other key acts once.
     const bool repeats = ev.code == KeyCode::UP || ev.code == KeyCode::DOWN ||
                          ev.code == KeyCode::LEFT || ev.code == KeyCode::RIGHT || ev.code == KeyCode::DEL;
@@ -2244,22 +2503,28 @@ void RegressionApp::keyData(const KeyEvent& ev) {
         return;
     }
     const int sc = storageCol(_col);
-    const bool hasValue = _row < _rows && _has[sc][_row];
+    const bool hasValue = _row < _rows && cellHas(sc, _row);
     switch (ev.code) {
         case KeyCode::NEGATE: case KeyCode::SUB:
             if (ev.action != KeyAction::PRESS) return;
             if (_typing) editBuffer(ev);
             else if (hasValue) {
-                _v[sc][_row] = _v[sc][_row] == 0.0 ? 0.0 : -_v[sc][_row];
-                dataChanged();
+                const double v = cellValue(sc, _row);
+                ListStore::instance().setValue(_bind[sc], _row, v == 0.0 ? 0.0 : -v);
+                syncFromStore();
             } else startTyping("-");
+            refreshTable(); refreshFooter();
+            return;
+        case KeyCode::FORMAT:
+            if (ev.action != KeyAction::PRESS || _typing) return;
+            toggleRowMute();
             refreshTable(); refreshFooter();
             return;
         case KeyCode::DEL:
             if (_typing) editBuffer(ev);
             else if (hasValue) {
                 char value[40];
-                formatNumber(_v[sc][_row], 12, value, sizeof(value), false);
+                formatNumber(cellValue(sc, _row), 12, value, sizeof(value), false);
                 startTyping(value);
                 if (_len > 0) _buf[--_len] = '\0';
             }
@@ -2283,7 +2548,7 @@ void RegressionApp::keyData(const KeyEvent& ev) {
             return;
         case KeyCode::UP:
             commitTyping();
-            if (_row == 0) { _tabsFocused = true; invalidateAll(); }
+            if (_row == 0) _onHeader = true;   // the column head: its list
             else moveFocus(-1, 0);
             refreshTable(); refreshFooter();
             return;
@@ -2387,7 +2652,7 @@ bool RegressionApp::navigateBack() {
             _pendingChoice = -1;   // cancel: keep the model in use; warn again next time
             closeOverlay();
             return true;
-        case Overlay::MENU: case Overlay::MODELS:
+        case Overlay::MENU: case Overlay::MODELS: case Overlay::LISTS:
             closeOverlay();
             return true;
         case Overlay::NONE: break;
@@ -2408,6 +2673,7 @@ bool RegressionApp::navigateBack() {
     }
     if (_tab != Tab::DATA) { _tabsFocused = false; showTab(Tab::DATA); return true; }
     if (_tabsFocused) { _tabsFocused = false; invalidateAll(); refreshTable(); refreshFooter(); return true; }
+    if (_onHeader) { _onHeader = false; refreshTable(); refreshFooter(); return true; }
     return false;
 }
 
@@ -2458,6 +2724,16 @@ void RegressionApp::buildStatsLines(std::vector<StatLine>& out) const {
     if (r.shape != RE::Shape::Ok) note(ACCENT, shapeMessage(r.shape));
     if (_incomplete > 0) {
         std::snprintf(buf, sizeof(buf), "%d incomplete row%s ignored", _incomplete, _incomplete == 1 ? "" : "s");
+        note(ACCENT, buf);
+    }
+    if (_excluded > 0) {
+        std::snprintf(buf, sizeof(buf), "%d point%s excluded (FORMAT on Data)", _excluded,
+                      _excluded == 1 ? "" : "s");
+        note(ACCENT, buf);
+    }
+    if (_listRows > MAX_ROWS) {
+        std::snprintf(buf, sizeof(buf), "Uses the first %d of %d rows of %s", MAX_ROWS, _listRows,
+                      shownListNames().c_str());
         note(ACCENT, buf);
     }
     line(LineKind::Rule, RULE, {});
@@ -2546,6 +2822,22 @@ bool RegressionApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "points") { ensureFits(); int n = -1; in >> n; detail = std::to_string(_points); return n == _points; }
     if (what == "rows")   { int n = -1; in >> n; detail = std::to_string(_rows); return n == _rows; }
     if (what == "columns") { int n = -1; in >> n; detail = std::to_string(_nx); return n == _nx; }
+    if (what == "list-rows") { int n = -1; in >> n; detail = std::to_string(_listRows); return n == _listRows; }
+    if (what == "header") return expectFlag(_onHeader);
+    if (what == "excluded") { ensureFits(); int n = -1; in >> n; detail = std::to_string(_excluded); return n == _excluded; }
+    if (what == "row-excluded") {
+        int r = -1, f = -1; in >> r >> f;
+        const bool m = rowMuted(r);
+        detail = m ? "1" : "0";
+        return f == (m ? 1 : 0);
+    }
+    if (what == "list") {
+        // "list C NAME": the list display column C reads.
+        int c = -1; std::string want; in >> c >> want;
+        if (c < 0 || c > _nx) { detail = "bad column"; return false; }
+        detail = ListStore::instance().name(_bind[storageCol(c)]);
+        return want == detail;
+    }
     if (what == "equation") {
         ensureFits();
         std::string want; in >> want;
@@ -2564,9 +2856,9 @@ bool RegressionApp::debugCheck(const std::string& query, std::string& detail) {
         int r = -1, c = -1; std::string want; in >> r >> c >> want;
         if (r < 0 || r >= MAX_ROWS || c < 0 || c > _nx) { detail = "bad cell"; return false; }
         const int sc = storageCol(c);
-        const bool has = r < _rows && _has[sc][r];
+        const bool has = r < _rows && cellHas(sc, r);
         if (!has) { detail = "empty"; return want == "empty"; }
-        const double v = _v[sc][r];
+        const double v = cellValue(sc, r);
         std::snprintf(buf, sizeof(buf), "%.12g", v);
         detail = buf;
         char* end = nullptr;
@@ -2590,7 +2882,7 @@ bool RegressionApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "confirm-clear") return expectFlag(_overlayKind == Overlay::CONFIRM_CLEAR);
     if (what == "overlay") {
         std::string want; in >> want;
-        static const char* const names[] = {"none", "menu", "confirm-clear", "models", "auto-warning"};
+        static const char* const names[] = {"none", "menu", "confirm-clear", "models", "auto-warning", "lists"};
         detail = names[static_cast<int>(_overlayKind)];
         return want == detail;
     }

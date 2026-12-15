@@ -112,9 +112,11 @@ def flow_main():
     f.check('rows 4', 'points 4', 'cell 3 1 16', 'focus 4 0')
     f.shot('03-data')
     f.key('up up up up')
-    f.check('focus 0 0', 'tabs-focused 0')
+    f.check('focus 0 0', 'tabs-focused 0', 'header 0')
+    f.key('up')                       # the column head: the list x reads
+    f.check('header 1', 'tabs-focused 0', 'list 0 L1', 'list 1 L2')
     f.key('up')
-    f.check('tabs-focused 1')
+    f.check('tabs-focused 1', 'header 0')
     f.shot('04-tabs-focused')
     f.key('right')
     f.check('tab model', 'tabs-focused 1')
@@ -476,6 +478,22 @@ def flow_long():
     f.points([(str(k), str(2 * k)) for k in range(1, 51)])
     f.check('rows 50', 'focus 49 1')
     f.shot('85-data-full')
+    # Lists longer than the table (a 51st row typed in Statistics): the fit
+    # uses the first 50 rows and says so.
+    f.key('back')
+    f.lines += ['wait 40', 'open_app Statistics', 'wait 60']
+    f.key(' '.join(['down'] * 50))
+    f.lines.append('assert_statistics focus 1 51')
+    f.key('5 1 exe right')
+    f.lines.append('assert_statistics focus 2 51')
+    f.key('1 0 2 exe')
+    f.lines += ['assert_statistics rows 1 51', 'assert_statistics rows 2 51']
+    f.key('back')
+    f.lines += ['wait 40', 'open_app Regression', 'wait 60', 'assert_app Regression']
+    f.check('rows 50', 'list-rows 51', 'points 50', 'focus 49 1')
+    f.shot('86-data-longer')
+    f.tab('stats')
+    f.shot('87-stats-longer')
     return f
 
 
@@ -564,7 +582,7 @@ def flow_back():
     f.key('1')
     f.key('back')
     f.check('typing none', 'tab data')
-    f.key('up up up up up')
+    f.key('up up up up up up')        # rows 4..1, the column head, the tabs
     f.check('tabs-focused 1')
     f.key('back')
     f.check('tabs-focused 0', 'tab data')
@@ -578,10 +596,64 @@ def flow_back():
     f.lines.append('assert_app Menu')
     return f
 
+def flow_lists():
+    """Shared lists (STATISTICS-REVAMP-01 phase 1B): Regression's x and y are
+    the lists L1 and L2 that Statistics edits, both ways."""
+    f = Flow()
+    f.points(SQUARES)
+    f.check('rows 4', 'list 0 L1', 'list 1 L2', 'equation y=5x-5')
+    f.key('back')                     # leave Regression
+    f.lines += ['wait 40', 'open_app Statistics', 'wait 60', 'assert_app Statistics']
+    f.lines += ['assert_statistics rows 1 4', 'assert_statistics rows 2 4', 'assert_statistics cell 2 4 16']
+    # A fifth point typed in Statistics: L1(5) = 5, L2(5) = 25.
+    f.key('down down down down')
+    f.lines.append('assert_statistics focus 1 5')
+    f.key('5 exe right')
+    f.lines.append('assert_statistics focus 2 5')
+    f.key('2 5 exe')
+    f.lines += ['assert_statistics cell 1 5 5', 'assert_statistics cell 2 5 25']
+    f.key('back')
+    f.lines += ['wait 40', 'open_app Regression', 'wait 60', 'assert_app Regression']
+    f.check('rows 5', 'cell 4 0 5', 'cell 4 1 25', 'points 5', 'equation y=6x-7')
+    # FORMAT leaves the focused point out of the fit; Statistics sees the marks.
+    f.check('focus 4 0')              # the row it left on: now the fifth point
+    f.key('format')
+    f.check('row-excluded 4 1', 'excluded 1', 'points 4', 'equation y=5x-5')
+    f.shot('96-data-excluded')
+    f.tab('stats')
+    f.shot('97-stats-excluded')
+    f.tab('data')
+    f.key('back')
+    f.lines += ['wait 40', 'open_app Statistics', 'wait 60']
+    f.lines += ['assert_statistics muted 1 5 1', 'assert_statistics muted 2 5 1']
+    f.key('back')
+    f.lines += ['wait 40', 'open_app Regression', 'wait 60', 'assert_app Regression']
+    f.check('excluded 1')
+    f.check('focus 4 0')
+    f.key('format')
+    f.check('row-excluded 4 0', 'excluded 0', 'points 5')
+    # UP from row 1 reaches the column heads; EXE there picks the list.
+    f.key('up up up up up')
+    f.check('header 1', 'tabs-focused 0')
+    f.shot('98-data-header')
+    f.key('right exe')
+    f.check('overlay lists')
+    f.shot('99-list-picker')
+    f.key('down exe')
+    f.check('overlay none', 'list 1 L3', 'rows 5', 'points 0', 'status few-points', 'header 1')
+    f.key('exe up exe')               # still on the head: back to L2 for y
+    f.check('list 1 L2', 'points 5')
+    # Clearing empties the shown lists in every app.
+    f.clear()
+    f.key('back')
+    f.lines += ['wait 40', 'open_app Statistics', 'wait 60']
+    f.lines += ['assert_statistics rows 1 0', 'assert_statistics rows 2 0']
+    return f
+
 
 FLOWS = {'line': flow_line, 'main': flow_main, 'models': flow_models, 'curves': flow_curves, 'outlier': flow_outlier,
          'multi': flow_multi, 'edit': flow_edit, 'errors': flow_errors, 'long': flow_long, 'menu': flow_menu,
-         'back': flow_back}
+         'back': flow_back, 'lists': flow_lists}
 
 
 def main():

@@ -174,3 +174,30 @@ blanks, undefined results, errors — and grouped classes against exact
 fractions and scipy on the class marks); emulator flows `statistics_data_flow`,
 `statistics_lists_flow` (with LVGL pool probes: 16 objects before and after
 filling five lists) and `statistics_modes_flow`.
+
+## 8. Phase 1B results: Regression on the shared lists
+
+Regression no longer keeps its own table. Each of its columns reads one
+shared list: by default x (x₁) is L1, y is L2, x₂ is L3 and x₃ is L4. A row is
+the same row of every shown list, so numbers typed in Statistics appear in
+Regression and the other way round, with nothing to copy.
+
+| What | How |
+|---|---|
+| Pick a list | UP from row 1 focuses the column head (list name on its left); ←→ pick the column, EXE opens the list picker (rows, "in use", "also x"); text lists are shown but not offered. Focus stays on the head, DOWN returns to the table, UP goes on to the tabs. |
+| Remembered | the four lists and the number of x columns are saved in `/regression.dat` (record v2, 12 bytes; v1 still read) |
+| Exclude a point | FORMAT on a row marks every shown value of it (struck through); the fit, Model note and Stats note leave it out; Statistics sees the same marks. FORMAT again puts it back. |
+| Edit | typing, (−), DEL and AC act on the lists; a row left empty in every shown list is removed from each of them, as before |
+| Sort / Clear | TOOLS sorts the shown lists together by x₁ (whole lists, marks kept); Clear empties the shown lists and says which ("Empties L1 and L2 in every app") |
+| Longer lists | the fit uses the first 50 rows (engine limit); the Data footer at the last row and a Stats note say so |
+| Saving | `/lists.dat` is written 2 s after the last edit and when the app closes |
+| Text in a shown list | its cells are faint labels, the fit ignores them, the footer says which list holds text |
+
+Checks: `scripts/test-regression-revamp.py` — the 11 existing flows unchanged
+except one more UP to reach the tabs (the column head is on the way), plus the
+50 + 1 row case and a new `lists` flow (52 asserts: Regression → Statistics →
+Regression both ways, exclusion seen in both apps, the picker, clearing):
+382 asserts, 0 failures. Every Model, Graph and Stats screenshot of the
+existing flows is pixel-identical to the build before this phase (76 of 76);
+the Data screens differ only by the list names and the footer, and the clear
+confirmation by its new line.

@@ -27,6 +27,7 @@
 
 #include "StatusBar.h"
 #include "ModifierBadge.h"
+#include "TutorFonts.h"
 #include "../input/KeyboardManager.h"
 #include "../math/MathEvaluator.h"   // g_angleMode, AngleMode
 
@@ -104,7 +105,9 @@ void StatusBar::create(lv_obj_t* parent) {
     // ── Título de la app (centrado) ───────────────────────────────────
     _titleLabel = lv_label_create(_bar);
     lv_label_set_text(_titleLabel, "");
-    lv_obj_set_style_text_font(_titleLabel, &lv_font_montserrat_12, LV_PART_MAIN);
+    // Montserrat 12 with the Spanish subset as fallback: ASCII titles draw
+    // exactly as before, and "Estadística" no longer shows a missing glyph.
+    lv_obj_set_style_text_font(_titleLabel, ui::tutorFont12(), LV_PART_MAIN);
     lv_obj_set_style_text_color(_titleLabel, lv_color_white(), LV_PART_MAIN);
     lv_obj_align(_titleLabel, LV_ALIGN_CENTER, 0, 0);
 

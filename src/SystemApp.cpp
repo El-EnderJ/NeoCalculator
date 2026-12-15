@@ -705,6 +705,13 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
                 !(_regressionApp && _regressionApp->navigateBack())) returnToMenu();
             return;
         }
+        // Statistics: BACK closes a menu, cancels typing, returns to the Data
+        // tab, and leaves the app only from the Data table.
+        if (_mode == Mode::APP_STATISTICS) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_statisticsApp && _statisticsApp->navigateBack())) returnToMenu();
+            return;
+        }
         if (_mode != Mode::MENU) {
 #if NUMOS_PRODUCTION_DEMO_PROFILE
             if (!unwindTopmostDemoState()) returnToMenu();

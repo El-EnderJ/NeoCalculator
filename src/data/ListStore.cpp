@@ -62,9 +62,14 @@ struct Reader {
 
 }  // namespace
 
+// The store holds ~4.8 KB of names and labels: build it once in PSRAM (it is
+// never destroyed) so it does not take internal RAM as a static object would.
 ListStore& ListStore::instance() {
-    static ListStore store;
-    return store;
+    static ListStore* store = [] {
+        cas::PSRAMAllocator<ListStore> alloc;
+        return new (alloc.allocate(1)) ListStore();
+    }();
+    return *store;
 }
 
 ListStore::ListStore() { reset(); }

@@ -129,6 +129,7 @@
 #include "../apps/EquationsApp.h"
 #include "../apps/SettingsApp.h"          // Phase 5A: emulator-safe LVGL-native app
 #include "../apps/StatisticsApp.h"        // Phase 6A: LVGL-only, pure-math (no CAS/HW)
+#include "../i18n/Locale.h"               // STATISTICS-REVAMP-01: set_locale
 #include "../apps/ProbabilityApp.h"       // Phase 6A: LVGL-only, pure-math (no CAS/HW)
 #include "../apps/SequencesApp.h"         // Phase 7A: LVGL-only, pure-math (no CAS/HW)
 #include "../apps/RegressionApp.h"        // Phase 7C: LVGL-only, pure-math (no CAS/HW)
@@ -773,6 +774,8 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
                 consumed = g_matricesApp && g_matricesApp->navigateBack(); break;
             case AppMode::REGRESSION:
                 consumed = g_regApp && g_regApp->navigateBack(); break;
+            case AppMode::STATISTICS:
+                consumed = g_statsApp && g_statsApp->navigateBack(); break;
             default: break;
         }
         if (!consumed) returnToMenu();
@@ -2060,6 +2063,8 @@ enum class ScriptCmdType : uint8_t {
     TimeKey,
     AssertRegressionModel,
     AssertRegression,
+    AssertStatistics,          // assert_statistics <query>   (StatisticsApp::debugCheck)
+    SetLocale,                 // set_locale en-US|en-GB|es-ES|es-419 (system language, as Settings sets it)
     EquationsPhysical,
     CalculationPhysical,
     AssertCalcInput,
@@ -2607,6 +2612,17 @@ static bool loadScript(const char* path)
             std::getline(iss >> std::ws, sc.strArg);
             if (sc.strArg.empty()) return scriptErr(path,lineNo,"Regression query required");
             sc.type = ScriptCmdType::AssertRegression;
+        }
+        else if (lc == "assert_statistics") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Statistics query required");
+            sc.type = ScriptCmdType::AssertStatistics;
+        }
+        else if (lc == "set_locale") {
+            if (!(iss >> sc.strArg) ||
+                (sc.strArg != "en-US" && sc.strArg != "en-GB" && sc.strArg != "es-ES" && sc.strArg != "es-419"))
+                return scriptErr(path,lineNo,"set_locale requires en-US, en-GB, es-ES or es-419");
+            sc.type = ScriptCmdType::SetLocale;
         }
         else if (lc == "assert_equations" || lc == "equations_physical") {
             std::getline(iss >> std::ws, sc.strArg);
@@ -4096,6 +4112,23 @@ static void scriptStepBegin()
             if (g_mode == AppMode::REGRESSION && g_regApp && g_regApp->debugCheck(sc.strArg, detail))
                 assertPass(sc.line, "Regression " + sc.strArg);
             else assertFail(sc.line, "Regression mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::AssertStatistics: {
+            std::string detail;
+            if (g_mode == AppMode::STATISTICS && g_statsApp && g_statsApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Statistics " + sc.strArg);
+            else assertFail(sc.line, "Statistics mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::SetLocale: {
+            // Only the runtime preference, like choosing a language in Settings;
+            // apps read it when they build their screen.
+            using numos::i18n::Locale;
+            numos::i18n::productLocale = sc.strArg == "en-GB" ? Locale::EnglishUK
+                                       : sc.strArg == "es-ES" ? Locale::SpanishSpain
+                                       : sc.strArg == "es-419" ? Locale::SpanishLatinAmerica : Locale::EnglishUS;
+            std::printf("[SCRIPT] locale %s\n", sc.strArg.c_str());
             break;
         }
         case ScriptCmdType::AssertEquationsRebuild:

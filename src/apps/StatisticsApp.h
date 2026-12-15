@@ -14,23 +14,30 @@
  */
 
 /**
- * StatisticsApp.h — Statistics application for NumOS.
+ * StatisticsApp.h — Statistics (STATISTICS-REVAMP-01, phase 1A-1).
  *
- * LVGL-native app with 3 tabs (manual, like GrapherApp):
- *   Tab 0 — Data: lv_table editor (V1 values, N1 frequencies)
- *   Tab 1 — Stats: lv_list with computed parameters
- *   Tab 2 — Graph: lv_chart histogram of the data
+ * The data lives in the shared ListStore (L1…L20), so Regression and the other
+ * data apps see the same lists. Tabs:
+ *   Data  — a spreadsheet of the lists: 4 lists and 7 rows on screen, the
+ *           header and row numbers frozen, whole-column horizontal scroll.
+ *           Type a number, EXE stores it and moves down; AC blanks a cell;
+ *           FORMAT excludes / includes a value without deleting it. A detail
+ *           line shows the focused value in full.
+ *   Stats — every one-variable summary of the chosen list (and optional
+ *           frequency list), with how many blank or excluded rows were skipped.
  *
- * Part of: NumOS — Data Science & Probability Suite
+ * TOOLS opens the menu (rows, clearing, dataset). UP from the first row
+ * focuses the tab strip; SHIFT+1 / SHIFT+2 open the tabs directly. BACK goes
+ * exactly one step back. Text follows the system language (English, Spanish).
  */
 
 #pragma once
 
 #include <lvgl.h>
+#include <string>
 #include "../ui/StatusBar.h"
 #include "../input/KeyCodes.h"
-#include "../input/KeyboardManager.h"
-#include "StatsEngine.h"
+#include "../math/stats/StatsDescriptive.h"
 
 class StatisticsApp {
 public:
@@ -41,85 +48,94 @@ public:
     void end();
     void load();
     void handleKey(const KeyEvent& ev);
-
+    /** One step back. False only on the Data table, where the caller leaves the app. */
+    bool navigateBack();
     bool isActive() const { return _screen != nullptr; }
 
+    /** Read-only emulator assertions, e.g. "cell 1 3 2.5", "stat mean 4", "focus 2 1". */
+    bool debugCheck(const std::string& query, std::string& detail);
+
+    // Draw callbacks (LV_EVENT_DRAW_MAIN_END): each panel is one object painted
+    // from member state, so a 1000-row list costs no LVGL objects at all.
+    void drawTabs(lv_event_t* e);
+    void drawTable(lv_event_t* e);
+    void drawStats(lv_event_t* e);
+    void drawOverlay(lv_event_t* e);
+
 private:
-    // ── Tabs ─────────────────────────────────────────────────────────────
-    enum class Tab : uint8_t { DATA = 0, STATS = 1, GRAPH = 2 };
-    static constexpr int NUM_TABS = 3;
+    enum class Tab : uint8_t { DATA = 0, STATS = 1 };
+    static constexpr int NUM_TABS = 2;
+    enum class Overlay : uint8_t { NONE, MENU, CONFIRM_CLEAR_ALL, DATASET };
 
-    // ── Screen dimensions ────────────────────────────────────────────────
-    static constexpr int SCREEN_W  = 320;
-    static constexpr int SCREEN_H  = 240;
-    static constexpr int TAB_BAR_H = 28;
-    static constexpr int MAX_ROWS  = 20;
+    static constexpr int VISIBLE_COLS = 4;
+    static constexpr int VISIBLE_ROWS = 7;
+    static constexpr int BUF_LEN = 16;
 
-    // ── LVGL objects ─────────────────────────────────────────────────────
-    lv_obj_t*       _screen;
-    ui::StatusBar   _statusBar;
+    // ── LVGL objects (owned by _screen) ──────────────────────────────────
+    lv_obj_t*     _screen = nullptr;
+    ui::StatusBar _statusBar;
+    lv_obj_t*     _tabStrip = nullptr;
+    lv_obj_t*     _table = nullptr;     // Data tab
+    lv_obj_t*     _stats = nullptr;     // Stats tab
+    lv_obj_t*     _overlay = nullptr;
+    lv_obj_t*     _footer = nullptr;
+    lv_timer_t*   _saveTimer = nullptr;
 
-    // Tab bar
-    lv_obj_t*       _tabBar;
-    lv_obj_t*       _tabBtns[NUM_TABS];
-    lv_obj_t*       _tabLabels[NUM_TABS];
+    // ── Navigation / editing ─────────────────────────────────────────────
+    Tab  _tab = Tab::DATA;
+    bool _tabsFocused = false;
+    int  _list = 0, _row = 0;           // focused cell (0-based)
+    int  _left = 0, _top = 0;           // first visible list / row
+    bool _typing = false;
+    char _buf[BUF_LEN + 1] = {};
+    int  _len = 0;
+    Overlay _overlayKind = Overlay::NONE;
+    int  _menuFocus = 0;
+    int  _statsTop = 0;
 
-    // Tab 0: Data editor
-    lv_obj_t*       _dataPanel;
-    lv_obj_t*       _table;
-    lv_obj_t*       _dataHint;
+    // ── Dataset analysed by the Stats tab ────────────────────────────────
+    int _valuesList = 0;                // L1
+    int _freqList = -1;                 // none
+    int _datasetFocus = 0;              // overlay row
 
-    // Tab 1: Results
-    lv_obj_t*       _statsPanel;
-    lv_obj_t*       _statLabels[7];   // mean, median, stddev, min, max, sum, n
+    // ── Summary cache (keyed by the store revision and the dataset) ──────
+    enum class SumStatus : uint8_t { OK, EMPTY, BAD_FREQUENCY };
+    numos::stats::Summary _sum;
+    SumStatus _sumStatus = SumStatus::EMPTY;
+    int  _skipped = 0, _excluded = 0, _badRow = -1;
+    uint32_t _sumRevision = 0;
+    int  _sumValues = -2, _sumFreq = -2;
 
-    // Tab 2: Histogram
-    lv_obj_t*       _graphPanel;
-    lv_obj_t*       _chart;
-    lv_chart_series_t* _chartSeries;
+    // ── Views ────────────────────────────────────────────────────────────
+    void showTab(Tab t);
+    void refreshFooter();
+    void invalidateAll();
+    void scrollIntoView();
+    int  shownRows() const;
 
-    // ── State ────────────────────────────────────────────────────────────
-    Tab             _activeTab;
-    int             _tableRow;        // Focused row in the table (0-based data row)
-    int             _tableCol;        // 0 = Value, 1 = Frequency
-    int             _numRows;         // Number of data rows used
-    bool            _editing;         // Currently editing a cell
+    // ── Data tab ─────────────────────────────────────────────────────────
+    void startTyping(const char* initial);
+    bool editBuffer(const KeyEvent& ev);
+    void commitTyping();
+    void cancelTyping();
+    void moveFocus(int dRow, int dList);
+    void dataChanged();
+    static void saveTimerCb(lv_timer_t* t);
 
-    // Cell edit buffer
-    char            _editBuf[16];
-    int             _editLen;
+    // ── Stats ────────────────────────────────────────────────────────────
+    void ensureSummary();
+    struct Line;
+    int  buildLines(Line* out, int max);
 
-    // Data storage
-    double          _values[MAX_ROWS];
-    double          _freqs[MAX_ROWS];
+    // ── Overlays ─────────────────────────────────────────────────────────
+    void openOverlay(Overlay kind);
+    void closeOverlay();
+    int  menuCount() const;
+    void menuActivate();
+    void keyOverlay(const KeyEvent& ev);
 
-    // Engine
-    StatsEngine     _engine;
-
-    // ── Builders ─────────────────────────────────────────────────────────
-    void createTabBar();
-    void createDataTab();
-    void createStatsTab();
-    void createGraphTab();
-
-    // ── Tab switching ────────────────────────────────────────────────────
-    void switchTab(Tab t);
-    void updateTabStyles();
-
-    // ── Table helpers ────────────────────────────────────────────────────
-    void refreshTable();
-    void highlightCell();
-    void startEdit();
-    void finishEdit();
-    void cancelEdit();
-
-    // ── Computation ──────────────────────────────────────────────────────
-    void recompute();
-    void updateStatsDisplay();
-    void updateHistogram();
-
-    // ── Key handlers per tab ─────────────────────────────────────────────
-    void handleKeyData(const KeyEvent& ev);
-    void handleKeyStats(const KeyEvent& ev);
-    void handleKeyGraph(const KeyEvent& ev);
+    // ── Keys ─────────────────────────────────────────────────────────────
+    void keyTabs(const KeyEvent& ev);
+    void keyData(const KeyEvent& ev);
+    void keyStats(const KeyEvent& ev);
 };

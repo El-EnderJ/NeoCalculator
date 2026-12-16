@@ -14,6 +14,7 @@
 #include "math/stats/StatsAnova.h"
 #include "math/stats/StatsNonParam.h"
 #include "math/stats/StatsPower.h"
+#include "math/stats/StatsRandom.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2740,6 +2741,257 @@ void powerChecks() {
     }
 }
 
+void randomChecks() {
+    { st::Rng r(0u); const uint32_t w[] = {3809008728u, 1133695204u, 53579671u, 2891528803u, 139681546u, 2203266335u};
+      bool ok = true; for (uint32_t x : w) ok = ok && r.next() == x; check(ok, "rng words seed 0"); }
+    { st::Rng r(1u); const uint32_t w[] = {2442144158u, 3238099751u, 3819917871u, 2104621829u, 2021136066u, 4223536128u};
+      bool ok = true; for (uint32_t x : w) ok = ok && r.next() == x; check(ok, "rng words seed 1"); }
+    { st::Rng r(42u); const uint32_t w[] = {2837322924u, 544945897u, 479756282u, 3500138142u, 339756180u, 113173290u};
+      bool ok = true; for (uint32_t x : w) ok = ok && r.next() == x; check(ok, "rng words seed 42"); }
+    { st::Rng r(4294967295u); const uint32_t w[] = {835879718u, 1921286648u, 2356205009u, 1885780724u, 980451116u, 1053911718u};
+      bool ok = true; for (uint32_t x : w) ok = ok && r.next() == x; check(ok, "rng words seed 4294967295"); }
+    { st::Rng r(7u);
+      value("rng uniform 0", r.uniform(), 0.2338277214186818, 0);
+      value("rng uniform 1", r.uniform(), 0.44891458133395923, 0);
+      value("rng uniform 2", r.uniform(), 0.5656696667785289, 0);
+      value("rng uniform 3", r.uniform(), 0.5132114466788618, 0);
+    }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::INTEGER, 1.0, 6.0, 20, -1, 1u, out);
+      check(ok && out.size() == 20, "random int 1 6 seed 1 ok");
+      const double w[] = {3.0, 6.0, 4.0, 6.0, 1.0, 1.0, 5.0, 4.0, 2.0, 3.0, 1.0, 1.0, 2.0, 1.0, 2.0, 3.0, 6.0, 6.0, 6.0, 2.0};
+      bool same = ok; for (int i = 0; ok && i < 20; ++i) same = same && out[i] == w[i];
+      check(same, "random int 1 6 seed 1 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::INTEGER, -5.0, 5.0, 15, -1, 99u, out);
+      check(ok && out.size() == 15, "random int -5 5 seed 99 ok");
+      const double w[] = {2.0, 0.0, 3.0, -5.0, 5.0, -2.0, 0.0, -2.0, -1.0, -4.0, 1.0, -1.0, -1.0, -3.0, -4.0};
+      bool same = ok; for (int i = 0; ok && i < 15; ++i) same = same && out[i] == w[i];
+      check(same, "random int -5 5 seed 99 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::INTEGER, 0.0, 1000000.0, 10, -1, 3u, out);
+      check(ok && out.size() == 10, "random int 0 1000000 seed 3 ok");
+      const double w[] = {714455.0, 600124.0, 470040.0, 997563.0, 543711.0, 430587.0, 882833.0, 170147.0, 867185.0, 467698.0};
+      bool same = ok; for (int i = 0; ok && i < 10; ++i) same = same && out[i] == w[i];
+      check(same, "random int 0 1000000 seed 3 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::UNIFORM, 0.0, 1.0, 12, 3, 5u, out);
+      check(ok && out.size() == 12, "random uni 0 1 seed 5 ok");
+      const double w[] = {0.842, 0.624, 0.472, 0.794, 0.849, 0.412, 0.214, 0.608, 0.968, 0.673, 0.396, 0.444};
+      bool same = ok; for (int i = 0; ok && i < 12; ++i) same = same && out[i] == w[i];
+      check(same, "random uni 0 1 seed 5 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::UNIFORM, -2.5, 7.5, 10, -1, 11u, out);
+      check(ok && out.size() == 10, "random uni -2.5 7.5 seed 11 ok");
+      const double w[] = {-2.4952310369193818, 1.0863466189119544, 0.8837826586820494, 7.1960585630450105, -0.4993278970224746, 1.136006670293658, 6.21846517769613, 3.1636322832913324, 7.307472961207868, -1.15089195840262};
+      bool same = ok; for (int i = 0; ok && i < 10; ++i) same = same && out[i] == w[i];
+      check(same, "random uni -2.5 7.5 seed 11 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::NORMAL, 170.0, 8.0, 20, 1, 2026u, out);
+      check(ok && out.size() == 20, "random norm 170 8 seed 2026 ok");
+      const double w[] = {156.4, 176.2, 172.0, 157.6, 179.9, 170.3, 178.6, 178.1, 172.6, 193.4, 167.3, 163.4, 171.9, 163.4, 170.3, 172.5, 173.4, 158.4, 165.8, 167.9};
+      bool same = ok; for (int i = 0; ok && i < 20; ++i) same = same && out[i] == w[i];
+      check(same, "random norm 170 8 seed 2026 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::NORMAL, 0.0, 1.0, 15, -1, 8u, out);
+      check(ok && out.size() == 15, "random norm 0 1 seed 8 ok");
+      const double w[] = {1.733337510908319, -2.18812807311264, -0.6171307428394958, -0.9888129507212575, -0.6608330165204527, 0.5108888995193152, 1.093848836708557, 0.29936233949931834, 0.8126833065834744, 0.31310171412353666, 0.22613683276919402, -0.8443262188626728, -1.0747933218613033, 0.24842869003380358, 0.4686232907799636};
+      bool same = ok; for (int i = 0; ok && i < 15; ++i) same = same && out[i] == w[i];
+      check(same, "random norm 0 1 seed 8 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::BINOMIAL, 10.0, 0.3, 20, -1, 4u, out);
+      check(ok && out.size() == 20, "random bin 10 0.3 seed 4 ok");
+      const double w[] = {5.0, 2.0, 4.0, 4.0, 2.0, 4.0, 2.0, 3.0, 2.0, 4.0, 3.0, 5.0, 1.0, 3.0, 2.0, 2.0, 2.0, 0.0, 4.0, 2.0};
+      bool same = ok; for (int i = 0; ok && i < 20; ++i) same = same && out[i] == w[i];
+      check(same, "random bin 10 0.3 seed 4 values"); }
+    { st::PsDoubles out; const bool ok = st::randomList(st::RandomKind::BINOMIAL, 1.0, 0.5, 16, -1, 12u, out);
+      check(ok && out.size() == 16, "random bin 1 0.5 seed 12 ok");
+      const double w[] = {1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0};
+      bool same = ok; for (int i = 0; ok && i < 16; ++i) same = same && out[i] == w[i];
+      check(same, "random bin 1 0.5 seed 12 values"); }
+    { st::PsDoubles out; st::randomList(st::RandomKind::NORMAL, 0, 1, 1000, -1, 123u, out);
+      double m = 0, ss = 0; for (double v : out) m += v; m /= 1000; for (double v : out) ss += (v - m) * (v - m);
+      check(std::fabs(m) < 0.1 && std::fabs(std::sqrt(ss / 999) - 1) < 0.1, "normal 1000 mean 0 sd 1"); }
+    { st::PsDoubles out; st::randomList(st::RandomKind::INTEGER, 1, 6, 1000, -1, 77u, out);
+      int c[7] = {}; bool range = true; for (double v : out) { range = range && v >= 1 && v <= 6 && v == std::floor(v); if (range) c[int(v)]++; }
+      bool even = range; for (int k = 1; k <= 6; ++k) even = even && c[k] > 120 && c[k] < 215; check(even, "dice 1000 roughly even"); }
+    { st::PsDoubles out; st::randomList(st::RandomKind::BINOMIAL, 20, 0.25, 1000, -1, 5u, out);
+      double m = 0; for (double v : out) m += v; m /= 1000; check(std::fabs(m - 5) < 0.3, "binomial 20 0.25 mean 5"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::INTEGER, 1.5, 6.0, 10, -1, 1u, out) && out.empty(), "random INTEGER 1.5 6 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::INTEGER, 6.0, 1.0, 10, -1, 1u, out) && out.empty(), "random INTEGER 6 1 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::UNIFORM, 3.0, 3.0, 10, -1, 1u, out) && out.empty(), "random UNIFORM 3 3 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::NORMAL, 0.0, 0.0, 10, -1, 1u, out) && out.empty(), "random NORMAL 0 0 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::NORMAL, 0.0, -1.0, 10, -1, 1u, out) && out.empty(), "random NORMAL 0 -1 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::BINOMIAL, 0.0, 0.5, 10, -1, 1u, out) && out.empty(), "random BINOMIAL 0 0.5 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::BINOMIAL, 1001.0, 0.5, 10, -1, 1u, out) && out.empty(), "random BINOMIAL 1001 0.5 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::BINOMIAL, 10.0, 1.5, 10, -1, 1u, out) && out.empty(), "random BINOMIAL 10 1.5 n=10 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::INTEGER, 1.0, 6.0, 0, -1, 1u, out) && out.empty(), "random INTEGER 1 6 n=0 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::INTEGER, 1.0, 6.0, 1001, -1, 1u, out) && out.empty(), "random INTEGER 1 6 n=1001 refused"); }
+    { st::PsDoubles out; check(!st::randomList(st::RandomKind::INTEGER, 0.0, 2000000000.0, 10, -1, 1u, out) && out.empty(), "random INTEGER 0 2000000000.0 n=10 refused"); }
+    const double src[] = {3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0, 5.0, 3.0};
+    { st::PsDoubles out; const bool ok = st::sampleList(src, 10, 10, false, 1u, out);
+      const double w[] = {5.0, 1.0, 3.0, 9.0, 5.0, 3.0, 1.0, 6.0, 4.0, 2.0};
+      bool same = ok && out.size() == 10; for (int i = 0; same && i < 10; ++i) same = out[i] == w[i];
+      check(same, "sample k=10 replace=False seed=1"); }
+    { st::PsDoubles out; const bool ok = st::sampleList(src, 10, 5, false, 9u, out);
+      const double w[] = {5.0, 6.0, 2.0, 1.0, 1.0};
+      bool same = ok && out.size() == 5; for (int i = 0; same && i < 5; ++i) same = out[i] == w[i];
+      check(same, "sample k=5 replace=False seed=9"); }
+    { st::PsDoubles out; const bool ok = st::sampleList(src, 10, 12, true, 3u, out);
+      const double w[] = {1.0, 3.0, 9.0, 9.0, 5.0, 5.0, 3.0, 3.0, 3.0, 9.0, 4.0, 5.0};
+      bool same = ok && out.size() == 12; for (int i = 0; same && i < 12; ++i) same = out[i] == w[i];
+      check(same, "sample k=12 replace=True seed=3"); }
+    { st::PsDoubles out; const bool ok = st::sampleList(src, 10, 4, true, 31u, out);
+      const double w[] = {1.0, 3.0, 9.0, 1.0};
+      bool same = ok && out.size() == 4; for (int i = 0; same && i < 4; ++i) same = out[i] == w[i];
+      check(same, "sample k=4 replace=True seed=31"); }
+    { st::PsDoubles out; st::sampleList(src, 10, 10, false, 5u, out); std::vector<double> a(out.begin(), out.end()), b(src, src + 10);
+      std::sort(a.begin(), a.end()); std::sort(b.begin(), b.end()); check(a == b, "sample without replacement is a permutation"); }
+    { st::PsDoubles out; check(!st::sampleList(src, 10, 11, false, 1u, out), "sample k > n without replacement refused"); }
+    { st::PsDoubles out; check(st::sampleList(src, 10, 11, true, 1u, out) && out.size() == 11, "sample k > n with replacement"); }
+    const double bx[] = {12.1, 14.3, 9.8, 11.5, 13.0, 15.2, 10.4, 12.8, 11.9, 16.0, 13.7, 12.2};
+    { st::PsDoubles d; const auto b = st::bootstrap(bx, 12, st::BootStat::MEAN, 1000, 0.95, 1u, &d);
+      check(b.ok && d.size() == 1000, "boot mean B=1000 ok");
+    value("boot mean B=1000 est", b.estimate, 12.741666666666667, 1e-12);
+    value("boot mean B=1000 lo", b.lo, 11.832916666666668, 1e-12);
+    value("boot mean B=1000 hi", b.hi, 13.775208333333333, 1e-12);
+    value("boot mean B=1000 se", b.se, 0.51552576460032, 1e-9);
+    value("boot mean B=1000 bias", b.bias, -0.0013416666666667965, 1e-9);
+    value("boot mean B=1000 dist min", d.front(), 11.333333333333334, 1e-12);
+    value("boot mean B=1000 dist max", d.back(), 14.25, 1e-12);
+    }
+    { st::PsDoubles d; const auto b = st::bootstrap(bx, 12, st::BootStat::MEDIAN, 500, 0.9, 2u, &d);
+      check(b.ok && d.size() == 500, "boot median B=500 ok");
+    value("boot median B=500 est", b.estimate, 12.5, 1e-12);
+    value("boot median B=500 lo", b.lo, 11.9, 1e-12);
+    value("boot median B=500 hi", b.hi, 13.652499999999998, 1e-12);
+    value("boot median B=500 se", b.se, 0.5534009986715432, 1e-9);
+    value("boot median B=500 bias", b.bias, 0.07720000000000127, 1e-9);
+    value("boot median B=500 dist min", d.front(), 10.4, 1e-12);
+    value("boot median B=500 dist max", d.back(), 14.75, 1e-12);
+    }
+    { st::PsDoubles d; const auto b = st::bootstrap(bx, 12, st::BootStat::SD, 2000, 0.95, 3u, &d);
+      check(b.ok && d.size() == 2000, "boot sd B=2000 ok");
+    value("boot sd B=2000 est", b.estimate, 1.8382097680937153, 1e-12);
+    value("boot sd B=2000 lo", b.lo, 1.0819384950995754, 1e-12);
+    value("boot sd B=2000 hi", b.hi, 2.31824736209691, 1e-12);
+    value("boot sd B=2000 se", b.se, 0.3138117327098423, 1e-9);
+    value("boot sd B=2000 bias", b.bias, -0.09613274786574988, 1e-9);
+    value("boot sd B=2000 dist min", d.front(), 0.6227991553292183, 1e-12);
+    value("boot sd B=2000 dist max", d.back(), 2.6686167112410786, 1e-12);
+    }
+    { st::PsDoubles d; const auto b = st::bootstrap(bx, 12, st::BootStat::MEAN, 10, 0.99, 4u, &d);
+      check(b.ok && d.size() == 10, "boot mean B=10 ok");
+    value("boot mean B=10 est", b.estimate, 12.741666666666667, 1e-12);
+    value("boot mean B=10 lo", b.lo, 12.342041666666667, 1e-12);
+    value("boot mean B=10 hi", b.hi, 13.531624999999998, 1e-12);
+    value("boot mean B=10 se", b.se, 0.39924794270363634, 1e-9);
+    value("boot mean B=10 bias", b.bias, 0.04416666666666558, 1e-9);
+    value("boot mean B=10 dist min", d.front(), 12.341666666666667, 1e-12);
+    value("boot mean B=10 dist max", d.back(), 13.549999999999999, 1e-12);
+    }
+    { const auto b = st::bootstrap(bx, 12, st::BootStat::MEAN, 10000, 0.95, 9u, nullptr);
+      check(std::fabs(b.se - 0.508054340561089) < 0.03, "boot se near plug-in s/sqrt(n)"); }
+    check(!st::bootstrap(bx, 1, st::BootStat::MEAN, 100, 0.95, 1u, nullptr).ok, "boot n=1 refused");
+    check(!st::bootstrap(bx, 12, st::BootStat::MEAN, 9, 0.95, 1u, nullptr).ok, "boot B=9 refused");
+    check(!st::bootstrap(bx, 12, st::BootStat::MEAN, 10001, 0.95, 1u, nullptr).ok, "boot B=10001 refused");
+    check(!st::bootstrap(bx, 12, st::BootStat::MEAN, 100, 1.0, 1u, nullptr).ok, "boot level 1 refused");
+    { double v[] = {5.0}; value("median stat [5.0]", st::bootStatistic(st::BootStat::MEDIAN, v, 1), 5.0); }
+    { double v[] = {3.0, 1.0}; value("median stat [3.0, 1.0]", st::bootStatistic(st::BootStat::MEDIAN, v, 2), 2.0); }
+    { double v[] = {4.0, 1.0, 3.0, 2.0}; value("median stat [4.0, 1.0, 3.0, 2.0]", st::bootStatistic(st::BootStat::MEDIAN, v, 4), 2.5); }
+    { double v[] = {7.0, 1.0, 5.0, 3.0, 9.0}; value("median stat [7.0, 1.0, 5.0, 3.0, 9.0]", st::bootStatistic(st::BootStat::MEDIAN, v, 5), 5.0); }
+    const double pa[] = {24.0, 27.5, 22.1, 30.2, 26.8, 25.4, 28.9};
+    const double pb[] = {21.3, 23.8, 20.5, 24.9, 22.2, 19.8};
+    { st::PsDoubles d; const auto r = st::permutationTest(pa, 7, pb, 6, st::Tail::TWO, 1000, 1u, &d);
+      check(r.ok && d.size() == 1000, "perm two ok");
+    value("perm two observed", r.observed, 4.330952380952382, 1e-12);
+      check(r.hits == 21, "perm two hits 21");
+    value("perm two p", r.p, 0.02197802197802198, 1e-12);
+    value("perm two dist min", d.front(), -5.326190476190476, 1e-9);
+    value("perm two dist max", d.back(), 5.19761904761905, 1e-9);
+    }
+    { st::PsDoubles d; const auto r = st::permutationTest(pa, 7, pb, 6, st::Tail::GREATER, 2000, 2u, &d);
+      check(r.ok && d.size() == 2000, "perm greater ok");
+    value("perm greater observed", r.observed, 4.330952380952382, 1e-12);
+      check(r.hits == 14, "perm greater hits 14");
+    value("perm greater p", r.p, 0.0074962518740629685, 1e-12);
+    value("perm greater dist min", d.front(), -5.326190476190476, 1e-9);
+    value("perm greater dist max", d.back(), 4.857142857142854, 1e-9);
+    }
+    { st::PsDoubles d; const auto r = st::permutationTest(pa, 7, pb, 6, st::Tail::LESS, 500, 3u, &d);
+      check(r.ok && d.size() == 500, "perm less ok");
+    value("perm less observed", r.observed, 4.330952380952382, 1e-12);
+      check(r.hits == 500, "perm less hits 500");
+    value("perm less p", r.p, 1.0, 1e-12);
+    value("perm less dist min", d.front(), -4.830952380952379, 1e-9);
+    value("perm less dist max", d.back(), 3.866666666666667, 1e-9);
+    }
+    { const auto r = st::permutationTest(pa, 7, pb, 6, st::Tail::TWO, 10000, 77u, nullptr);
+      check(std::fabs(r.p - 0.011655011655011656) < 0.006, "perm two-sided near the exact p 0.01166"); }
+    { const double t1[] = {1, 2, 3}, t2[] = {1, 2, 3}; const auto r = st::permutationTest(t1, 3, t2, 3, st::Tail::TWO, 100, 1u, nullptr);
+      check(r.ok && r.hits == 100 && r.p == 1.0, "perm identical groups p 1"); }
+    check(!st::permutationTest(pa, 1, pb, 6, st::Tail::TWO, 100, 1u, nullptr).ok, "perm n1=1 refused");
+    { const double x[] = {0.0, 1.0, 2.0, 3.0}, p[] = {0.1, 0.3, 0.4, 0.2};
+      const auto r = st::discreteRV(x, p, 4); check(r.error == st::DiscreteError::NONE, "rv [0, 1, 2, 3] ok");
+    value("rv [0, 1, 2, 3] sumP", r.sumP, 1.0, 1e-12);
+    value("rv [0, 1, 2, 3] mean", r.mean, 1.7000000000000002, 1e-12);
+    value("rv [0, 1, 2, 3] var", r.var, 0.8099999999999996, 1e-12);
+    value("rv [0, 1, 2, 3] sd", r.sd, 0.8999999999999998, 1e-12);
+    value("rv [0, 1, 2, 3] E(X^2)", r.ex2, 3.7, 1e-12);
+    value("rv [0, 1, 2, 3] median", r.median, 2.0, 1e-12);
+    value("rv [0, 1, 2, 3] mode", r.mode, 2.0, 1e-12);
+    value("rv [0, 1, 2, 3] min", r.min, 0.0, 1e-12);
+    value("rv [0, 1, 2, 3] max", r.max, 3.0, 1e-12);
+    }
+    { const double x[] = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0}, p[] = {0.16666666666666666, 0.16666666666666666, 0.16666666666666666, 0.16666666666666666, 0.16666666666666666, 0.16666666666666666};
+      const auto r = st::discreteRV(x, p, 6); check(r.error == st::DiscreteError::NONE, "rv [1, 2, 3, 4, 5, 6] ok");
+    value("rv [1, 2, 3, 4, 5, 6] sumP", r.sumP, 1.0, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] mean", r.mean, 3.5, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] var", r.var, 2.916666666666666, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] sd", r.sd, 1.707825127659933, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] E(X^2)", r.ex2, 15.166666666666666, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] median", r.median, 3.0, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] mode", r.mode, 1.0, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] min", r.min, 1.0, 1e-12);
+    value("rv [1, 2, 3, 4, 5, 6] max", r.max, 6.0, 1e-12);
+    }
+    { const double x[] = {10.0, -5.0, 0.0}, p[] = {0.25, 0.5, 0.25};
+      const auto r = st::discreteRV(x, p, 3); check(r.error == st::DiscreteError::NONE, "rv [10, -5, 0] ok");
+    value("rv [10, -5, 0] sumP", r.sumP, 1.0, 1e-12);
+    value("rv [10, -5, 0] mean", r.mean, 0.0, 1e-12);
+    value("rv [10, -5, 0] var", r.var, 37.5, 1e-12);
+    value("rv [10, -5, 0] sd", r.sd, 6.123724356957945, 1e-12);
+    value("rv [10, -5, 0] E(X^2)", r.ex2, 37.5, 1e-12);
+    value("rv [10, -5, 0] median", r.median, -5.0, 1e-12);
+    value("rv [10, -5, 0] mode", r.mode, -5.0, 1e-12);
+    value("rv [10, -5, 0] min", r.min, -5.0, 1e-12);
+    value("rv [10, -5, 0] max", r.max, 10.0, 1e-12);
+    }
+    { const double x[] = {2.0, 4.0, 6.0, 8.0}, p[] = {0.4, 0.1, 0.1, 0.4};
+      const auto r = st::discreteRV(x, p, 4); check(r.error == st::DiscreteError::NONE, "rv [2, 4, 6, 8] ok");
+    value("rv [2, 4, 6, 8] sumP", r.sumP, 1.0, 1e-12);
+    value("rv [2, 4, 6, 8] mean", r.mean, 5.0, 1e-12);
+    value("rv [2, 4, 6, 8] var", r.var, 7.400000000000006, 1e-12);
+    value("rv [2, 4, 6, 8] sd", r.sd, 2.72029410174709, 1e-12);
+    value("rv [2, 4, 6, 8] E(X^2)", r.ex2, 32.4, 1e-12);
+    value("rv [2, 4, 6, 8] median", r.median, 4.0, 1e-12);
+    value("rv [2, 4, 6, 8] mode", r.mode, 2.0, 1e-12);
+    value("rv [2, 4, 6, 8] min", r.min, 2.0, 1e-12);
+    value("rv [2, 4, 6, 8] max", r.max, 8.0, 1e-12);
+    }
+    { const double x[] = {0.0, 1.0, 2.0}, p[] = {0.333, 0.333, 0.333};
+      const auto r = st::discreteRV(x, p, 3); check(r.error == st::DiscreteError::NONE, "rv [0, 1, 2] ok");
+    value("rv [0, 1, 2] sumP", r.sumP, 0.9990000000000001, 1e-12);
+    value("rv [0, 1, 2] mean", r.mean, 1.0, 1e-12);
+    value("rv [0, 1, 2] var", r.var, 0.6666666666666665, 1e-12);
+    value("rv [0, 1, 2] sd", r.sd, 0.8164965809277259, 1e-12);
+    value("rv [0, 1, 2] E(X^2)", r.ex2, 1.6666666666666665, 1e-12);
+    value("rv [0, 1, 2] median", r.median, 1.0, 1e-12);
+    value("rv [0, 1, 2] mode", r.mode, 0.0, 1e-12);
+    value("rv [0, 1, 2] min", r.min, 0.0, 1e-12);
+    value("rv [0, 1, 2] max", r.max, 2.0, 1e-12);
+    }
+    { const double x[] = {1, 2}, p[] = {0.5, -0.1}; const auto r = st::discreteRV(x, p, 2);
+      check(r.error == st::DiscreteError::NEGATIVE && r.badIndex == 1, "rv negative p row 2"); }
+    { const double x[] = {1, 2}, p[] = {1.2, 0.3}; const auto r = st::discreteRV(x, p, 2);
+      check(r.error == st::DiscreteError::ABOVE_ONE && r.badIndex == 0, "rv p above 1 row 1"); }
+    { const double x[] = {1, 2}, p[] = {0.5, 0.4}; check(st::discreteRV(x, p, 2).error == st::DiscreteError::SUM, "rv sum 0.9 refused"); }
+    { const double x[] = {1, 2}, p[] = {0.5, 0.505}; check(st::discreteRV(x, p, 2).error == st::DiscreteError::NONE, "rv sum 1.005 accepted"); }
+    check(st::discreteRV(nullptr, nullptr, 0).error == st::DiscreteError::EMPTY, "rv empty");
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -2755,6 +3007,7 @@ int main() {
     anovaChecks();
     nonParamChecks();
     powerChecks();
+    randomChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

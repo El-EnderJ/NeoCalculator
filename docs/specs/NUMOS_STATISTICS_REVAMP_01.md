@@ -90,6 +90,7 @@ was. Conventions are fixed and documented in the code:
 | 3 | Stats tab: all summaries, shape, Shapiro-Wilk, Lilliefors (KS), Levene, Bartlett, correlation (Pearson, Spearman), covariance | scipy / statsmodels |
 | 4 | Tests: z and t (1, 2 samples, pooled, Welch, paired), proportions (1, 2), variance (χ², F), χ² goodness of fit, independence, homogeneity, Fisher exact, one- and two-way ANOVA, Tukey HSD, Bonferroni, shaded curves | scipy / statsmodels |
 | 5 | Sign, Wilcoxon signed-rank, Mann-Whitney U, Kruskal-Wallis; power and sample size | scipy / statsmodels |
+| 6 | Seeded random lists and sampling, bootstrap interval, permutation test, discrete random variable; closing pass and CI | Python port of the generator + scipy |
 
 Every phase: Spanish strings, emulator flows with asserts, the LVGL pool probe,
 a device run, and no golden re-blessed without the owner's review.
@@ -505,3 +506,45 @@ search, the effect against `brentq`, invalid inputs. Emulator flow
 `statistics_power5b_flow` (128 asserts: all four designs, the three solve
 modes, tails, every error, Spanish). The 4A–5A flows walk past the new
 entries.
+
+## 18. Phase 6 results: simulation, resampling, random variables, closing pass
+
+- **Random lists** (list menu → "Fill with random values", item 3 of 8):
+  whole numbers from a to b, uniform between a and b, normal (μ, σ), binomial
+  (n ≤ 1000, p), or a sample of another list with or without replacement.
+  Up to 1000 values; uniform and normal round to 0–6 decimals. Every fill takes
+  a seed (0 … 4294967295) and raises it by 1 afterwards, so the same seed
+  gives the same list on every calculator and in the emulator.
+- **Generator** (`StatsRandom`): xoshiro128** seeded through splitmix32;
+  uniform from 53 random bits; whole numbers by rejection (no modulo bias);
+  normal by the Marsaglia polar method, one value per call; binomial as a sum
+  of Bernoulli trials; sampling by a partial Fisher–Yates on 16-bit indices.
+  Buffers are PSRAM vectors.
+- **Random variable** (4th dataset mode): outcomes X and probabilities P(X) in
+  two lists. Stats gives the count, ΣP, E(X), median (smallest x with
+  F ≥ ½), the most likely x, Var(X), σ, E(X²), min and max. ΣP within 0.01 of
+  1 is accepted and normalized, with a note when it is not exactly 1; further
+  off, a negative p or a p above 1 stops with a message. Graph draws the
+  distribution as bars at each outcome; the trace reads P(X = x) and
+  P(X ≤ x).
+- **Resampling** (Tests, new group): a bootstrap percentile interval for the
+  mean, median or SD (B from 10 to 10 000, NumPy's linear percentile, SE with
+  ddof 1, bias = mean of the resamples − estimate), and a permutation test for
+  two means (p = (hits + 1)/(B + 1), two-sided counts |d| ≥ |observed|). Both
+  draw the histogram of the resampled statistic with the interval or the
+  extreme bars shaded. B × n is capped at 2 000 000 so that the device stays
+  responsive.
+
+Closing pass: the method note is one line; the statistic label on the
+resampling and test curves keeps clear of the scrollbar. CI runs the engine
+host checks before the emulator build and every `statistics_*` /
+`regression_*` flow after it (assert-only, no goldens, with
+`NUMOS_UI_BOUNDS`).
+
+Checks: 164 more host checks (1696 in all) against an independent Python port
+of the generator and scipy (bootstrap and permutation statistics on the same
+draws, the random-variable moments, every invalid input). Emulator flow
+`statistics_sim6_flow` (212 asserts: the five fill kinds and their errors,
+the random variable and its bad-ΣP path, bootstrap for the three statistics,
+permutation with two tails, Spanish). The list-menu and test-list flows walk
+past the new entries.

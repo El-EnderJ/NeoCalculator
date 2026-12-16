@@ -291,7 +291,8 @@ assert_statistics overlay list-menu
 key down
 key down
 key down
-assert_statistics menu-focus 4
+key down
+assert_statistics menu-focus 5
 key exe
 assert_statistics overlay none
 assert_statistics cell 1 1 100

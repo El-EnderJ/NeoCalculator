@@ -50,11 +50,11 @@ enum TStr : int {
     T_NAME_Z1, T_NAME_T1, T_NAME_Z2, T_NAME_T2, T_NAME_PAIRED, T_NAME_PROP1, T_NAME_PROP2, T_NAME_VAR1, T_NAME_VAR2,
     T_NAME_GOF, T_NAME_INDEP, T_NAME_HOMOG, T_NAME_FISHER, T_NAME_ANOVA1, T_NAME_ANOVA2,
     T_NAME_SIGN, T_NAME_WILCOXON, T_NAME_MWU, T_NAME_KRUSKAL,
-    T_NAME_PW_T1, T_NAME_PW_T2, T_NAME_PW_PROP1, T_NAME_PW_PROP2,
+    T_NAME_PW_T1, T_NAME_PW_T2, T_NAME_PW_PROP1, T_NAME_PW_PROP2, T_NAME_BOOT, T_NAME_PERM,
     T_DESC_Z1, T_DESC_T1, T_DESC_Z2, T_DESC_T2, T_DESC_PAIRED, T_DESC_PROP1, T_DESC_PROP2, T_DESC_VAR1, T_DESC_VAR2,
     T_DESC_GOF, T_DESC_INDEP, T_DESC_HOMOG, T_DESC_FISHER, T_DESC_ANOVA1, T_DESC_ANOVA2,
     T_DESC_SIGN, T_DESC_WILCOXON, T_DESC_MWU, T_DESC_KRUSKAL,
-    T_DESC_PW_T1, T_DESC_PW_T2, T_DESC_PW_PROP1, T_DESC_PW_PROP2,
+    T_DESC_PW_T1, T_DESC_PW_T2, T_DESC_PW_PROP1, T_DESC_PW_PROP2, T_DESC_BOOT, T_DESC_PERM,
     T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_HEAD_COUNTS, T_HEAD_ANOVA, T_HEAD_NONPARAM, T_HEAD_POWER, T_LIST_TITLE, T_INPUTS_TITLE,
     T_F_DATA, T_LISTS, T_SUMMARY, T_F_SAMPLE, T_F_FREQ, T_F_MEAN, T_F_SD, T_F_N, T_F_SIGMA, T_F_X, T_F_H0, T_F_H1,
     T_F_VARIANCES, T_UNEQUAL, T_EQUAL, T_F_ALPHA, T_NONE, T_EXPLAIN_PAIRED, T_EXPLAIN_PROP,
@@ -93,6 +93,11 @@ enum TStr : int {
     T_EXPLAIN_PW_T2, T_EXPLAIN_PW_PROP2, T_PW_H0_PROP, T_PW_TRUE_PROP, T_PW_AT_N,
     T_E_PW_BAD_N, T_E_PW_BAD_POWER, T_E_PW_BAD_P, T_E_PW_NO_EFFECT, T_E_PW_WRONG_SIDE, T_E_PW_TOO_BIG,
     T_E_PW_UNREACHABLE,
+    // Resampling (phase 6).
+    T_HEAD_RESAMPLE, T_F_STAT, T_STAT_MEAN, T_STAT_MEDIAN, T_STAT_SD, T_EST_MEAN, T_EST_MEDIAN, T_EST_SD,
+    T_F_RESAMPLES, T_F_SEED, T_EXPLAIN_BOOT, T_EXPLAIN_PERM, T_BOOT_INTERVAL, T_BOOT_SE, T_BOOT_BIAS, T_RESAMPLES,
+    T_SEED, T_METHOD_BOOT, T_METHOD_PERMT, T_AS_EXTREME, T_OBS_DIFF, T_DIFF_SHORT, T_E_RS_B, T_E_RS_SEED,
+    T_E_RS_WORK,
     T_COUNT
 };
 
@@ -121,6 +126,8 @@ const TText TT[T_COUNT] = {
     {"2-sample t", "t de 2 muestras"},
     {"1-proportion z", "z de 1 proporci\xC3\xB3n"},
     {"2-proportion z", "z de 2 proporciones"},
+    {"Bootstrap interval", "Intervalo bootstrap"},
+    {"Permutation test", "Prueba de permutaci\xC3\xB3n"},
     {"a mean, \xCF\x83 known", "una media, \xCF\x83 conocida"},
     {"a mean", "una media"},
     {"two means, \xCF\x83 known", "dos medias, \xCF\x83 conocidas"},
@@ -144,6 +151,8 @@ const TText TT[T_COUNT] = {
     {"two means, n each", "dos medias, n cada una"},
     {"a proportion", "una proporci\xC3\xB3n"},
     {"two proportions, n each", "dos prop., n cada una"},
+    {"a resampled interval", "intervalo por remuestreo"},
+    {"two means, shuffled", "dos medias, barajadas"},
     {"Means", "Medias"},
     {"Proportions", "Proporciones"},
     {"Variances", "Varianzas"},
@@ -376,6 +385,31 @@ const TText TT[T_COUNT] = {
     {"The effect points away from H\xE2\x82\x81.", "El efecto va en contra de H\xE2\x82\x81."},
     {"Over 10 000 000 per group would be needed.", "Har\xC3\xAD" "an falta m\xC3\xA1s de 10 000 000 por grupo."},
     {"No effect reaches that power with this n.", "Ning\xC3\xBAn efecto da esa potencia con este n."},
+    {"Resampling", "Remuestreo"},
+    {"Statistic", "Estad\xC3\xADstico"},
+    {"mean", "media"},
+    {"median", "mediana"},
+    {"SD", "desv. t\xC3\xADpica"},
+    {"Sample mean", "Media muestral"},
+    {"Sample median", "Mediana muestral"},
+    {"Sample SD", "Desv. t\xC3\xADpica muestral"},
+    {"Resamples B", "Remuestras B"},
+    {"Seed", "Semilla"},
+    {"Resamples the list with replacement, B times.", "Remuestrea la lista con reemplazo, B veces."},
+    {"Shuffles which list each value belongs to, B times.", "Reparte los valores entre las listas al azar, B veces."},
+    {"%s %% interval for the %s", "Intervalo del %s %% para la %s"},
+    {"Bootstrap SE", "EE bootstrap"},
+    {"Bias", "Sesgo"},
+    {"Resamples", "Remuestras"},
+    {"Seed", "Semilla"},
+    {"Percentile interval from %d resamples.", "Intervalo de percentiles con %d remuestras."},
+    {"p = (hits + 1) / (B + 1) from random shuffles.", "p = (aciertos + 1) / (B + 1) de barajados al azar."},
+    {"As extreme or more", "Igual o m\xC3\xA1s extremas"},
+    {"Observed difference", "Diferencia observada"},
+    {"difference", "diferencia"},
+    {"B: a whole number from 10 to 10000.", "B: un entero de 10 a 10000."},
+    {"Seed: a whole number from 0 to 4294967295.", "Semilla: un entero de 0 a 4294967295."},
+    {"B \xC3\x97 n is over 2 000 000: use fewer resamples.", "B \xC3\x97 n supera 2 000 000: usa menos remuestras."},
 };
 
 const char* tt(TStr s) { return spanish() ? TT[s].es : TT[s].en; }
@@ -413,7 +447,8 @@ enum TestError : int {
     E_NOT_2X2, E_TOO_BIG, E_BAD_CELLS,
     E_FEW_GROUPS, E_EMPTY_GROUP, E_FEW_LEVELS, E_SAME_FACTOR, E_EMPTY_COMBO, E_UNBALANCED, E_NO_ERROR_DF,
     E_ALL_AT_H0, E_ALL_EQUAL, E_TOO_MANY,
-    E_PW_BAD_N, E_PW_BAD_POWER, E_PW_BAD_P, E_PW_NO_EFFECT, E_PW_WRONG_SIDE, E_PW_TOO_BIG, E_PW_UNREACHABLE
+    E_PW_BAD_N, E_PW_BAD_POWER, E_PW_BAD_P, E_PW_NO_EFFECT, E_PW_WRONG_SIDE, E_PW_TOO_BIG, E_PW_UNREACHABLE,
+    E_RS_BAD_B, E_RS_BAD_SEED, E_RS_WORK
 };
 const char* const ERROR_KEYS[] = {"none",      "text",       "few",    "few",       "bad-frequency", "need-numbers",
                                   "no-spread", "bad-counts", "bad-p0", "bad-sigma", "bad-alpha",     "no-pairs",
@@ -422,25 +457,27 @@ const char* const ERROR_KEYS[] = {"none",      "text",       "few",    "few",   
                                   "too-big",    "bad-cells",  "few-groups",  "empty-group", "few-levels",
                                   "same-factor", "empty-combo", "unbalanced", "no-error-df",
                                   "all-at-h0", "all-equal", "too-many",
-                                  "bad-n", "bad-power", "bad-p", "no-effect", "wrong-side", "too-big-n", "unreachable"};
+                                  "bad-n", "bad-power", "bad-p", "no-effect", "wrong-side", "too-big-n", "unreachable",
+                                  "bad-b", "bad-seed", "too-much-work"};
 
 // By StatisticsApp::TestKind (Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2,
 // GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2, SIGN, WILCOXON, MWU, KRUSKAL).
 const char* const TEST_KEYS[] = {"z1",    "t1",   "z2",    "t2",    "paired", "prop1",  "prop2", "var1",
                                  "var2",  "gof",  "indep", "homog", "fisher", "anova1", "anova2",
-                                 "sign",  "wilcoxon", "mwu", "kruskal", "pw-t1", "pw-t2", "pw-prop1", "pw-prop2"};
+                                 "sign",  "wilcoxon", "mwu", "kruskal", "pw-t1", "pw-t2", "pw-prop1", "pw-prop2",
+                                 "boot",  "perm"};
 // Non-parametric: the statistic on the curve (normal approximation: z; Kruskal–Wallis: H).
 const char* const STAT_SYMBOLS[] = {"z", "t", "z", "t", "t", "z", "z", "\xCF\x87\xC2\xB2", "F",
                                     "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "OR", "F", "F",
-                                    "S+", "z", "z", "H", "", "", "", ""};
+                                    "S+", "z", "z", "H", "", "", "", "", "", ""};
 // What the interval is for.
 const char* const PARAMS[] = {"\xCE\xBC", "\xCE\xBC", "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" "d", "p",
                               "p" SUB1 " \xE2\x88\x92 p" SUB2, "\xCF\x83\xC2\xB2", "\xCF\x83" SUB1 "\xC2\xB2/\xCF\x83" SUB2 "\xC2\xB2",
-                              "", "", "", "", "", "", "", "", "", "", "", "", "", ""};
+                              "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""};
 // The parameter in H0 / H1: one sample against a number, two samples against each other.
 const char* const H_ONE[] = {"\xCE\xBC", "\xCE\xBC", nullptr, nullptr, "\xCE\xBC" "d", "p", nullptr, "\xCF\x83", nullptr,
                              nullptr, nullptr, nullptr, "OR", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                             nullptr, nullptr, nullptr, nullptr};
+                             nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
 const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2},
@@ -463,7 +500,9 @@ const char* const H_TWO[][2] = {{"", ""},
                                 {"\xCE\xBC", "\xCE\xBC\xE2\x82\x80"},
                                 {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2},
                                 {"p", "p\xE2\x82\x80"},
-                                {"p" SUB1, "p" SUB2}};
+                                {"p" SUB1, "p" SUB2},
+                                {"", ""},
+                                {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2}};
 
 // By StatisticsApp::TestField.
 const char* const FIELD_KEYS[] = {"source", "list1",   "freq1",  "list2",  "freq2",  "mean1",  "sd1",  "n1",
@@ -472,7 +511,7 @@ const char* const FIELD_KEYS[] = {"source", "list1",   "freq1",  "list2",  "freq
                                   "obs",    "expected", "cats",  "table",  "rowvar", "colvar", "tfreq", "from",
                                   "to",     "a",       "b",      "c",      "d",      "groups-from", "values",
                                   "factor-a", "factor-b", "compare", "np-data",
-                                  "solve", "delta", "sd", "n", "power", "pa", "pb"};
+                                  "solve", "delta", "sd", "n", "power", "pa", "pb", "statistic", "resamples", "seed"};
 
 // "μ ≠ 5", "μ₁ = μ₂": H0 (alternative false) or H1 for tail 0 (≠), 1 (<), 2 (>).
 // `one` / `a`, `b`: names in place of the table's (the median; two lists).
@@ -493,7 +532,8 @@ const PickRow PICK_ROWS[] = {{T_HEAD_MEANS, -1}, {-1, 0}, {-1, 1}, {-1, 2}, {-1,
                              {T_HEAD_COUNTS, -1}, {-1, 9}, {-1, 10}, {-1, 11}, {-1, 12},
                              {T_HEAD_ANOVA, -1}, {-1, 13}, {-1, 14},
                              {T_HEAD_NONPARAM, -1}, {-1, 15}, {-1, 16}, {-1, 17}, {-1, 18},
-                             {T_HEAD_POWER, -1}, {-1, 19}, {-1, 20}, {-1, 21}, {-1, 22}};
+                             {T_HEAD_POWER, -1}, {-1, 19}, {-1, 20}, {-1, 21}, {-1, 22},
+                             {T_HEAD_RESAMPLE, -1}, {-1, 23}, {-1, 24}};
 constexpr int NUM_PICK_ROWS = sizeof(PICK_ROWS) / sizeof(PICK_ROWS[0]);
 constexpr int PICK_PITCH = ITEM_H + 1;
 constexpr int PICK_VISIBLE = (CONTENT_H - ITEM_Y0) / PICK_PITCH;     // 7
@@ -533,6 +573,11 @@ constexpr int MAX_PAIR_LINES = 26;
 constexpr int MAX_GROUP_LINES = 24;
 // Non-parametric: values at most (frequencies counted).
 constexpr size_t MAX_NP_VALUES = 5000;
+// Resampling: at most this many values drawn in all (B × n), so the
+// calculator answers in about a second.
+constexpr double MAX_RS_WORK = 2e6;
+constexpr int RS_BINS = 30;
+constexpr uint32_t RS_BAR = 0xEDEDED;
 
 using DVec = std::vector<double, cas::PSRAMAllocator<double>>;   // StatisticsApp::PsVec<double>
 
@@ -613,7 +658,7 @@ int resultsMaxTop(int lines, bool curve) {
 
 bool StatisticsApp::testNumberField(TestField f) {
     return (f >= TF_MEAN1 && f <= TF_SIGMA0) || f == TF_ALPHA || (f >= TF_CA && f <= TF_CD) ||
-           (f >= TF_PW_DELTA && f <= TF_PW_PB);
+           (f >= TF_PW_DELTA && f <= TF_PW_PB) || f == TF_RS_B || f == TF_RS_SEED;
 }
 
 double StatisticsApp::testDefault(TestField f) {
@@ -628,21 +673,25 @@ double StatisticsApp::testDefault(TestField f) {
         case TF_PW_POWER: return 0.8;
         case TF_PW_PA: return 0.5;
         case TF_PW_PB: return 0.6;
+        case TF_RS_B: return 1000.0;
+        case TF_RS_SEED: return 1.0;
         default: return NAN;
     }
 }
 
 std::string StatisticsApp::testName(TestKind k) const {
     const std::string name = tt(static_cast<TStr>(T_NAME_Z1 + static_cast<int>(k)));
-    return k >= TestKind::PW_T1 ? ttf(T_POWER_PREFIX, name) : name;
+    return k >= TestKind::PW_T1 && k <= TestKind::PW_PROP2 ? ttf(T_POWER_PREFIX, name) : name;
 }
 
-bool StatisticsApp::testPower() const { return _test >= TestKind::PW_T1; }
+bool StatisticsApp::testPower() const { return _test >= TestKind::PW_T1 && _test <= TestKind::PW_PROP2; }
+
+bool StatisticsApp::testResample() const { return _test == TestKind::BOOT || _test == TestKind::PERM; }
 
 bool StatisticsApp::testTwoSamples() const {
     switch (_test) {
         case TestKind::Z2: case TestKind::T2: case TestKind::PAIRED: case TestKind::PROP2: case TestKind::VAR2:
-        case TestKind::MWU: return true;
+        case TestKind::MWU: case TestKind::PERM: return true;
         case TestKind::SIGN: case TestKind::WILCOXON: return _npPaired;
         default: return false;
     }
@@ -661,17 +710,19 @@ bool StatisticsApp::testCurve() const {
     // Non-parametric: only an approximation has a curve (exact p: none).
     if (testNonParam()) return _rank.method == st::RankMethod::NORMAL || _rank.method == st::RankMethod::CHI2;
     if (testPower()) return _pwCurveCount > 1;
+    if (testResample()) return _rsDist.size() > 1;
     return true;
 }
 
 bool StatisticsApp::testAnova() const { return _test == TestKind::ANOVA1 || _test == TestKind::ANOVA2; }
 
 bool StatisticsApp::testRightTailOnly() const {
-    return (testCounts() && _test != TestKind::FISHER) || testAnova() || _test == TestKind::KRUSKAL;
+    return (testCounts() && _test != TestKind::FISHER) || testAnova() || _test == TestKind::KRUSKAL ||
+           _test == TestKind::BOOT;   // an interval: no H₁
 }
 
 bool StatisticsApp::testUsesLists() const {
-    if (_test == TestKind::PAIRED) return true;
+    if (_test == TestKind::PAIRED || testResample()) return true;
     if (_test == TestKind::PROP1 || _test == TestKind::PROP2) return false;
     return !_testSummary;
 }
@@ -715,6 +766,10 @@ int StatisticsApp::testFields(TestField* out) const {
             add(TF_MU0);
             break;
         case TestKind::MWU: add(TF_LIST1); add(TF_FREQ1); add(TF_LIST2); add(TF_FREQ2); break;
+        case TestKind::BOOT:
+            add(TF_LIST1); add(TF_FREQ1); add(TF_RS_STAT); add(TF_RS_B); add(TF_RS_SEED); add(TF_ALPHA);
+            return n;
+        case TestKind::PERM: add(TF_LIST1); add(TF_LIST2); add(TF_RS_B); add(TF_RS_SEED); break;
         case TestKind::PW_T1: case TestKind::PW_T2: case TestKind::PW_PROP1: case TestKind::PW_PROP2: {
             const bool t = _test == TestKind::PW_T1 || _test == TestKind::PW_T2;
             add(TF_PW_SOLVE);
@@ -857,6 +912,7 @@ void StatisticsApp::ensureTests() {
     if (testAnova()) { ensureAnova(); return; }
     if (testNonParam()) { ensureNonParam(); return; }
     if (testPower()) { ensurePower(); return; }
+    if (testResample()) { ensureResample(); return; }
     auto fail = [&](int e, int list = -1) { _testError = e; _testErrorList = list; };
     auto num = [&](TestField f) { return _testNum[f]; };
     const bool two = testTwoSamples();
@@ -1168,6 +1224,7 @@ int StatisticsApp::buildTestLines(Line* out, int max) {
     if (testAnova()) return buildAnovaLines(out, max);
     if (testNonParam()) return buildNonParamLines(out, max);
     if (testPower()) return buildPowerLines(out, max);
+    if (testResample()) return buildResampleLines(out, max);
     const ListStore& s = ListStore::instance();
     int n = 0;
     auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
@@ -2180,6 +2237,219 @@ void StatisticsApp::drawPowerCurve(lv_layer_t* layer, int X, int Y, int W, int H
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// Resampling (phase 6): a bootstrap interval, a permutation test
+// ════════════════════════════════════════════════════════════════════════════
+
+void StatisticsApp::ensureResample() {
+    auto fail = [&](int e, int list = -1) { _testError = e; _testErrorList = list; };
+    _boot = st::BootResult();
+    _perm = st::PermResult();
+    _rsDist.clear();
+    _rsMean[0] = _rsMean[1] = NAN;
+    const double alpha = _testNum[TF_ALPHA], b = _testNum[TF_RS_B], seed = _testNum[TF_RS_SEED];
+    if (!std::isfinite(alpha) || !std::isfinite(b) || !std::isfinite(seed)) { fail(E_NEED_NUMBERS); return; }
+    if (!(alpha > 0.0 && alpha < 1.0)) { fail(E_BAD_ALPHA); return; }
+    if (b != std::floor(b) || b < 10 || b > st::MAX_RESAMPLES) { fail(E_RS_BAD_B); return; }
+    if (seed != std::floor(seed) || seed < 0 || seed > 4294967295.0) { fail(E_RS_BAD_SEED); return; }
+    const int resamples = static_cast<int>(b);
+    const auto s32 = static_cast<uint32_t>(seed);
+    if (_test == TestKind::BOOT) {
+        PsVec<double> v;
+        if (!valuesFromList(_testList[0], _testFreq[0], v, _sample[0])) return;
+        if (v.size() < 2) { fail(E_FEW, _testList[0]); return; }
+        if (static_cast<double>(v.size()) * b > MAX_RS_WORK) { fail(E_RS_WORK); return; }
+        _boot = st::bootstrap(v.data(), v.size(), static_cast<st::BootStat>(_rsStat % 3), resamples, 1.0 - alpha, s32,
+                              &_rsDist);
+        if (!_boot.ok) { fail(E_NO_RESULT); return; }
+        _inf = st::Inference();
+        _inf.ok = true;
+        return;
+    }
+    // Permutation: the two lists as they are (no frequencies).
+    PsVec<double> x, y;
+    if (!valuesFromList(_testList[0], -1, x, _sample[0])) return;
+    if (!valuesFromList(_testList[1], -1, y, _sample[1])) return;
+    if (x.size() < 2) { fail(E_FEW, _testList[0]); return; }
+    if (y.size() < 2) { fail(E_FEW, _testList[1]); return; }
+    if (static_cast<double>(x.size() + y.size()) * b > MAX_RS_WORK) { fail(E_RS_WORK); return; }
+    _rsMean[0] = summarizeGroup(x).mean;
+    _rsMean[1] = summarizeGroup(y).mean;
+    _perm = st::permutationTest(x.data(), x.size(), y.data(), y.size(), _testTail, resamples, s32, &_rsDist);
+    if (!_perm.ok) { fail(E_NO_RESULT); return; }
+    _inf = st::Inference();
+    _inf.ok = true;
+    _inf.p = _perm.p;
+}
+
+int StatisticsApp::buildResampleLines(Line* out, int max) {
+    const ListStore& s = ListStore::instance();
+    int n = 0;
+    auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
+    auto note = [&](const std::string& t, Line::Kind k) { Line l; l.kind = k; l.label = t; add(l); };
+    auto heading = [&](const std::string& t) { Line l; l.kind = Line::HEADING; l.label = t; add(l); };
+    auto value = [&](const char* key, const std::string& label, const std::string& symbol, double v) {
+        Line l;
+        l.key = key;
+        l.label = label;
+        l.symbol = symbol;
+        l.number = v;
+        add(l);
+    };
+    const bool boot = _test == TestKind::BOOT;
+    auto leftOut = [&]() {
+        for (int i = 0; i < (boot ? 1 : 2); ++i) {
+            const int k = _sample[i].skipped + _sample[i].excluded;
+            if (k == 1) note(ttf(T_LEFT_OUT_ONE, s.name(_testList[i])), Line::NOTE);
+            else if (k > 1) note(ttf(T_LEFT_OUT_MANY, s.name(_testList[i]), k), Line::NOTE);
+        }
+    };
+    if (_testError != E_NONE) {
+        const std::string list = _testErrorList >= 0 ? std::string(s.name(_testErrorList)) : std::string();
+        switch (_testError) {
+            case E_TEXT_LIST: note(ttf(T_E_TEXT_LIST, list), Line::WARNING); break;
+            case E_FEW: note(ttf(T_E_FEW, list), Line::WARNING); break;
+            case E_BAD_FREQ: note(ttf(T_E_BAD_FREQ, _testErrorRow + 1, list), Line::WARNING); break;
+            case E_NEED_NUMBERS: note(tt(T_E_NEED_NUMBERS), Line::NOTE); break;
+            case E_BAD_ALPHA: note(tt(T_E_BAD_ALPHA), Line::WARNING); break;
+            case E_RS_BAD_B: note(tt(T_E_RS_B), Line::WARNING); break;
+            case E_RS_BAD_SEED: note(tt(T_E_RS_SEED), Line::WARNING); break;
+            case E_RS_WORK: note(tt(T_E_RS_WORK), Line::WARNING); break;
+            default: note(tt(T_E_NO_RESULT), Line::WARNING); break;
+        }
+        leftOut();
+        return n;
+    }
+    const double alpha = _testNum[TF_ALPHA];
+    const int resamples = static_cast<int>(_testNum[TF_RS_B]);
+    if (boot) {
+        static const TStr est[] = {T_EST_MEAN, T_EST_MEDIAN, T_EST_SD};
+        static const TStr stat[] = {T_STAT_MEAN, T_STAT_MEDIAN, T_STAT_SD};
+        const int k = _rsStat % 3;
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), tt(T_METHOD_BOOT), resamples);
+        value("estimate", tt(est[k]), "", _boot.estimate);
+        heading(ttf(T_BOOT_INTERVAL, fmt(100.0 * (1.0 - alpha), 6), tt(stat[k])));
+        value("lo", tt(T_LOWER), "", _boot.lo);
+        value("hi", tt(T_UPPER), "", _boot.hi);
+        value("se", tt(T_BOOT_SE), "SE*", _boot.se);
+        value("bias", tt(T_BOOT_BIAS), "", _boot.bias);
+        note(buf, Line::NOTE);
+        heading(ttf(T_SAMPLE_HEAD, "") + "  \xC2\xB7  " + s.name(_testList[0]));
+        value("n1", tt(T_SIZE), "n", _sample[0].n);
+        value("b", tt(T_RESAMPLES), "B", resamples);
+        value("seed", tt(T_SEED), "", _testNum[TF_RS_SEED]);
+        leftOut();
+        return n;
+    }
+    const int test = static_cast<int>(_test);
+    const int tail = static_cast<int>(_testTail);
+    note("H\xE2\x82\x80: " + hypothesis(test, tail, 0, false) + "     H\xE2\x82\x81: " + hypothesis(test, tail, 0, true),
+         Line::NOTE);
+    value("diff", tt(T_OBS_DIFF), "x\xE2\x82\x81 \xE2\x88\x92 x\xE2\x82\x82", _perm.observed);
+    {
+        Line l;
+        l.key = "p";
+        l.label = tt(T_P);
+        l.symbol = "p";
+        l.number = _perm.p;
+        add(l);
+    }
+    note(ttf(_perm.p < alpha ? T_REJECT : T_KEEP, fmt(alpha, 6)), Line::NOTE);
+    value("hits", tt(T_AS_EXTREME), "", _perm.hits);
+    value("b", tt(T_RESAMPLES), "B", resamples);
+    note(tt(T_METHOD_PERMT), Line::NOTE);
+    for (int k = 0; k < 2; ++k) {
+        heading(ttf(T_SAMPLE_HEAD, k ? " 2" : " 1") + "  \xC2\xB7  " + s.name(_testList[k]));
+        value(k ? "n2" : "n1", tt(T_SIZE), k ? "n" SUB2 : "n" SUB1, _sample[k].n);
+        value(k ? "mean2" : "mean1", tt(T_MEAN), "", _rsMean[k]);
+    }
+    value("seed", tt(T_SEED), "", _testNum[TF_RS_SEED]);
+    leftOut();
+    return n;
+}
+
+// The B resampled statistics as a histogram. Bootstrap: the bars inside the
+// interval shaded, its ends dashed, the sample's statistic solid. Permutation:
+// the bars at least as extreme as the observed difference shaded (the
+// p-value), the observed difference solid and, two-sided, its mirror dashed.
+void StatisticsApp::drawResampleCurve(lv_layer_t* layer, int X, int Y, int W, int H) {
+    const st::PsDoubles& d = _rsDist;
+    if (d.size() < 2) return;
+    const bool boot = _test == TestKind::BOOT;
+    const double mark = boot ? _boot.estimate : _perm.observed;
+    double lo = d.front(), hi = d.back();
+    lo = std::min(lo, mark);
+    hi = std::max(hi, mark);
+    if (!boot && _testTail == st::Tail::TWO) { lo = std::min(lo, -std::fabs(mark)); hi = std::max(hi, std::fabs(mark)); }
+    if (!(hi > lo)) { lo -= 1; hi += 1; }
+    const double pad = (hi - lo) * 0.04;
+    lo -= pad;
+    hi += pad;
+    const int L = X + 16, R = X + W - 16;
+    const int labelY = Y + 1, top = Y + 15, base = Y + H - 15;
+    auto px = [&](double v) { return L + static_cast<int>(std::lround((v - lo) / (hi - lo) * (R - L))); };
+    int counts[RS_BINS] = {};
+    const double width = (hi - lo) / RS_BINS;
+    for (double v : d) counts[std::max(0, std::min(RS_BINS - 1, static_cast<int>((v - lo) / width)))]++;
+    int most = 1;
+    for (int c : counts) most = std::max(most, c);
+    const double eps = 1e-10 * std::max(1.0, std::fabs(mark));
+    auto shaded = [&](double c) {   // a bin's centre
+        if (boot) return c >= _boot.lo && c <= _boot.hi;
+        switch (_testTail) {
+            case st::Tail::GREATER: return c >= mark - eps;
+            case st::Tail::LESS: return c <= mark + eps;
+            default: return std::fabs(c) >= std::fabs(mark) - eps;
+        }
+    };
+    for (int k = 0; k < RS_BINS; ++k) {
+        if (counts[k] == 0) continue;
+        const int x1 = px(lo + k * width), x2 = px(lo + (k + 1) * width) - 1;
+        const int y = base - static_cast<int>(std::lround(static_cast<double>(counts[k]) / most * (base - top)));
+        const uint32_t fill = shaded(lo + (k + 0.5) * width) ? SHADE : RS_BAR;
+        if (y < base) drawBox(layer, x1, y, std::max(x1, x2), base - 1, fill, 0);
+        drawHLine(layer, x1, std::max(x1, x2), y, CURVE_INK);
+    }
+    // Axis and ticks.
+    drawHLine(layer, L - 4, R + 4, base, AXIS_INK);
+    const st::Axis ax = st::niceAxis(lo, hi, 6);
+    const lv_font_t* small = prose(10);
+    const int smallLh = lv_font_get_line_height(small);
+    if (ax.step > 0) {
+        for (double v = ax.lo; v <= hi + ax.step * 1e-6; v += ax.step) {
+            if (v < lo - ax.step * 1e-6) continue;
+            const int tx = px(v);
+            drawVLine(layer, tx, base + 1, base + 3, AXIS_INK);
+            const std::string t = fmt(std::fabs(v) < ax.step * 1e-9 ? 0.0 : v, 4);
+            drawText(layer, t.c_str(), small, MUTED, LV_TEXT_ALIGN_CENTER, tx - 20, base + 3, tx + 20, base + 3 + smallLh);
+        }
+    }
+    auto dashed = [&](double v) {
+        if (v < lo || v > hi) return;
+        const int cx = px(v);
+        for (int yy = top; yy < base; yy += 5) drawVLine(layer, cx, yy, std::min(yy + 2, base - 1), MUTED);
+    };
+    if (boot) { dashed(_boot.lo); dashed(_boot.hi); }
+    else if (_testTail == st::Tail::TWO && mark != 0) dashed(-mark);
+    // The statistic, solid, with its value above.
+    const int mx = px(mark);
+    drawBox(layer, mx, top - 2, std::min(mx + 1, R + 4), base - 1, ACCENT, 0);
+    static const TStr stat[] = {T_STAT_MEAN, T_STAT_MEDIAN, T_STAT_SD};
+    const std::string label = std::string(tt(boot ? stat[_rsStat % 3] : T_DIFF_SHORT)) + " = " + fmt(mark, 4);
+    const int w = textWidth(label.c_str(), small);
+    const int lx = std::max(X + 4, std::min(mx - w / 2, X + W - 14 - w));
+    drawText(layer, label.c_str(), small, ACCENT_DARK, LV_TEXT_ALIGN_LEFT, lx, labelY, lx + w, labelY + smallLh);
+    // Legend on the other side: what the shading means.
+    const std::string legend = boot ? fmt(100.0 * (1.0 - _testNum[TF_ALPHA]), 6) + " %" : std::string("p");
+    const int lw = textWidth(legend.c_str(), small);
+    const bool legendLeft = mx > (L + R) / 2;
+    int gx = legendLeft ? X + 6 : X + 306 - (13 + lw);
+    drawBox(layer, gx, labelY + 3, gx + 9, labelY + smallLh - 3, SHADE, 1);
+    gx += 13;
+    drawText(layer, legend.c_str(), small, MUTED, LV_TEXT_ALIGN_LEFT, gx, labelY, gx + lw, labelY + smallLh);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // Drawing
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -2210,6 +2480,9 @@ void StatisticsApp::drawTests(lv_event_t* e) {
             v = std::string(sym) + " = " + fmt(_pwEffect, 6);
         }
         drawText(layer, v.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
+    } else if (_testError == E_NONE && _test == TestKind::BOOT) {   // the interval
+        const std::string v = "[" + fmt(_boot.lo, 5) + ", " + fmt(_boot.hi, 5) + "]";
+        drawText(layer, v.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
     } else if (_testError == E_NONE && _test != TestKind::ANOVA2) {
         const std::string p = "p = " + (_inf.p < 1e-10 ? std::string("< 1e-10") : fmt(_inf.p, 4));
         drawText(layer, p.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
@@ -2225,6 +2498,7 @@ void StatisticsApp::drawTests(lv_event_t* e) {
     int k = _resultsTop;
     if (curve && k == 0) {
         if (testPower()) drawPowerCurve(layer, X, y, SCREEN_W, CURVE_H);
+        else if (testResample()) drawResampleCurve(layer, X, y, SCREEN_W, CURVE_H);
         else drawTestCurve(layer, X, y, SCREEN_W, CURVE_H);
         y += CURVE_H;
         k = 1;
@@ -2342,7 +2616,7 @@ void StatisticsApp::drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H)
         label = std::string(left ? "\xE2\x97\x82 " : "") + STAT_SYMBOLS[static_cast<int>(_test)] + " = " + fmt(x, 4) +
                 (right ? " \xE2\x96\xB8" : "");
         const int w = textWidth(label.c_str(), small);
-        const int lx = std::max(X + 4, std::min(mx - w / 2, X + W - 4 - w));
+        const int lx = std::max(X + 4, std::min(mx - w / 2, X + W - 14 - w));
         drawText(layer, label.c_str(), small, ACCENT_DARK, LV_TEXT_ALIGN_LEFT, lx, labelY, lx + w, labelY + smallLh);
     }
     // Legend on the side away from the statistic: shaded p, dashed α.
@@ -2457,6 +2731,14 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
             case TF_PW_POWER: label = tt(T_F_PW_POWER); break;
             case TF_PW_PA: label = tt(_test == TestKind::PW_PROP1 ? T_F_PW_P0 : T_F_PW_P1); break;
             case TF_PW_PB: label = tt(_test == TestKind::PW_PROP1 ? T_F_PW_P : T_F_PW_P2); break;
+            case TF_RS_STAT: {
+                static const TStr stats[] = {T_STAT_MEAN, T_STAT_MEDIAN, T_STAT_SD};
+                label = tt(T_F_STAT);
+                value = ARROWS(tt(stats[_rsStat % 3]));
+                break;
+            }
+            case TF_RS_B: label = tt(T_F_RESAMPLES); break;
+            case TF_RS_SEED: label = tt(T_F_SEED); break;
             case TF_P0: label = ttf(T_F_H0, "p"); break;
             case TF_SIGMA0: label = ttf(T_F_H0, "\xCF\x83"); break;
             case TF_POOLED: label = tt(T_F_VARIANCES); value = ARROWS(tt(_testPooled ? T_EQUAL : T_UNEQUAL)); break;
@@ -2469,7 +2751,7 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
                 if (_test == TestKind::SIGN || _test == TestKind::WILCOXON)
                     value = ARROWS(hypothesis(test, static_cast<int>(_testTail), h0, true,
                                               tt(_npPaired ? T_MEDIAN_D_SYM : T_MEDIAN_SYM)));
-                else if (_test == TestKind::MWU)
+                else if (_test == TestKind::MWU || _test == TestKind::PERM)
                     value = ARROWS(hypothesis(test, static_cast<int>(_testTail), h0, true, nullptr, s.name(_testList[0]),
                                               s.name(_testList[1])));
                 else
@@ -2550,6 +2832,8 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
     else if (_test == TestKind::PW_T2) explain = tt(T_EXPLAIN_PW_T2);
     else if (_test == TestKind::PW_PROP1) explain = tt(T_PW_METHOD_Z);
     else if (_test == TestKind::PW_PROP2) explain = tt(T_EXPLAIN_PW_PROP2);
+    else if (_test == TestKind::BOOT) explain = tt(T_EXPLAIN_BOOT);
+    else if (_test == TestKind::PERM) explain = tt(T_EXPLAIN_PERM);
     else if (_test == TestKind::PROP1 || _test == TestKind::PROP2) explain = tt(T_EXPLAIN_PROP);
     else if (_test == TestKind::GOF)
         explain = tt(s.kind(_gofObs) == ListKind::Categorical ? T_EXPLAIN_GOF_TEXT : T_EXPLAIN_GOF);
@@ -2680,6 +2964,7 @@ void StatisticsApp::changeTestField(TestField f, int dir) {
         case TF_POOLED: _testPooled = !_testPooled; break;
         case TF_NP_PAIRED: _npPaired = !_npPaired; break;
         case TF_PW_SOLVE: _pwSolve = static_cast<uint8_t>((_pwSolve + dir + 3) % 3); break;
+        case TF_RS_STAT: _rsStat = static_cast<uint8_t>((_rsStat + dir + 3) % 3); break;
         case TF_OBS: _gofObs = next(_gofObs, false, [&](int) { return true; }); break;
         case TF_EXPECTED: _gofExp = next(_gofExp, true, [&](int l) { return l != _gofObs && numeric(l); }); break;
         case TF_CATS: _gofCats = next(_gofCats, true, text); break;

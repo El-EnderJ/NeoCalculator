@@ -84,6 +84,8 @@ enum Str : int {
     S_NORMAL_NO, S_NORMAL_NEED, S_SPREAD_OK, S_SPREAD_NO, S_BARTLETT_NOTE,
     S_FIELD_PAIRED, S_GROUP_TWO, S_PAIRS, S_PEARSON, S_R2, S_SPEARMAN, S_COV, S_COV_POP, S_CORR_NEED,
     S_PAIR_NOTE, S_GRAPH_SCATTER, S_DESC_SCATTER, S_GRAPH_NO_PAIRS, S_TAB_TESTS,
+    S_MENU_RANDOM, S_MODE_RV, S_FIELD_RV_X, S_FIELD_RV_P, S_EXPLAIN_RV, S_RV_OUTCOMES, S_RV_SUMP, S_RV_EV,
+    S_RV_MOST, S_RV_EX2, S_RV_SCALED, S_RV_NEGATIVE, S_RV_ABOVE, S_RV_SUM, S_RV_NEED, S_GRAPH_PROB, S_DESC_PROB,
     S_COUNT_STR
 };
 
@@ -336,6 +338,24 @@ const Text TEXTS[S_COUNT_STR] = {
     {"the pairs as points", "los pares como puntos"},
     {"No row has a value in both lists.", "Ninguna fila tiene valor en ambas listas."},
     {"Tests", "Pruebas"},
+    {"Fill with random values", "Llenar con valores aleatorios"},
+    {"Random variable", "Variable aleatoria"},
+    {"Outcomes X", "Valores X"},
+    {"Probabilities P(X)", "Probabilidades P(X)"},
+    {"Each row: an outcome and its probability. Together they add up to 1.",
+     "Cada fila: un valor y su probabilidad. Juntas suman 1."},
+    {"Outcomes", "Valores"},
+    {"Sum of probabilities", "Suma de probabilidades"},
+    {"Expected value", "Valor esperado"},
+    {"Most likely", "M\xC3\xA1s probable"},
+    {"Mean of X\xC2\xB2", "Media de X\xC2\xB2"},
+    {"\xCE\xA3P = %s: each P is divided by \xCE\xA3P.", "\xCE\xA3P = %s: cada P se divide entre \xCE\xA3P."},
+    {"P(X) in row %d is below 0.", "P(X) de la fila %d es menor que 0."},
+    {"P(X) in row %d is above 1.", "P(X) de la fila %d es mayor que 1."},
+    {"P(X) adds up to %s, not 1.", "P(X) suma %s, no 1."},
+    {"X and P(X) must be two different lists of numbers.", "X y P(X) deben ser dos listas de n\xC3\xBAmeros distintas."},
+    {"Distribution", "Distribuci\xC3\xB3n"},
+    {"P(X) of each outcome", "P(X) de cada valor"},
 };
 
 const char* tr(Str s) { return spanish() ? TEXTS[s].es : TEXTS[s].en; }
@@ -391,7 +411,7 @@ DRAW_CB(testsDrawCb, drawTests)
 
 constexpr uint32_t SAVE_IDLE_MS = 2000;
 constexpr int NUM_CELL_MENU = 4;   // exclude, insert, delete | list options
-constexpr int NUM_LIST_MENU = 7;   // rename, formula, sort up, sort down, kind, clear | clear all
+constexpr int NUM_LIST_MENU = 8;   // rename, formula, random, sort up, sort down, kind, clear | clear all
 constexpr int MAX_FORMULA_ITEMS = 40;
 constexpr int LABEL_LEN = 12;       // ListStore::kLabelLen
 
@@ -563,6 +583,10 @@ void StatisticsApp::drawTabs(lv_event_t* e) {
 
 void StatisticsApp::refreshFooter() {
     if (!_footer) return;
+    if (_overlayKind == Overlay::RANDOM) {
+        lv_label_set_text(_footer, randomHint());
+        return;
+    }
     if (_overlayKind == Overlay::TEST_LIST || _overlayKind == Overlay::TEST_INPUTS ||
         (_overlayKind == Overlay::NONE && !_tabsFocused && _tab == Tab::TESTS)) {
         lv_label_set_text(_footer, testsHint());
@@ -585,7 +609,7 @@ void StatisticsApp::refreshFooter() {
             hint = o == OPT_WIDTH || o == OPT_START ? S_HINT_OPTIONS_NUMBER : S_HINT_OPTIONS;
             break;
         }
-        case Overlay::TEST_LIST: case Overlay::TEST_INPUTS: break;   // above
+        case Overlay::TEST_LIST: case Overlay::TEST_INPUTS: case Overlay::RANDOM: break;   // above
         case Overlay::NONE:
             if (_tabsFocused) hint = S_HINT_TABS;
             else if (_tab == Tab::GRAPH) hint = _cursor >= 0 ? S_HINT_GRAPH_TRACE : S_HINT_GRAPH;
@@ -1032,7 +1056,55 @@ void StatisticsApp::ensureSummary() {
             break;
         case Mode::CLASSES: summarizeClassRows(); break;
         case Mode::VALUES: summarizeValues(); break;
+        case Mode::RANDVAR: summarizeRandomVariable(); break;
     }
+}
+
+// Outcomes X and probabilities P(X), row by row (blank and excluded rows as
+// in the other modes). The graph draws one bar per outcome: _classes holds
+// them as narrow classes around each x, with P(X) / ΣP as the height.
+void StatisticsApp::summarizeRandomVariable() {
+    const ListStore& s = ListStore::instance();
+    const int xl = _rvX, pl = _rvP;
+    _rv = st::DiscreteRV();
+    if (xl == pl || s.kind(xl) != ListKind::Numeric || s.kind(pl) != ListKind::Numeric) {
+        _sumStatus = SumStatus::NEED_LISTS;
+        return;
+    }
+    const int rows = std::max(s.rows(xl), s.rows(pl));
+    PsVec<double> xs, ps;
+    std::vector<int> rowOf;
+    for (int r = 0; r < rows; ++r) {
+        const int have = (s.has(xl, r) ? 1 : 0) + (s.has(pl, r) ? 1 : 0);
+        if (have == 0) continue;
+        if (s.muted(xl, r) || s.muted(pl, r)) { ++_excluded; continue; }
+        if (have < 2) { ++_skipped; continue; }
+        xs.push_back(s.value(xl, r));
+        ps.push_back(s.value(pl, r));
+        rowOf.push_back(r);
+    }
+    if (xs.empty()) { _sumStatus = SumStatus::EMPTY; return; }
+    _rv = st::discreteRV(xs.data(), ps.data(), xs.size());
+    if (_rv.error != st::DiscreteError::NONE) {
+        if (_rv.badIndex >= 0) _badRow = rowOf[_rv.badIndex];
+        _sumStatus = SumStatus::BAD_PROB;
+        return;
+    }
+    _sumStatus = SumStatus::OK;
+    _sum.n = 1.0;   // the heights are probabilities
+    // Bars: equal outcomes merged, sorted by x, 0.7 of the smallest gap wide.
+    for (size_t i = 0; i < xs.size(); ++i) _data.push_back({xs[i], ps[i] / _rv.sumP});
+    std::stable_sort(_data.begin(), _data.end(), [](const st::Weighted& a, const st::Weighted& b) { return a.x < b.x; });
+    PsVec<st::Weighted> merged;
+    for (const st::Weighted& w : _data) {
+        if (!merged.empty() && merged.back().x == w.x) merged.back().w += w.w;
+        else merged.push_back(w);
+    }
+    double gap = INFINITY;
+    for (size_t i = 1; i < merged.size(); ++i) gap = std::min(gap, merged[i].x - merged[i - 1].x);
+    if (!std::isfinite(gap) || !(gap > 0)) gap = std::max(1.0, std::fabs(merged.front().x));
+    const double half = 0.35 * gap;
+    for (const st::Weighted& w : merged) _classes.push_back({w.x - half, w.x + half, w.w, -1});
 }
 
 // A row counts when every list of the dataset has a value there; a row with
@@ -1155,13 +1227,38 @@ int StatisticsApp::buildLines(Line* out, int max) {
         case SumStatus::BAD_FREQUENCY: note(trf(S_BAD_FREQ, _badRow + 1), Line::WARNING); return n;
         case SumStatus::BAD_CLASS: note(trf(S_BAD_CLASS, _badRow + 1), Line::WARNING); return n;
         case SumStatus::OVERLAP: note(trf(S_OVERLAP, _badRow + 1), Line::WARNING); return n;
-        case SumStatus::NEED_LISTS: note(tr(S_NEED_LISTS), Line::WARNING); return n;
+        case SumStatus::NEED_LISTS: note(tr(_mode == Mode::RANDVAR ? S_RV_NEED : S_NEED_LISTS), Line::WARNING); return n;
+        case SumStatus::BAD_PROB:
+            if (_rv.error == st::DiscreteError::NEGATIVE) note(trf(S_RV_NEGATIVE, _badRow + 1), Line::WARNING);
+            else if (_rv.error == st::DiscreteError::ABOVE_ONE) note(trf(S_RV_ABOVE, _badRow + 1), Line::WARNING);
+            else note(trf(S_RV_SUM, fmt(_rv.sumP, 8).c_str()), Line::WARNING);
+            leftOut();
+            return n;
         case SumStatus::NEED_GIVEN: note(tr(S_NEED_GIVEN), Line::NOTE); return n;
         case SumStatus::EMPTY:
-            note(trf(S_EMPTY, s.name(_mode == Mode::CLASSES ? _lowerList : _valuesList)), Line::NOTE);
+            note(trf(S_EMPTY, s.name(_mode == Mode::CLASSES ? _lowerList : _mode == Mode::RANDVAR ? _rvX : _valuesList)),
+                 Line::NOTE);
             leftOut();
             return n;
         case SumStatus::OK: break;
+    }
+    if (_mode == Mode::RANDVAR) {
+        const st::DiscreteRV& r = _rv;
+        value("outcomes", tr(S_RV_OUTCOMES), "", static_cast<double>(r.n));
+        value("sump", tr(S_RV_SUMP), "\xCE\xA3P", r.sumP);
+        heading(S_GROUP_CENTRE);
+        value("ev", tr(S_RV_EV), "E(X) = \xCE\xBC", r.mean);
+        value("median", tr(S_MEDIAN), "", r.median);
+        value("mode", tr(S_RV_MOST), "", r.mode);
+        heading(S_GROUP_SPREAD);
+        value("var", tr(S_VAR), "Var(X) = \xCF\x83" SUP2, r.var);
+        value("sd", tr(S_SD), "\xCF\x83", r.sd);
+        value("ex2", tr(S_RV_EX2), "E(X" SUP2 ")", r.ex2);
+        value("min", tr(S_MIN), "", r.min);
+        value("max", tr(S_MAX), "", r.max);
+        if (std::fabs(r.sumP - 1.0) > 1e-9) note(trf(S_RV_SCALED, fmt(r.sumP, 8).c_str()), Line::NOTE);
+        leftOut();
+        return n;
     }
     if (_sumText) {   // a text list: how often each label appears
         heading(S_GROUP_COUNTS);
@@ -1334,13 +1431,18 @@ void StatisticsApp::drawStats(lv_event_t* e) {
             tag = trf(S_FREQ_TAG, s.name(_classFreqList));
             break;
         case Mode::SUMMARY: chip = tr(S_MODE_SUMMARY); break;
+        case Mode::RANDVAR:
+            chip = std::string("X  ") + s.name(_rvX);
+            tag = std::string("P(X)  ") + s.name(_rvP);
+            break;
     }
     const int chipW = textWidth(chip.c_str(), num) + 16;
     drawBox(layer, X + 6, Y + 2, X + 6 + chipW, Y + 19, FOCUS_FILL, 9, 1, ACCENT);
     drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
              Y + 19);
     std::string count;
-    if (_sumStatus == SumStatus::OK) count = "n = " + fmt(_sumText ? _catTotal : _sum.n, 10);
+    if (_sumStatus == SumStatus::OK)
+        count = _mode == Mode::RANDVAR ? "E(X) = " + fmt(_rv.mean, 6) : "n = " + fmt(_sumText ? _catTotal : _sum.n, 10);
     const int countW = count.empty() ? 0 : textWidth(count.c_str(), label);
     if (!count.empty())
         drawText(layer, count.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 306 - countW, Y + 2 + (18 - labelLh) / 2,
@@ -1510,9 +1612,9 @@ bool StatisticsApp::menuEnabled(Overlay menu, int item) const {
         }
     }
     switch (item) {
-        case 1: return s.kind(_list) == ListKind::Numeric || rows == 0;   // formula
-        case 2: case 3: case 5: return rows > 0;                          // sort, clear
-        case 4: return rows == 0;                                         // kind
+        case 1: case 2: return s.kind(_list) == ListKind::Numeric || rows == 0;   // formula, random
+        case 3: case 4: case 6: return rows > 0;                                  // sort, clear
+        case 5: return rows == 0;                                                 // kind
         default: return true;                                             // rename, clear all
     }
 }
@@ -1552,12 +1654,13 @@ void StatisticsApp::listMenuActivate() {
             _formulaError = 0;
             openOverlay(Overlay::FORMULA);
             return;
-        case 2: s.sort(_list, false); break;
-        case 3: s.sort(_list, true); break;
-        case 4:
+        case 2: openRandom(); return;
+        case 3: s.sort(_list, false); break;
+        case 4: s.sort(_list, true); break;
+        case 5:
             s.setKind(_list, s.kind(_list) == ListKind::Numeric ? ListKind::Categorical : ListKind::Numeric);
             break;
-        case 5: s.clearList(_list); _row = 0; break;
+        case 6: s.clearList(_list); _row = 0; break;
         default: openOverlay(Overlay::CONFIRM_CLEAR_ALL); return;
     }
     dataChanged();
@@ -1586,17 +1689,20 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             const bool textList = s.kind(_list) == ListKind::Categorical;
             for (int i = 0; i < count; ++i) {
                 const bool last = i == count - 1;   // set apart below a rule
-                const int y = Y + ITEM_Y0 + i * ITEM_H + (last ? 6 : 0);
+                // Eight rows (the list menu) fit in the panel with a tighter pitch.
+                const int pitch = count > 7 ? ITEM_H - 2 : ITEM_H, y0 = count > 7 ? 18 : ITEM_Y0;
+                const int y = Y + y0 + i * pitch + (last ? (count > 7 ? 4 : 6) : 0);
                 const bool focus = i == _menuFocus;
                 std::string text;
                 if (listMenu) {
                     switch (i) {
                         case 0: text = trf(S_MENU_RENAME, s.name(_list)); break;
                         case 1: text = tr(S_MENU_FORMULA); break;
-                        case 2: text = tr(S_MENU_SORT_UP); break;
-                        case 3: text = tr(S_MENU_SORT_DOWN); break;
-                        case 4: text = tr(textList ? S_MENU_MAKE_NUMBERS : S_MENU_MAKE_TEXT); break;
-                        case 5: text = trf(S_MENU_CLEAR_LIST, s.name(_list)); break;
+                        case 2: text = tr(S_MENU_RANDOM); break;
+                        case 3: text = tr(S_MENU_SORT_UP); break;
+                        case 4: text = tr(S_MENU_SORT_DOWN); break;
+                        case 5: text = tr(textList ? S_MENU_MAKE_NUMBERS : S_MENU_MAKE_TEXT); break;
+                        case 6: text = trf(S_MENU_CLEAR_LIST, s.name(_list)); break;
                         default: text = tr(S_MENU_CLEAR_ALL); break;
                     }
                 } else {
@@ -1627,6 +1733,7 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             Str labels[5] = {S_FIELD_MODE, S_DATASET_VALUES, S_DATASET_FREQ, S_FIELD_GROUPS, S_FIELD_PAIRED};
             if (_mode == Mode::CLASSES) { labels[1] = S_FIELD_FROM; labels[2] = S_FIELD_TO; labels[3] = S_DATASET_FREQ; }
             if (_mode == Mode::SUMMARY) { labels[1] = S_FIELD_MEAN; labels[2] = S_FIELD_SD; labels[3] = S_FIELD_N; }
+            if (_mode == Mode::RANDVAR) { labels[1] = S_FIELD_RV_X; labels[2] = S_FIELD_RV_P; }
             const int rows = datasetRows();
             const int rowH = rows > 4 ? ITEM_H + 1 : ITEM_H + 3;
             for (int i = 0; i < rows; ++i) {
@@ -1641,13 +1748,15 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
                 std::string value;
                 bool arrows = true;
                 if (i == 0) {
-                    value = tr(_mode == Mode::VALUES ? S_MODE_VALUES : _mode == Mode::CLASSES ? S_MODE_CLASSES : S_MODE_SUMMARY);
+                    static const Str modes[] = {S_MODE_VALUES, S_MODE_CLASSES, S_MODE_SUMMARY, S_MODE_RV};
+                    value = tr(modes[static_cast<int>(_mode)]);
                 } else if (_mode == Mode::SUMMARY) {
                     arrows = false;
                     const double v = _given[i - 1];
                     value = typing ? entryText(_buf, _len) : std::isnan(v) ? std::string("\xE2\x80\x94") : fmt(v, 10);
                 } else {
                     const int l = _mode == Mode::CLASSES ? (i == 1 ? _lowerList : i == 2 ? _upperList : _classFreqList)
+                                : _mode == Mode::RANDVAR ? (i == 1 ? _rvX : _rvP)
                                                          : (i == 1 ? _valuesList : i == 2 ? _freqList
                                                                        : i == 3 ? _groupList : _pairList);
                     value = l < 0 ? tr(S_NONE) : s.name(l);
@@ -1657,13 +1766,14 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
                 drawText(layer, value.c_str(), item, TEXT, LV_TEXT_ALIGN_RIGHT, X + 120, ty, right, ty + itemLh);
                 if (typing) drawBox(layer, X + 299, ty + itemLh - 3, X + 305, ty + itemLh - 2, ACCENT, 0);
             }
-            const Str explain = _mode == Mode::VALUES ? S_EXPLAIN_VALUES : _mode == Mode::CLASSES ? S_EXPLAIN_CLASSES
-                                                                                               : S_EXPLAIN_SUMMARY;
+            static const Str explains[] = {S_EXPLAIN_VALUES, S_EXPLAIN_CLASSES, S_EXPLAIN_SUMMARY, S_EXPLAIN_RV};
+            const Str explain = explains[static_cast<int>(_mode)];
             const int ey = Y + ITEM_Y0 + rows * rowH + 10;
             drawText(layer, tr(explain), prose(12), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, ey, X + 310, Y + CONTENT_H - 2);
             break;
         }
         case Overlay::RENAME: case Overlay::FORMULA: drawEditor(layer, X, Y); break;
+        case Overlay::RANDOM: drawRandom(layer, X, Y); break;
         case Overlay::TEST_LIST: drawTestList(layer, X, Y); break;
         case Overlay::TEST_INPUTS: drawTestInputs(layer, X, Y); break;
         case Overlay::GRAPH_TYPES: {
@@ -1679,17 +1789,19 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
                 const bool focus = i == _typeFocus;
                 if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H + 1, FOCUS_FILL, 4, 2, ACCENT);
                 const int ty = y + (ITEM_H + 2 - itemLh) / 2;
-                drawText(layer, tr(names[i]), item, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, ty, X + 175,
-                         ty + itemLh);
+                const bool rv = _mode == Mode::RANDVAR;
+                drawText(layer, tr(rv ? S_GRAPH_PROB : names[i]), item, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT,
+                         X + 12, ty, X + 175, ty + itemLh);
                 const int sy = y + (ITEM_H + 2 - lv_font_get_line_height(prose(12))) / 2;
-                drawText(layer, tr(GRAPH_DESCS[i]), prose(12), MUTED, LV_TEXT_ALIGN_RIGHT, X + 150, sy, X + 306,
-                         sy + lv_font_get_line_height(prose(12)));
+                drawText(layer, tr(rv ? S_DESC_PROB : GRAPH_DESCS[i]), prose(12), MUTED, LV_TEXT_ALIGN_RIGHT, X + 150, sy,
+                         X + 306, sy + lv_font_get_line_height(prose(12)));
             }
             break;
         }
         case Overlay::GRAPH_OPTIONS: {
             const Str* names = GRAPH_NAMES;
-            const std::string title = trf(S_GRAPH_OPTIONS_TITLE, tr(names[static_cast<int>(_shownType)]));
+            const std::string title =
+                trf(S_GRAPH_OPTIONS_TITLE, tr(_mode == Mode::RANDVAR ? S_GRAPH_PROB : names[static_cast<int>(_shownType)]));
             drawText(layer, title.c_str(), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
             int opts[MAX_GRAPH_OPTIONS];
             const int n = graphOptions(opts);
@@ -1759,7 +1871,7 @@ void StatisticsApp::changeDatasetField(int dir) {
     };
     auto numeric = [&](int l) { return s.kind(l) == ListKind::Numeric; };
     if (_datasetFocus == 0) {
-        _mode = static_cast<Mode>((static_cast<int>(_mode) + dir + 3) % 3);
+        _mode = static_cast<Mode>((static_cast<int>(_mode) + dir + 4) % 4);
     } else if (_mode == Mode::VALUES) {
         if (_datasetFocus == 1) {
             _valuesList = next(_valuesList, false, [](int) { return true; });
@@ -1776,6 +1888,9 @@ void StatisticsApp::changeDatasetField(int dir) {
         }
     } else if (_mode == Mode::CLASSES) {
         int& l = _datasetFocus == 1 ? _lowerList : _datasetFocus == 2 ? _upperList : _classFreqList;
+        l = next(l, false, numeric);
+    } else if (_mode == Mode::RANDVAR) {
+        int& l = _datasetFocus == 1 ? _rvX : _rvP;
         l = next(l, false, numeric);
     }
     _sumDirty = true;
@@ -1814,6 +1929,7 @@ void StatisticsApp::keyOverlay(const KeyEvent& ev) {
         }
         case Overlay::RENAME: keyRename(ev); return;
         case Overlay::FORMULA: keyFormula(ev); return;
+        case Overlay::RANDOM: keyRandom(ev); return;
         case Overlay::TEST_LIST: keyTestList(ev); return;
         case Overlay::TEST_INPUTS: keyTestInputs(ev); return;
         case Overlay::CONFIRM_CLEAR_ALL:
@@ -2306,6 +2422,12 @@ void StatisticsApp::keyTabs(const KeyEvent& ev) {
 bool StatisticsApp::navigateBack() {
     if (!_screen) return false;
     switch (_overlayKind) {
+        case Overlay::RANDOM:
+            if (_fieldTyping) _fieldTyping = false;   // drop the entry, keep the panel
+            else _overlayKind = Overlay::LIST_MENU;   // back to the list menu
+            if (_overlay) lv_obj_invalidate(_overlay);
+            refreshFooter();
+            return true;
         case Overlay::CONFIRM_CLEAR_ALL: case Overlay::RENAME: case Overlay::FORMULA:
             _overlayKind = Overlay::LIST_MENU;   // back to the list menu they came from
             if (_overlay) lv_obj_invalidate(_overlay);
@@ -2361,6 +2483,7 @@ bool StatisticsApp::navigateBack() {
 
 bool StatisticsApp::graphApplies(GraphType t) const {
     if (_mode == Mode::SUMMARY) return false;
+    if (_mode == Mode::RANDVAR) return t == GraphType::HISTOGRAM;   // P(X) bars
     if (_mode == Mode::CLASSES) return t == GraphType::HISTOGRAM || t == GraphType::BOX || t == GraphType::OGIVE;
     const bool text = ListStore::instance().kind(_valuesList) == ListKind::Categorical;
     if (text != (t == GraphType::BAR || t == GraphType::PIE)) return false;
@@ -2407,7 +2530,7 @@ void StatisticsApp::ensureGraph() {
     if (_mode == Mode::SUMMARY) { _graphStatus = GraphStatus::SUMMARY_ONLY; return; }
     if (_sumStatus != SumStatus::OK) { _graphStatus = GraphStatus::NO_DATA; return; }
     _graphStatus = GraphStatus::OK;
-    const bool classes = _mode == Mode::CLASSES;
+    const bool classes = _mode == Mode::CLASSES || _mode == Mode::RANDVAR;   // P(X) bars are narrow classes
     const ListStore& s = ListStore::instance();
     // Split by a text list and showing every group: one row per group (up to 4).
     const bool split = !classes && groupList() >= 0 && _group < 0 &&
@@ -2606,6 +2729,7 @@ int StatisticsApp::graphOptions(int* out) const {
         _graphStatus == GraphStatus::ALL_BELOW || _graphStatus == GraphStatus::TOO_MANY_LINES) {
         switch (_shownType) {
             case GraphType::HISTOGRAM:
+                if (_mode == Mode::RANDVAR) break;   // heights are P(X)
                 if (_mode == Mode::VALUES) { out[n++] = OPT_WIDTH; out[n++] = OPT_START; }
                 out[n++] = OPT_HEIGHTS;
                 out[n++] = OPT_POLYGON;
@@ -2671,6 +2795,7 @@ std::string StatisticsApp::graphInfo() const {
     const bool more = _groupsTotal > MAX_BOXES;
     switch (_shownType) {
         case GraphType::HISTOGRAM: {
+            if (_mode == Mode::RANDVAR) return "E(X) = " + fmt(_rv.mean, 6) + dot + "\xCF\x83 = " + fmt(_rv.sd, 6);
             if (_mode == Mode::CLASSES) {
                 std::string t = trf(S_INFO_CLASSES, static_cast<int>(_items.size()));
                 if (_unequalClasses) t += std::string(dot) + tr(S_INFO_DENSITY);
@@ -2734,6 +2859,13 @@ std::string StatisticsApp::itemText(int i) const {
         pre = std::string(ListStore::instance().label(groupList(), _boxLabel[it.box])) + ":  ";
     switch (_shownType) {
         case GraphType::HISTOGRAM: {
+            if (_mode == Mode::RANDVAR) {   // X, P(X) and P(X ≤ x)
+                double cum = 0;
+                for (int k = 0; k <= i; ++k) cum += _items[k].w;
+                const double x = (it.x + it.x2) / 2;
+                return "X = " + fmt(x, 8) + sep + "P = " + fmt(it.w, 8) + sep + "P(X \xE2\x89\xA4 " + fmt(x, 8) + ") = " +
+                       fmt(cum, 6);
+            }
             const double n = _bands > 1 && it.box >= 0 ? _bandTotal[it.box] : _sum.n;
             return pre + "[" + fmt(it.x, 8) + ", " + fmt(it.x2, 8) + "):  " + fmt(it.w, 10) + sep + percent(it.w, n);
         }
@@ -2831,7 +2963,8 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
 
     // Head: the graph as a chip, the dataset on the right.
     const Str* names = GRAPH_NAMES;
-    const std::string chip = tr(names[static_cast<int>(_shownType)]);
+    const bool rv = _mode == Mode::RANDVAR;
+    const std::string chip = tr(rv ? S_GRAPH_PROB : names[static_cast<int>(_shownType)]);
     const int chipW = textWidth(chip.c_str(), num) + 16;
     drawBox(layer, X + 6, Y + 2, X + 6 + chipW, Y + 19, FOCUS_FILL, 9, 1, ACCENT);
     drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
@@ -2847,6 +2980,8 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
         if (g >= 0) what += "  \xC2\xB7  " + (_group >= 0 ? trf(S_GROUP_TAG, s.label(g, _group)) : std::string(tr(S_ALL_GROUPS)));
     } else if (_mode == Mode::CLASSES) {
         what = std::string("[") + s.name(_lowerList) + ", " + s.name(_upperList) + ")";
+    } else if (rv) {
+        what = std::string("X ") + s.name(_rvX) + "  \xC2\xB7  P(X) " + s.name(_rvP);
     }
     if (!what.empty()) {
         const int tx = X + 14 + chipW;
@@ -2897,7 +3032,7 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
 
     const int top = Y + G_TOP, axis = Y + G_AXIS;
     const bool banded = _bands > 1;   // one row per group
-    const bool classes = _mode == Mode::CLASSES;
+    const bool classes = _mode == Mode::CLASSES || rv;
     const bool yAxis = !banded && (type == GraphType::HISTOGRAM || type == GraphType::OGIVE || type == GraphType::BAR ||
                                    type == GraphType::QQ || type == GraphType::SCATTER);
     const int L = X + (yAxis ? G_LEFT_Y : banded ? G_LEFT_GROUPS : G_LEFT), R = X + G_RIGHT;
@@ -2920,9 +3055,16 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
             if (_hist.bins <= 10)
                 for (int k = 0; k <= _hist.bins; ++k) edgeTicks.push_back(_hist.start + k * _hist.width);
         }
+        if (rv) {   // ticks under the outcomes, a little room at both ends
+            const double gap = (_classes.front().upper - _classes.front().lower) / 0.7;
+            lo = (_classes.front().lower + _classes.front().upper) / 2 - 0.6 * gap;
+            hi = (_classes.back().lower + _classes.back().upper) / 2 + 0.6 * gap;
+            edgeTicks.clear();
+            for (const st::ClassData& c : _classes) edgeTicks.push_back((c.lower + c.upper) / 2);
+        }
         if (edgeTicks.size() > 11) edgeTicks.clear();
         if (edgeTicks.empty()) step = st::niceAxis(lo, hi, 6).step;
-        if (type == GraphType::HISTOGRAM && _polygon && !banded) {   // room for the polygon's ends
+        if (type == GraphType::HISTOGRAM && _polygon && !banded && !rv) {   // room for the polygon's ends
             lo -= classes ? _classes.front().upper - _classes.front().lower : _hist.width;
             hi += classes ? _classes.back().upper - _classes.back().lower : _hist.width;
         }
@@ -3019,7 +3161,7 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
                 drawHLine(layer, x1, x2, y, ACCENT);
             }
             if (banded) drawBandLabels();
-            if (_polygon && !banded) {
+            if (_polygon && !banded && !rv) {
                 // Through the bin midpoints, closed on the axis half a bin outside.
                 int prevX = px(lo + (_items.front().x - lo) / 2), prevY = axis;
                 for (int i = 0; i < nItems; ++i) {
@@ -3322,6 +3464,7 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     {
         bool result = false;
         if (testsDebugCheck(query, detail, result)) return result;
+        if (randomDebugCheck(query, detail, result)) return result;
     }
     if (what == "cell") {   // cell LIST ROW VALUE|empty, both 1-based as on screen
         int l = 0, r = 0; std::string want; in >> l >> r >> want;
@@ -3408,7 +3551,7 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         std::string want; in >> want;
         static const char* const names[] = {"none",    "menu",    "list-menu",   "confirm-clear-all", "dataset",
                                             "rename",  "formula", "graph-types", "graph-options",
-                                            "test-list", "test-inputs"};
+                                            "test-list", "test-inputs", "random"};
         detail = names[static_cast<int>(_overlayKind)];
         return want == detail;
     }
@@ -3425,7 +3568,8 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     }
     if (what == "mode") {   // mode values|classes|summary
         std::string want; in >> want;
-        detail = _mode == Mode::VALUES ? "values" : _mode == Mode::CLASSES ? "classes" : "summary";
+        static const char* const modes[] = {"values", "classes", "summary", "randvar"};
+        detail = modes[static_cast<int>(_mode)];
         return want == detail;
     }
     if (what == "group") {   // group none|all|LABEL ('_' for a space)
@@ -3440,7 +3584,7 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "summary") {
         ensureSummary();
         std::string want; in >> want;
-        static const char* const names[] = {"ok", "empty", "bad-frequency", "bad-class", "overlap", "need-lists", "need-given"};
+        static const char* const names[] = {"ok", "empty", "bad-frequency", "bad-class", "overlap", "need-lists", "need-given", "bad-prob"};
         detail = names[static_cast<int>(_sumStatus)];
         return want == detail;
     }

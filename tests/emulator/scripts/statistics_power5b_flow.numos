@@ -21,6 +21,8 @@ key up
 key up
 key up
 key up
+key up
+key up
 assert_statistics test-pick pw-t1
 wait 5
 screenshot out/statistics_power5b_list.ppm

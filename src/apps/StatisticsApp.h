@@ -61,6 +61,7 @@
 #include "../math/stats/StatsAnova.h"
 #include "../math/stats/StatsNonParam.h"
 #include "../math/stats/StatsPower.h"
+#include "../math/stats/StatsRandom.h"
 #include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
@@ -111,7 +112,7 @@ private:
     static constexpr int NUM_TABS = 4;
     enum class Overlay : uint8_t {
         NONE, MENU, LIST_MENU, CONFIRM_CLEAR_ALL, DATASET, RENAME, FORMULA, GRAPH_TYPES, GRAPH_OPTIONS,
-        TEST_LIST, TEST_INPUTS
+        TEST_LIST, TEST_INPUTS, RANDOM
     };
 
     static constexpr int VISIBLE_COLS = 4;
@@ -160,8 +161,9 @@ private:
     // ── Dataset analysed by the Stats tab ────────────────────────────────
     // Values: one value per row (+ frequencies, + a text list that splits
     // them into groups). Classes: [From, To) and a frequency per row.
-    // Summary: only x̄, s and n, typed in the dataset panel.
-    enum class Mode : uint8_t { VALUES, CLASSES, SUMMARY };
+    // Summary: only x̄, s and n, typed in the dataset panel. Random variable:
+    // outcomes X and their probabilities P(X) (phase 6).
+    enum class Mode : uint8_t { VALUES, CLASSES, SUMMARY, RANDVAR };
     Mode _mode = Mode::VALUES;
     int _valuesList = 0;                // L1
     int _freqList = -1;                 // none
@@ -169,17 +171,19 @@ private:
     int _pairList = -1;                 // none, else a numeric list paired with the values
     int _group = -1;                    // -1 every group, else a label of _groupList
     int _lowerList = 0, _upperList = 1, _classFreqList = 2;
+    int _rvX = 0, _rvP = 1;             // random variable: outcomes, probabilities
     double _given[3] = {NAN, NAN, NAN}; // x̄, s, n
     int _datasetFocus = 0;              // overlay row
     bool _fieldTyping = false;          // typing x̄, s or n (uses _buf)
 
     // ── Summary cache (recomputed when the store or the dataset changes) ──
-    enum class SumStatus : uint8_t { OK, EMPTY, BAD_FREQUENCY, BAD_CLASS, OVERLAP, NEED_LISTS, NEED_GIVEN };
+    enum class SumStatus : uint8_t { OK, EMPTY, BAD_FREQUENCY, BAD_CLASS, OVERLAP, NEED_LISTS, NEED_GIVEN, BAD_PROB };
     numos::stats::Summary _sum;
     numos::stats::GroupedSummary _grouped;
     numos::stats::Normality _normal;     // of the values shown (VALUES mode)
     numos::stats::Homogeneity _homog;    // across the groups, when all of them are shown
     numos::stats::Correlation _corr;     // values against the paired list
+    numos::stats::DiscreteRV _rv;        // random variable mode
     SumStatus _sumStatus = SumStatus::EMPTY;
     int  _skipped = 0, _excluded = 0, _badRow = -1;
     uint32_t _sumRevision = 0;
@@ -234,9 +238,9 @@ private:
     // In the order of the test list.
     enum class TestKind : uint8_t {
         Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2,
-        SIGN, WILCOXON, MWU, KRUSKAL, PW_T1, PW_T2, PW_PROP1, PW_PROP2
+        SIGN, WILCOXON, MWU, KRUSKAL, PW_T1, PW_T2, PW_PROP1, PW_PROP2, BOOT, PERM
     };
-    static constexpr int NUM_TESTS = 23;
+    static constexpr int NUM_TESTS = 25;
     // Input rows; which ones a test shows depends on the test and on _testSummary.
     enum TestField : uint8_t {
         TF_SOURCE, TF_LIST1, TF_FREQ1, TF_LIST2, TF_FREQ2, TF_MEAN1, TF_SD1, TF_N1, TF_MEAN2, TF_SD2, TF_N2,
@@ -250,7 +254,9 @@ private:
         // Non-parametric (phase 5A): one list against a median, or paired lists.
         TF_NP_PAIRED,
         // Power and sample size (phase 5B).
-        TF_PW_SOLVE, TF_PW_DELTA, TF_PW_SD, TF_PW_N, TF_PW_POWER, TF_PW_PA, TF_PW_PB, TF_COUNT
+        TF_PW_SOLVE, TF_PW_DELTA, TF_PW_SD, TF_PW_N, TF_PW_POWER, TF_PW_PA, TF_PW_PB,
+        // Resampling (phase 6): the bootstrap statistic, resamples B and the seed.
+        TF_RS_STAT, TF_RS_B, TF_RS_SEED, TF_COUNT
     };
     static constexpr int MAX_TEST_FIELDS = 12;
     struct TestSample {
@@ -322,6 +328,28 @@ private:
     PsVec<double> _pwCurve;                    // PW_SAMPLES values once computed
     double _pwCurveN0 = 0, _pwCurveN1 = 0;
     int    _pwCurveCount = 0;
+    // Resampling: a bootstrap interval or a permutation test, and the B
+    // resampled statistics (sorted) for the histogram.
+    uint8_t _rsStat = 0;                       // numos::stats::BootStat
+    numos::stats::BootResult _boot;
+    numos::stats::PermResult _perm;
+    numos::stats::PsDoubles _rsDist;
+    double _rsMean[2] = {NAN, NAN};            // permutation: the two sample means
+
+    // ── Random list (list menu → Random values) ──────────────────────────
+    // Kinds 0–3: numos::stats::RandomKind; 4: a sample of another list.
+    // Each kind remembers its two parameters; the seed goes up by one after
+    // every fill, so filling again gives new values and typing a seed back
+    // repeats a list.
+    static constexpr int RANDOM_KINDS = 5;
+    int    _rndKind = 0;
+    double _rndA[4] = {1, 0, 0, 10}, _rndB[4] = {6, 1, 1, 0.5};
+    int    _rndDecimals[2] = {2, 1};           // uniform, normal
+    double _rndCount = 20, _rndSeed = 1;
+    int    _rndSource = -1;                    // sample: the list drawn from (−1: not chosen yet)
+    bool   _rndReplace = false;
+    int    _rndFocus = 0;
+    int    _rndError = 0;                      // 0 none, else a string id
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -348,7 +376,7 @@ private:
     void summarizeClassRows();
     int  groupList() const;             // _groupList when it is usable, else -1
     int  pairList() const;              // _pairList when it is usable, else -1
-    int  datasetRows() const { return _mode == Mode::VALUES ? 5 : 4; }
+    int  datasetRows() const { return _mode == Mode::VALUES ? 5 : _mode == Mode::RANDVAR ? 3 : 4; }
     void changeDatasetField(int dir);
     void commitField();
     int  buildLines(Line* out, int max);
@@ -380,6 +408,18 @@ private:
     void commitGraphField();
     void drawStemPlot(lv_layer_t* layer, int X, int Y);
     void drawPieChart(lv_layer_t* layer, int X, int Y);
+    void summarizeRandomVariable();
+
+    // ── Random list overlay (StatisticsSim.cpp) ─────────────────────────
+    enum RandomField : uint8_t { RF_KIND, RF_A, RF_B, RF_DECIMALS, RF_SOURCE, RF_REPLACE, RF_COUNT, RF_SEED };
+    int  randomFields(RandomField* out) const;
+    void openRandom();
+    void drawRandom(lv_layer_t* layer, int X, int Y);
+    void keyRandom(const KeyEvent& ev);
+    void commitRandomField();
+    void applyRandom();
+    const char* randomHint() const;
+    bool randomDebugCheck(const std::string& query, std::string& detail, bool& result);
 
     // ── Tests (StatisticsTestsTab.cpp) ───────────────────────────────────
     void ensureTests();
@@ -410,6 +450,10 @@ private:
     void ensurePower();
     int  buildPowerLines(Line* out, int max);
     void drawPowerCurve(lv_layer_t* layer, int X, int Y, int W, int H);
+    bool testResample() const;
+    void ensureResample();
+    int  buildResampleLines(Line* out, int max);
+    void drawResampleCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     int  buildTestLines(Line* out, int max);
     void drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     void drawTestList(lv_layer_t* layer, int X, int Y);

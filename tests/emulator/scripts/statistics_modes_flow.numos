@@ -238,8 +238,10 @@ assert_statistics stat sumsq 4152.01
 wait 5
 screenshot out/statistics_modes_summary.ppm
 
-# Values split into groups
+# Values split into groups (past the random variable mode, phase 6)
 key exe
+key right
+assert_statistics mode randvar
 key right
 assert_statistics mode values
 key down

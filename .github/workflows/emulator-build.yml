@@ -174,6 +174,15 @@ jobs:
           path: /tmp/giac-host-harness/run.log
           if-no-files-found: warn
 
+      # Statistics + Regression engine host checks (STATISTICS-REVAMP-01,
+      # REGRESSION-REVAMP-01). Plain g++ builds of src/math/stats and the
+      # regression engine against reference values generated with scipy /
+      # statsmodels; no emulator needed, so they fail fast.
+      - name: Statistics and Regression engine host checks
+        run: |
+          python scripts/test-stats-core.py --out out/statistics-revamp/engine
+          python scripts/test-regression-engine.py --out out/regression-revamp/engine
+
       - name: Build emulator (emulator_pc)
         run: pio run -e emulator_pc
 
@@ -190,6 +199,45 @@ jobs:
 
       - name: Equations transactional workflow and production semantic keys
         run: python scripts/test-equations-rebuild.py --bin .pio/build/emulator_pc/program --out out/equations-rebuild/ci --cycles 50
+
+      # Statistics + Regression UI flows (STATISTICS-REVAMP-01) — golden-free.
+      #
+      # Same assert-only contract as the Phase 8C / 9A suites: each .numos runs
+      # headless + deterministic and must exit 0 with at least one "PASS - "
+      # marker and no "FAIL - " marker. The screenshots they write land in the
+      # gitignored out/ and are NOT compared against goldens. NUMOS_UI_BOUNDS
+      # turns on the overlap / off-screen checks the flows assert.
+      - name: Statistics and Regression UI flows (assert-only)
+        run: |
+          set -euo pipefail
+          BIN=.pio/build/emulator_pc/program
+          mkdir -p out/statistics-flows
+          n=0
+          for script in tests/emulator/scripts/statistics_*.numos tests/emulator/scripts/regression_*.numos; do
+            name="$(basename "$script" .numos)"
+            log="out/statistics-flows/${name}.log"
+            rc=0
+            NUMOS_UI_BOUNDS=1 SDL_VIDEODRIVER=dummy timeout 300s "$BIN" \
+              --headless --deterministic --quiet --frames 20000 --script "$script" > "$log" 2>&1 || rc=$?
+            pass=$(grep -c "PASS - " "$log" || true)
+            echo "${name}: exit=${rc} pass=${pass}"
+            if [ "$rc" -ne 0 ] || [ "$pass" -eq 0 ] || grep -q "FAIL - " "$log"; then
+              grep "FAIL - " "$log" || tail -20 "$log"
+              echo "::error::Statistics/Regression flow FAILED: ${name}"
+              exit 1
+            fi
+            n=$((n + 1))
+          done
+          echo "OK: ${n} Statistics/Regression flows passed (assert-only, NO golden image)."
+          python scripts/test-regression-revamp.py --bin "$BIN" --out out/regression-revamp/ci
+
+      - name: Upload Statistics and Regression flow logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: numos-statistics-flows
+          path: out/statistics-flows/
+          if-no-files-found: ignore
 
       - name: Upload Linux emulator binary
         uses: actions/upload-artifact@v4

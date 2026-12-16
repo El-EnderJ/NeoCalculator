@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <algorithm>
 
 // ══ Color palette ════════════════════════════════════════════════════════
 static constexpr uint32_t COL_BG         = 0xFFFFFF;
@@ -391,6 +392,22 @@ void ProbabilityApp::finishEdit() {
     recompute();
 }
 
+bool ProbabilityApp::debugCheck(const char* field, double expected, std::string& actual) const {
+    double v = 0.0;
+    if (std::strcmp(field, "mu") == 0) v = _mu;
+    else if (std::strcmp(field, "sigma") == 0) v = _sigma;
+    else if (std::strcmp(field, "x") == 0) v = _xVal;
+    else if (std::strcmp(field, "cdf") == 0) v = ProbEngine::normalCDF(_xVal, _mu, _sigma);
+    else if (std::strcmp(field, "editing") == 0) v = _editing ? 1.0 : 0.0;
+    else { actual = "unknown field"; return false; }
+    char buf[40];
+    snprintf(buf, sizeof(buf), "%.15g", v);
+    actual = buf;
+    // cdf: the screen shows 6 decimals, so half a unit of the last one.
+    const double tol = std::strcmp(field, "cdf") == 0 ? 5e-7 : 1e-9 * std::max(1.0, std::fabs(expected));
+    return std::fabs(v - expected) <= tol;
+}
+
 void ProbabilityApp::cancelEdit() {
     _editing = false;
     updateParamDisplay();
@@ -496,9 +513,13 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
             recompute();
             break;
         default:
-            // Direct digit input starts editing
+            // Direct digit input starts a NEW value: the digit replaces the
+            // field (σ = 1, typing 1 5 gives 15, not 115). EXE still edits
+            // the current value.
             if (keyCodeDigitValue(ev.code) >= 0) {
                 startEdit();
+                _editLen = 0;
+                _editBuf[0] = '\0';
                 handleKey(ev);  // Re-process the digit
             }
             break;

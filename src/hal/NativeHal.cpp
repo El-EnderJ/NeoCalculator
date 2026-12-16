@@ -2064,6 +2064,7 @@ enum class ScriptCmdType : uint8_t {
     AssertRegressionModel,
     AssertRegression,
     AssertStatistics,          // assert_statistics <query>   (StatisticsApp::debugCheck)
+    AssertProbability,         // assert_probability <mu|sigma|x|cdf|editing> <value>
     SetLocale,                 // set_locale en-US|en-GB|es-ES|es-419 (system language, as Settings sets it)
     EquationsPhysical,
     CalculationPhysical,
@@ -2612,6 +2613,13 @@ static bool loadScript(const char* path)
             std::getline(iss >> std::ws, sc.strArg);
             if (sc.strArg.empty()) return scriptErr(path,lineNo,"Regression query required");
             sc.type = ScriptCmdType::AssertRegression;
+        }
+        else if (lc == "assert_probability") {
+            double expected = 0.0;
+            if (!(iss >> sc.strArg >> expected))
+                return scriptErr(path,lineNo,"assert_probability requires <mu|sigma|x|cdf|editing> <value>");
+            sc.fArgs.push_back(expected);
+            sc.type = ScriptCmdType::AssertProbability;
         }
         else if (lc == "assert_statistics") {
             std::getline(iss >> std::ws, sc.strArg);
@@ -4112,6 +4120,14 @@ static void scriptStepBegin()
             if (g_mode == AppMode::REGRESSION && g_regApp && g_regApp->debugCheck(sc.strArg, detail))
                 assertPass(sc.line, "Regression " + sc.strArg);
             else assertFail(sc.line, "Regression mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::AssertProbability: {
+            std::string actual = "app not active";
+            if (g_mode == AppMode::PROBABILITY && g_probApp &&
+                g_probApp->debugCheck(sc.strArg.c_str(), sc.fArgs[0], actual))
+                assertPass(sc.line, "probability " + sc.strArg + " = " + actual);
+            else assertFail(sc.line, "probability " + sc.strArg + " (actual " + actual + ")");
             break;
         }
         case ScriptCmdType::AssertStatistics: {

@@ -28,6 +28,7 @@
 #pragma once
 
 #include <lvgl.h>
+#include <string>
 #include "../ui/StatusBar.h"
 #include "../input/KeyCodes.h"
 #include "../input/KeyboardManager.h"
@@ -44,6 +45,11 @@ public:
     void handleKey(const KeyEvent& ev);
 
     bool isActive() const { return _screen != nullptr; }
+
+    /// Emulator assert hook: "<mu|sigma|x> <value>" (relative 1e-9), "cdf <value>"
+    /// (5e-7, the displayed precision) or
+    /// "editing <0|1>". Read-only; `actual` receives the current value.
+    bool debugCheck(const char* field, double expected, std::string& actual) const;
 
 private:
     // ── Screen dimensions ────────────────────────────────────────────────

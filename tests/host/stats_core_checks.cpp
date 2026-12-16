@@ -11,6 +11,7 @@
 #include "math/stats/StatsPlots.h"
 #include "math/stats/StatsTests.h"
 #include "math/stats/StatsInference.h"
+#include "math/stats/StatsAnova.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1151,6 +1152,288 @@ void countChecks() {
     }
 }
 
+void anovaChecks() {
+    {
+        const st::GroupStat g[] = {{5, 27.4, 2.701851217221259}, {6, 33.333333333333336, 2.160246899469287}, {4, 24.25, 2.217355782608345}};
+        st::AnovaRow rows[3];
+        const st::Inference r = st::anova1(g, 3, 0.05, rows);
+        check(r.ok && r.df1 == 2 && r.df2 == 12, "anova1 0: ok, df");
+        value("anova1 0: F", r.stat, 19.23061679464948, 1e-11);
+        value("anova1 0: p", r.p, 0.00018085907158415956, 1e-9);
+        value("anova1 0: SSB", rows[0].ss, 215.65000000000015, 1e-11);
+        value("anova1 0: SSW", rows[1].ss, 67.28333333333333, 1e-11);
+        value("anova1 0: MSE", rows[1].ms, 5.606944444444444, 1e-11);
+        value("anova1 0: SST", rows[2].ss, 282.9333333333335, 1e-11);
+        value("anova1 0: crit", r.critHi, 3.8852938346523924, 1e-9);
+        st::Comparison c[3];
+        check(st::comparePairs(st::PostHoc::TUKEY, g, 3, rows[1].ms, rows[1].df, 0.05, c, 3) == 3, "tukey 0: pairs");
+        check(c[0].i == 0 && c[0].j == 1, "tukey 0: pair order 0");
+        value("tukey 0: diff 0-1", c[0].diff, -5.933333333333337, 1e-11);
+        value("tukey 0: p 0-1", c[0].p, 0.0036343341002671448, 1e-7);
+        value("tukey 0: lo 0-1", c[0].lo, -9.75860666319941, 1e-8);
+        value("tukey 0: hi 0-1", c[0].hi, -2.1080600034672634, 1e-8);
+        check(c[1].i == 0 && c[1].j == 2, "tukey 0: pair order 1");
+        value("tukey 0: diff 0-2", c[1].diff, 3.1499999999999986, 1e-11);
+        value("tukey 0: p 0-2", c[1].p, 0.1588038153647362, 1e-7);
+        value("tukey 0: lo 0-2", c[1].lo, -1.0877273781902286, 1e-8);
+        value("tukey 0: hi 0-2", c[1].hi, 7.387727378190226, 1e-8);
+        check(c[2].i == 1 && c[2].j == 2, "tukey 0: pair order 2");
+        value("tukey 0: diff 1-2", c[2].diff, 9.083333333333336, 1e-11);
+        value("tukey 0: p 1-2", c[2].p, 0.00018558910723676103, 1e-7);
+        value("tukey 0: lo 1-2", c[2].lo, 5.005578262416045, 1e-8);
+        value("tukey 0: hi 1-2", c[2].hi, 13.161088404250627, 1e-8);
+        check(st::comparePairs(st::PostHoc::BONFERRONI, g, 3, rows[1].ms, rows[1].df, 0.05, c, 3) == 3, "bonferroni 0: pairs");
+        value("bonferroni 0: t 0-1", c[0].stat, 4.1380897513672785, 1e-11);
+        value("bonferroni 0: p 0-1", c[0].p, 0.004126504609046975, 1e-9);
+        value("bonferroni 0: lo 0-1", c[0].lo, -9.918636068357916, 1e-9);
+        value("bonferroni 0: t 0-2", c[1].stat, 1.9830842733165799, 1e-11);
+        value("bonferroni 0: p 0-2", c[1].p, 0.2121621191220192, 1e-9);
+        value("bonferroni 0: lo 0-2", c[1].lo, -1.2650117009236936, 1e-9);
+        value("bonferroni 0: t 1-2", c[2].stat, 5.942753907320454, 1e-11);
+        value("bonferroni 0: p 1-2", c[2].p, 0.00020367212896219746, 1e-9);
+        value("bonferroni 0: lo 1-2", c[2].lo, 4.834986343327267, 1e-9);
+    }
+    {
+        const st::GroupStat g[] = {{4, 5.35, 0.4203173404306162}, {4, 6.424999999999999, 0.40311288741492757}, {4, 5.075, 0.22173557826083456}, {4, 6.025, 0.2499999999999998}};
+        st::AnovaRow rows[3];
+        const st::Inference r = st::anova1(g, 4, 0.05, rows);
+        check(r.ok && r.df1 == 3 && r.df2 == 12, "anova1 1: ok, df");
+        value("anova1 1: F", r.stat, 13.521256931608145, 1e-11);
+        value("anova1 1: p", r.p, 0.00037228237527100084, 1e-9);
+        value("anova1 1: SSB", rows[0].ss, 4.571874999999995, 1e-11);
+        value("anova1 1: SSW", rows[1].ss, 1.3524999999999994, 1e-11);
+        value("anova1 1: MSE", rows[1].ms, 0.11270833333333329, 1e-11);
+        value("anova1 1: SST", rows[2].ss, 5.924374999999994, 1e-11);
+        value("anova1 1: crit", r.critHi, 3.490294819497605, 1e-9);
+        st::Comparison c[6];
+        check(st::comparePairs(st::PostHoc::TUKEY, g, 4, rows[1].ms, rows[1].df, 0.05, c, 6) == 6, "tukey 1: pairs");
+        check(c[0].i == 0 && c[0].j == 1, "tukey 1: pair order 0");
+        value("tukey 1: diff 0-1", c[0].diff, -1.0749999999999993, 1e-11);
+        value("tukey 1: p 0-1", c[0].p, 0.0033358330630303135, 1e-7);
+        value("tukey 1: lo 0-1", c[0].lo, -1.7797884037589924, 1e-8);
+        value("tukey 1: hi 0-1", c[0].hi, -0.3702115962410063, 1e-8);
+        check(c[1].i == 0 && c[1].j == 2, "tukey 1: pair order 1");
+        value("tukey 1: diff 0-2", c[1].diff, 0.27499999999999947, 1e-11);
+        value("tukey 1: p 0-2", c[1].p, 0.662534247668383, 1e-7);
+        value("tukey 1: lo 0-2", c[1].lo, -0.4297884037589935, 1e-8);
+        value("tukey 1: hi 0-2", c[1].hi, 0.9797884037589925, 1e-8);
+        check(c[2].i == 0 && c[2].j == 3, "tukey 1: pair order 2");
+        value("tukey 1: diff 0-3", c[2].diff, -0.6750000000000007, 1e-11);
+        value("tukey 1: p 0-3", c[2].p, 0.06203493862713605, 1e-7);
+        value("tukey 1: lo 0-3", c[2].lo, -1.3797884037589938, 1e-8);
+        value("tukey 1: hi 0-3", c[2].hi, 0.029788403758992277, 1e-8);
+        check(c[3].i == 1 && c[3].j == 2, "tukey 1: pair order 3");
+        value("tukey 1: diff 1-2", c[3].diff, 1.3499999999999988, 1e-11);
+        value("tukey 1: p 1-2", c[3].p, 0.0005070386073149358, 1e-7);
+        value("tukey 1: lo 1-2", c[3].lo, 0.6452115962410058, 1e-8);
+        value("tukey 1: hi 1-2", c[3].hi, 2.054788403758992, 1e-8);
+        check(c[4].i == 1 && c[4].j == 3, "tukey 1: pair order 4");
+        value("tukey 1: diff 1-3", c[4].diff, 0.3999999999999986, 1e-11);
+        value("tukey 1: p 1-3", c[4].p, 0.372413663494236, 1e-7);
+        value("tukey 1: lo 1-3", c[4].lo, -0.3047884037589944, 1e-8);
+        value("tukey 1: hi 1-3", c[4].hi, 1.1047884037589917, 1e-8);
+        check(c[5].i == 2 && c[5].j == 3, "tukey 1: pair order 5");
+        value("tukey 1: diff 2-3", c[5].diff, -0.9500000000000002, 1e-11);
+        value("tukey 1: p 2-3", c[5].p, 0.008235100111932292, 1e-7);
+        value("tukey 1: lo 2-3", c[5].lo, -1.6547884037589933, 1e-8);
+        value("tukey 1: hi 2-3", c[5].hi, -0.2452115962410072, 1e-8);
+        check(st::comparePairs(st::PostHoc::BONFERRONI, g, 4, rows[1].ms, rows[1].df, 0.05, c, 6) == 6, "bonferroni 1: pairs");
+        value("bonferroni 1: t 0-1", c[0].stat, 4.52840694957114, 1e-11);
+        value("bonferroni 1: p 0-1", c[0].p, 0.004149743967467669, 1e-9);
+        value("bonferroni 1: lo 0-1", c[0].lo, -1.8234160430642365, 1e-9);
+        value("bonferroni 1: t 0-2", c[1].stat, 1.158429684774011, 1e-11);
+        value("bonferroni 1: p 0-2", c[1].p, 1.0, 1e-9);
+        value("bonferroni 1: lo 0-2", c[1].lo, -0.4734160430642377, 1e-9);
+        value("bonferroni 1: t 0-3", c[2].stat, 2.8434183171725813, 1e-11);
+        value("bonferroni 1: p 0-3", c[2].p, 0.08881502547057889, 1e-9);
+        value("bonferroni 1: lo 0-3", c[2].lo, -1.423416043064238, 1e-9);
+        value("bonferroni 1: t 1-2", c[3].stat, 5.686836634345151, 1e-11);
+        value("bonferroni 1: p 1-2", c[3].p, 0.0006072655911596016, 1e-9);
+        value("bonferroni 1: lo 1-2", c[3].lo, 0.6015839569357616, 1e-9);
+        value("bonferroni 1: t 1-3", c[4].stat, 1.6849886323985588, 1e-11);
+        value("bonferroni 1: p 1-3", c[4].p, 0.7067847111273914, 1e-9);
+        value("bonferroni 1: lo 1-3", c[4].lo, -0.34841604306423857, 1e-9);
+        value("bonferroni 1: t 2-3", c[5].stat, 4.001848001946592, 1e-11);
+        value("bonferroni 1: p 2-3", c[5].p, 0.010535089176994096, 1e-9);
+        value("bonferroni 1: lo 2-3", c[5].lo, -1.6984160430642374, 1e-9);
+    }
+    {
+        const st::GroupStat g[] = {{3, 2.0, 1.0}, {3, 3.0, 1.0}};
+        st::AnovaRow rows[3];
+        const st::Inference r = st::anova1(g, 2, 0.05, rows);
+        check(r.ok && r.df1 == 1 && r.df2 == 4, "anova1 2: ok, df");
+        value("anova1 2: F", r.stat, 1.5, 1e-11);
+        value("anova1 2: p", r.p, 0.28786413472669053, 1e-9);
+        value("anova1 2: SSB", rows[0].ss, 1.5, 1e-11);
+        value("anova1 2: SSW", rows[1].ss, 4.0, 1e-11);
+        value("anova1 2: MSE", rows[1].ms, 1.0, 1e-11);
+        value("anova1 2: SST", rows[2].ss, 5.5, 1e-11);
+        value("anova1 2: crit", r.critHi, 7.708647422176786, 1e-9);
+        st::Comparison c[1];
+        check(st::comparePairs(st::PostHoc::TUKEY, g, 2, rows[1].ms, rows[1].df, 0.05, c, 1) == 1, "tukey 2: pairs");
+        check(c[0].i == 0 && c[0].j == 1, "tukey 2: pair order 0");
+        value("tukey 2: diff 0-1", c[0].diff, -1.0, 1e-11);
+        value("tukey 2: p 0-1", c[0].p, 0.2878641347266905, 1e-7);
+        value("tukey 2: lo 0-1", c[0].lo, -3.266957935527518, 1e-8);
+        value("tukey 2: hi 0-1", c[0].hi, 1.2669579355275178, 1e-8);
+        check(st::comparePairs(st::PostHoc::BONFERRONI, g, 2, rows[1].ms, rows[1].df, 0.05, c, 1) == 1, "bonferroni 2: pairs");
+        value("bonferroni 2: t 0-1", c[0].stat, 1.224744871391589, 1e-11);
+        value("bonferroni 2: p 0-1", c[0].p, 0.28786413472669053, 1e-9);
+        value("bonferroni 2: lo 0-1", c[0].lo, -3.2669579355275196, 1e-9);
+    }
+    {
+        const st::GroupStat g[] = {{2, 11.0, 1.4142135623730951}, {5, 14.6, 1.140175425099138}, {1, 9.0, NAN}, {3, 12.0, 1.0}};
+        st::AnovaRow rows[3];
+        const st::Inference r = st::anova1(g, 4, 0.05, rows);
+        check(r.ok && r.df1 == 3 && r.df2 == 7, "anova1 3: ok, df");
+        value("anova1 3: F", r.stat, 9.886693017127804, 1e-11);
+        value("anova1 3: p", r.p, 0.006534214633741503, 1e-9);
+        value("anova1 3: SSB", rows[0].ss, 38.98181818181817, 1e-11);
+        value("anova1 3: SSW", rows[1].ss, 9.2, 1e-11);
+        value("anova1 3: MSE", rows[1].ms, 1.3142857142857143, 1e-11);
+        value("anova1 3: SST", rows[2].ss, 48.18181818181817, 1e-11);
+        value("anova1 3: crit", r.critHi, 4.346831399907816, 1e-9);
+        st::Comparison c[6];
+        check(st::comparePairs(st::PostHoc::TUKEY, g, 4, rows[1].ms, rows[1].df, 0.05, c, 6) == 6, "tukey 3: pairs");
+        check(c[0].i == 0 && c[0].j == 1, "tukey 3: pair order 0");
+        value("tukey 3: diff 0-1", c[0].diff, -3.5999999999999996, 1e-11);
+        value("tukey 3: p 0-1", c[0].p, 0.028462862525352794, 1e-7);
+        value("tukey 3: lo 0-1", c[0].lo, -6.77499563461094, 1e-8);
+        value("tukey 3: hi 0-1", c[0].hi, -0.4250043653890594, 1e-8);
+        check(c[1].i == 0 && c[1].j == 2, "tukey 3: pair order 1");
+        value("tukey 3: diff 0-2", c[1].diff, 2.0, 1e-11);
+        value("tukey 3: p 0-2", c[1].p, 0.5241866437902374, 1e-7);
+        value("tukey 3: lo 0-2", c[1].lo, -2.647717707142137, 1e-8);
+        value("tukey 3: hi 0-2", c[1].hi, 6.647717707142137, 1e-8);
+        check(c[2].i == 0 && c[2].j == 3, "tukey 3: pair order 2");
+        value("tukey 3: diff 0-3", c[2].diff, -1.0, 1e-11);
+        value("tukey 3: p 0-3", c[2].p, 0.7776146963850212, 1e-7);
+        value("tukey 3: lo 0-3", c[2].lo, -4.4642042444664245, 1e-8);
+        value("tukey 3: hi 0-3", c[2].hi, 2.464204244466425, 1e-8);
+        check(c[3].i == 1 && c[3].j == 2, "tukey 3: pair order 3");
+        value("tukey 3: diff 1-2", c[3].diff, 5.6, 1e-11);
+        value("tukey 3: p 1-2", c[3].p, 0.012128416787110297, 1e-7);
+        value("tukey 3: lo 1-2", c[3].lo, 1.4429549066402885, 1e-8);
+        value("tukey 3: hi 1-2", c[3].hi, 9.75704509335971, 1e-8);
+        check(c[4].i == 1 && c[4].j == 3, "tukey 3: pair order 4");
+        value("tukey 3: diff 1-3", c[4].diff, 2.5999999999999996, 1e-11);
+        value("tukey 3: p 1-3", c[4].p, 0.06522310714553803, 1e-7);
+        value("tukey 3: lo 1-3", c[4].lo, -0.17136339557314084, 1e-8);
+        value("tukey 3: hi 1-3", c[4].hi, 5.37136339557314, 1e-8);
+        check(c[5].i == 2 && c[5].j == 3, "tukey 3: pair order 5");
+        value("tukey 3: diff 2-3", c[5].diff, -3.0, 1e-11);
+        value("tukey 3: p 2-3", c[5].p, 0.1953755566342057, 1e-7);
+        value("tukey 3: lo 2-3", c[5].lo, -7.381910277014662, 1e-8);
+        value("tukey 3: hi 2-3", c[5].hi, 1.3819102770146623, 1e-8);
+        check(st::comparePairs(st::PostHoc::BONFERRONI, g, 4, rows[1].ms, rows[1].df, 0.05, c, 6) == 6, "bonferroni 3: pairs");
+        value("bonferroni 3: t 0-1", c[0].stat, 3.7532594530273458, 1e-11);
+        value("bonferroni 3: p 0-1", c[0].p, 0.04282564593672008, 1e-9);
+        value("bonferroni 3: lo 0-1", c[0].lo, -7.087343969380205, 1e-9);
+        value("bonferroni 3: t 0-2", c[1].stat, 1.4244246232238393, 1e-11);
+        value("bonferroni 3: p 0-2", c[1].p, 1.0, 1e-9);
+        value("bonferroni 3: lo 0-2", c[1].lo, -3.104948851172156, 1e-9);
+        value("bonferroni 3: t 0-3", c[2].stat, 0.9555330859059091, 1e-11);
+        value("bonferroni 3: p 0-3", c[2].p, 1.0, 1e-9);
+        value("bonferroni 3: lo 0-3", c[2].lo, -4.805004217626799, 1e-9);
+        value("bonferroni 3: t 1-2", c[3].stat, 4.459154400894242, 1e-11);
+        value("bonferroni 3: p 1-2", c[3].p, 0.0176342700093697, 1e-9);
+        value("bonferroni 3: lo 1-2", c[3].lo, 1.0339949388478402, 1e-9);
+        value("bonferroni 3: t 1-3", c[4].stat, 3.1054825291942043, 1e-11);
+        value("bonferroni 3: p 1-3", c[4].p, 0.1031380339833673, 1e-9);
+        value("bonferroni 3: lo 1-3", c[4].lo, -0.44400337410143953, 1e-9);
+        value("bonferroni 3: t 2-3", c[5].stat, 2.266245698334007, 1e-11);
+        value("bonferroni 3: p 2-3", c[5].p, 0.3467794393454547, 1e-9);
+        value("bonferroni 3: lo 2-3", c[5].lo, -7.812991933699076, 1e-9);
+    }
+    value("range cdf q=3.5 k=3 df=12", st::rangeCdf(3.5, 3, 12), 0.9300045147248165, 1e-10);
+    value("range sf q=3.5 k=3 df=12", st::rangeSf(3.5, 3, 12), 0.06999548527518351, 1e-8);
+    value("range cdf q=2.1 k=4 df=20", st::rangeCdf(2.1, 4, 20), 0.5354601977322994, 1e-10);
+    value("range sf q=2.1 k=4 df=20", st::rangeSf(2.1, 4, 20), 0.46453980226770064, 1e-8);
+    value("range cdf q=4.9 k=6 df=10", st::rangeCdf(4.9, 6, 10), 0.9493495003563225, 1e-10);
+    value("range sf q=4.9 k=6 df=10", st::rangeSf(4.9, 6, 10), 0.050650499643677516, 1e-8);
+    value("range cdf q=1.2 k=2 df=5", st::rangeCdf(1.2, 2, 5), 0.5651253729040124, 1e-10);
+    value("range sf q=1.2 k=2 df=5", st::rangeSf(1.2, 2, 5), 0.43487462709598756, 1e-8);
+    value("range cdf q=6.0 k=10 df=30", st::rangeCdf(6.0, 10, 30), 0.9935927204777955, 1e-10);
+    value("range sf q=6.0 k=10 df=30", st::rangeSf(6.0, 10, 30), 0.006407279522204545, 1e-8);
+    value("range cdf q=3.0 k=5 df=2", st::rangeCdf(3.0, 5, 2), 0.5575690795646314, 1e-10);
+    value("range sf q=3.0 k=5 df=2", st::rangeSf(3.0, 5, 2), 0.4424309204353686, 1e-8);
+    value("range cdf q=8.0 k=3 df=1", st::rangeCdf(8.0, 3, 1), 0.8335574758799944, 1e-10);
+    value("range sf q=8.0 k=3 df=1", st::rangeSf(8.0, 3, 1), 0.1664425241200056, 1e-8);
+    value("range cdf q=2.5 k=8 df=1000", st::rangeCdf(2.5, 8, 1000), 0.35781289669021243, 1e-10);
+    value("range sf q=2.5 k=8 df=1000", st::rangeSf(2.5, 8, 1000), 0.6421871033097876, 1e-8);
+    value("range quantile p=0.95 k=3 df=12", st::rangeQuantile(0.95, 3, 12), 3.772928965726961, 1e-9);
+    value("range quantile p=0.95 k=5 df=20", st::rangeQuantile(0.95, 5, 20), 4.231856748997477, 1e-9);
+    value("range quantile p=0.99 k=4 df=10", st::rangeQuantile(0.99, 4, 10), 5.768591433537475, 1e-9);
+    value("range quantile p=0.9 k=10 df=60", st::rangeQuantile(0.9, 10, 60), 4.253941735825002, 1e-9);
+    value("range quantile p=0.95 k=2 df=1", st::rangeQuantile(0.95, 2, 1), 17.969287064187434, 1e-9);
+    value("range quantile p=0.95 k=20 df=5", st::rangeQuantile(0.95, 20, 5), 8.208037996648015, 1e-9);
+    {
+        const double y[] = {10.0, 10.6, 9.5, 8.2, 9.1, 8.0, 11.1, 13.7, 10.0, 9.8, 12.0, 11.7, 13.2, 11.1, 12.9, 14.4, 10.3, 12.1};
+        const int a[] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2};
+        const int b[] = {0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1};
+        const st::Anova2 r = st::anova2(y, a, b, 18, 3, 2);
+        check(r.status == st::Anova2::OK && r.r == 3 && r.interaction == true, "anova2 0: ok");
+        value("anova2 0: SS a", r.a.ss, 30.269999999999996, 1e-10);
+        check(r.a.df == 2, "anova2 0: df a");
+        value("anova2 0: F a", r.a.f, 8.112864800476476, 1e-10);
+        value("anova2 0: p a", r.a.p, 0.005904952601362361, 1e-9);
+        value("anova2 0: SS b", r.b.ss, 2.347222222222217, 1e-10);
+        check(r.b.df == 1, "anova2 0: df b");
+        value("anova2 0: F b", r.b.f, 1.2581893984514567, 1e-10);
+        value("anova2 0: p b", r.b.p, 0.28393824835778386, 1e-9);
+        value("anova2 0: SS ab", r.ab.ss, 1.8011111111111187, 1e-10);
+        check(r.ab.df == 2, "anova2 0: df ab");
+        value("anova2 0: F ab", r.ab.f, 0.4827278141751064, 1e-10);
+        value("anova2 0: p ab", r.ab.p, 0.6285803159545988, 1e-9);
+        value("anova2 0: SSE", r.error.ss, 22.38666666666666, 1e-10);
+        check(r.error.df == 12, "anova2 0: df error");
+        value("anova2 0: SST", r.total.ss, 56.80500000000001, 1e-10);
+    }
+    {
+        const double y[] = {4.1, 5.0, 6.2, 5.5, 3.9, 4.4, 5.8, 5.1, 4.6, 5.6, 6.9, 6.0};
+        const int a[] = {0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2};
+        const int b[] = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3};
+        const st::Anova2 r = st::anova2(y, a, b, 12, 3, 4);
+        check(r.status == st::Anova2::OK && r.r == 1 && r.interaction == false, "anova2 1: ok");
+        value("anova2 1: SS a", r.a.ss, 1.9216666666666655, 1e-10);
+        check(r.a.df == 2, "anova2 1: df a");
+        value("anova2 1: F a", r.a.f, 67.8235294117648, 1e-10);
+        value("anova2 1: p a", r.a.p, 7.600305816811816e-05, 1e-9);
+        value("anova2 1: SS b", r.b.ss, 7.042499999999999, 1e-10);
+        check(r.b.df == 3, "anova2 1: df b");
+        value("anova2 1: F b", r.b.f, 165.7058823529415, 1e-10);
+        value("anova2 1: p b", r.b.p, 3.6935324044929555e-06, 1e-9);
+        value("anova2 1: SSE", r.error.ss, 0.08499999999999983, 1e-10);
+        check(r.error.df == 6, "anova2 1: df error");
+        value("anova2 1: SST", r.total.ss, 9.04916666666667, 1e-10);
+    }
+    {
+        // Invalid inputs.
+        st::AnovaRow rows[3];
+        const st::GroupStat one[] = {{3, 2, 1}};
+        check(!st::anova1(one, 1, 0.05, rows).ok, "anova1: one group rejected");
+        const st::GroupStat flat[] = {{3, 2, 0}, {3, 5, 0}};
+        check(!st::anova1(flat, 2, 0.05, rows).ok, "anova1: no spread rejected");
+        const st::GroupStat singles[] = {{1, 2, NAN}, {1, 5, NAN}};
+        check(!st::anova1(singles, 2, 0.05, rows).ok, "anova1: no error df rejected");
+        const st::GroupStat empty[] = {{3, 2, 1}, {0, NAN, NAN}};
+        check(!st::anova1(empty, 2, 0.05, rows).ok, "anova1: empty group rejected");
+        st::Comparison c[1];
+        check(st::comparePairs(st::PostHoc::TUKEY, empty, 2, 0, 3, 0.05, c, 1) == 0, "pairs: mse 0 rejected");
+        check(st::comparePairs(st::PostHoc::NONE, one, 2, 1, 3, 0.05, c, 1) == 0, "pairs: none gives none");
+        const double y[] = {1, 2, 3, 4, 5};
+        const int ia[] = {0, 0, 1, 1, 1}, ib[] = {0, 1, 0, 1, 1};
+        check(st::anova2(y, ia, ib, 5, 2, 2).status == st::Anova2::UNBALANCED, "anova2: unbalanced");
+        const int ja[] = {0, 0, 1, 1, 1}, jb[] = {0, 0, 0, 0, 0};
+        check(st::anova2(y, ja, jb, 5, 2, 2).status == st::Anova2::EMPTY_CELL, "anova2: empty cell");
+        const double z[] = {2, 2, 2, 2};
+        const int ka[] = {0, 0, 1, 1}, kb[] = {0, 1, 0, 1};
+        check(st::anova2(z, ka, kb, 4, 2, 2).status == st::Anova2::NO_SPREAD, "anova2: no spread");
+        const int ma[] = {0, 0, 0, 1, 1}, mb[] = {0, 0, 1, 1, 1};   // (1,0) empty, the rest unequal
+        check(st::anova2(y, ma, mb, 5, 2, 2).status == st::Anova2::EMPTY_CELL, "anova2: empty cell before unbalanced");
+    }
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -1163,6 +1446,7 @@ int main() {
     testChecks();
     inferenceChecks();
     countChecks();
+    anovaChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

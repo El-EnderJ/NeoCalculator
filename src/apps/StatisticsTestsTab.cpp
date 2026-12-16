@@ -21,7 +21,9 @@
 // critical values dashed. Phase 4B adds the count tests: χ² goodness of fit,
 // χ² independence and homogeneity of a two-way table (from two text lists,
 // count lists or a typed 2 × 2) and Fisher's exact test, with the observed
-// and expected count of every cell. Engine: src/math/stats/StatsInference.
+// and expected count of every cell. Phase 4C adds one-way ANOVA (with Tukey
+// or Bonferroni comparisons) and two-way ANOVA of a balanced design.
+// Engine: src/math/stats/StatsInference and StatsAnova.
 
 #include "StatisticsApp.h"
 #include "StatisticsUi.h"
@@ -45,10 +47,10 @@ namespace {
 
 enum TStr : int {
     T_NAME_Z1, T_NAME_T1, T_NAME_Z2, T_NAME_T2, T_NAME_PAIRED, T_NAME_PROP1, T_NAME_PROP2, T_NAME_VAR1, T_NAME_VAR2,
-    T_NAME_GOF, T_NAME_INDEP, T_NAME_HOMOG, T_NAME_FISHER,
+    T_NAME_GOF, T_NAME_INDEP, T_NAME_HOMOG, T_NAME_FISHER, T_NAME_ANOVA1, T_NAME_ANOVA2,
     T_DESC_Z1, T_DESC_T1, T_DESC_Z2, T_DESC_T2, T_DESC_PAIRED, T_DESC_PROP1, T_DESC_PROP2, T_DESC_VAR1, T_DESC_VAR2,
-    T_DESC_GOF, T_DESC_INDEP, T_DESC_HOMOG, T_DESC_FISHER,
-    T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_HEAD_COUNTS, T_LIST_TITLE, T_INPUTS_TITLE,
+    T_DESC_GOF, T_DESC_INDEP, T_DESC_HOMOG, T_DESC_FISHER, T_DESC_ANOVA1, T_DESC_ANOVA2,
+    T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_HEAD_COUNTS, T_HEAD_ANOVA, T_LIST_TITLE, T_INPUTS_TITLE,
     T_F_DATA, T_LISTS, T_SUMMARY, T_F_SAMPLE, T_F_FREQ, T_F_MEAN, T_F_SD, T_F_N, T_F_SIGMA, T_F_X, T_F_H0, T_F_H1,
     T_F_VARIANCES, T_UNEQUAL, T_EQUAL, T_F_ALPHA, T_NONE, T_EXPLAIN_PAIRED, T_EXPLAIN_PROP,
     T_STATISTIC, T_DF, T_DF_SYM, T_P, T_REJECT, T_KEEP, T_INTERVAL, T_BOUND_LOW, T_BOUND_HIGH, T_LOWER, T_UPPER,
@@ -65,6 +67,15 @@ enum TStr : int {
     T_TOTAL, T_CATS_HEAD, T_TABLE_HEAD, T_CELL, T_SMALL_E_ONE, T_SMALL_E_MANY, T_TRY_FISHER, T_MORE_CELLS,
     T_E_NEED_LABELS, T_E_SAME_LIST, T_E_BLANK_CELL, T_E_BAD_COUNT, T_E_BAD_EXPECTED, T_E_FEW_CATS, T_E_SMALL_TABLE,
     T_E_EMPTY_LINE, T_E_NOT_2X2, T_E_TOO_BIG, T_E_BAD_CELLS, T_HINT_TESTS_COUNTS,
+    // ANOVA (phase 4C).
+    T_F_GROUPS_FROM, T_VALUES_LABELS, T_LIST_PER_GROUP, T_F_VALUES, T_F_GROUPS, T_F_FACTOR_A, T_F_FACTOR_B,
+    T_F_FIRST_LIST, T_F_LAST_LIST, T_F_COMPARE, T_TUKEY, T_BONFERRONI, T_EXPLAIN_ANOVA_VALUES,
+    T_EXPLAIN_ANOVA_LISTS, T_EXPLAIN_ANOVA2, T_H0_ANOVA1, T_H0_ANOVA2, T_DF1_SYM, T_DF2_SYM, T_ANOVA_HEAD,
+    T_SOURCE, T_SS, T_MS, T_GROUPS_ROW, T_ERROR_ROW, T_TOTAL_ROW, T_GROUPS_HEAD, T_CELLS_HEAD, T_GROUP,
+    T_MEAN_COL, T_PAIRS_HEAD, T_PAIR, T_DIFF_COL, T_LOWER_COL, T_UPPER_COL, T_EFFECT_REJECT, T_EFFECT_KEEP,
+    T_NO_INTERACTION, T_PAIRS_LIMIT, T_MORE_PAIRS, T_MORE_GROUPS,
+    T_E_FEW_GROUPS, T_E_EMPTY_GROUP, T_E_FEW_LEVELS, T_E_SAME_FACTOR, T_E_EMPTY_COMBO, T_E_UNBALANCED,
+    T_E_NO_ERROR_DF,
     T_COUNT
 };
 
@@ -83,6 +94,8 @@ const TText TT[T_COUNT] = {
     {"\xCF\x87\xC2\xB2 independence", "\xCF\x87\xC2\xB2 de independencia"},
     {"\xCF\x87\xC2\xB2 homogeneity", "\xCF\x87\xC2\xB2 de homogeneidad"},
     {"Fisher exact", "Exacta de Fisher"},
+    {"One-way ANOVA", "ANOVA de un factor"},
+    {"Two-way ANOVA", "ANOVA de dos factores"},
     {"a mean, \xCF\x83 known", "una media, \xCF\x83 conocida"},
     {"a mean", "una media"},
     {"two means, \xCF\x83 known", "dos medias, \xCF\x83 conocidas"},
@@ -96,10 +109,13 @@ const TText TT[T_COUNT] = {
     {"two-way table", "tabla de doble entrada"},
     {"same shares in groups", "mismo reparto por grupos"},
     {"2 \xC3\x97 2 table", "tabla 2 \xC3\x97 2"},
+    {"means of k groups", "medias de k grupos"},
+    {"two factors", "dos factores"},
     {"Means", "Medias"},
     {"Proportions", "Proporciones"},
     {"Variances", "Varianzas"},
     {"Counts", "Recuentos"},
+    {"ANOVA", "ANOVA"},
     {"Test", "Prueba"},
     {"%s  \xC2\xB7  inputs", "%s  \xC2\xB7  datos"},
     {"Data", "Datos"},
@@ -212,6 +228,54 @@ const TText TT[T_COUNT] = {
     {"Too many cells (400 at most).", "Demasiadas celdas (400 como m\xC3\xA1ximo)."},
     {"Counts must be whole numbers, 0 or more.", "Los recuentos deben ser enteros, 0 o m\xC3\xA1s."},
     {"\xE2\x86\x91\xE2\x86\x93 Scroll   EXE Tests   TOOLS Inputs", "\xE2\x86\x91\xE2\x86\x93 Desplazar   EXE Pruebas   TOOLS Datos"},
+    {"Groups from", "Grupos desde"},
+    {"Values + labels", "Valores + etiquetas"},
+    {"One list per group", "Una lista por grupo"},
+    {"Values", "Valores"},
+    {"Groups", "Grupos"},
+    {"Factor A", "Factor A"},
+    {"Factor B", "Factor B"},
+    {"First list", "Primera lista"},
+    {"Last list", "\xC3\x9Altima lista"},
+    {"Comparisons", "Comparaciones"},
+    {"Tukey", "Tukey"},
+    {"Bonferroni", "Bonferroni"},
+    {"One row per value, with its group's label in the other list.", "Una fila por valor, con la etiqueta de su grupo en la otra lista."},
+    {"Each list holds the values of one group.", "Cada lista contiene los valores de un grupo."},
+    {"The same number of values for every pair of levels.", "El mismo n\xC3\xBAmero de valores para cada par de niveles."},
+    {"H\xE2\x82\x80: every group has the same mean.", "H\xE2\x82\x80: todos los grupos tienen la misma media."},
+    {"H\xE2\x82\x80 on each line: that term has no effect.", "H\xE2\x82\x80 en cada l\xC3\xADnea: ese t\xC3\xA9rmino no influye."},
+    {"df\xE2\x82\x81", "gl\xE2\x82\x81"},
+    {"df\xE2\x82\x82", "gl\xE2\x82\x82"},
+    {"ANOVA table", "Tabla ANOVA"},
+    {"Source", "Fuente"},
+    {"SS", "SC"},
+    {"MS", "CM"},
+    {"Groups", "Grupos"},
+    {"Error", "Error"},
+    {"Total", "Total"},
+    {"Groups  \xC2\xB7  %d", "Grupos  \xC2\xB7  %d"},
+    {"Cells  \xC2\xB7  %d \xC3\x97 %d  \xC2\xB7  %d each", "Celdas  \xC2\xB7  %d \xC3\x97 %d  \xC2\xB7  %d cada una"},
+    {"Group", "Grupo"},
+    {"Mean", "Media"},
+    {"%s  \xC2\xB7  %s %%", "%s  \xC2\xB7  %s %%"},
+    {"Pair", "Par"},
+    {"Diff.", "Dif."},
+    {"Lower", "Inf."},
+    {"Upper", "Sup."},
+    {"%s: reject H\xE2\x82\x80 at \xCE\xB1 = %s.", "%s: se rechaza H\xE2\x82\x80 con \xCE\xB1 = %s."},
+    {"%s: H\xE2\x82\x80 is not rejected at \xCE\xB1 = %s.", "%s: no se rechaza H\xE2\x82\x80 con \xCE\xB1 = %s."},
+    {"One value per cell: no interaction term.", "Un valor por celda: sin t\xC3\xA9rmino de interacci\xC3\xB3n."},
+    {"Comparisons: 10 groups at most.", "Comparaciones: 10 grupos como m\xC3\xA1ximo."},
+    {"%d more pairs not shown.", "%d pares m\xC3\xA1s sin mostrar."},
+    {"%d more lines not shown.", "%d l\xC3\xADneas m\xC3\xA1s sin mostrar."},
+    {"At least 2 groups are needed.", "Hacen falta al menos 2 grupos."},
+    {"%s has no values.", "%s no tiene valores."},
+    {"Each factor needs 2 levels at least.", "Cada factor necesita al menos 2 niveles."},
+    {"The two factors need two different lists.", "Los dos factores necesitan dos listas distintas."},
+    {"A pair of levels has no values.", "Un par de niveles no tiene valores."},
+    {"Every pair of levels needs the same number of values.", "Cada par de niveles necesita el mismo n\xC3\xBAmero de valores."},
+    {"Too few values: no degrees of freedom left for the error.", "Pocos valores: no quedan grados de libertad para el error."},
 };
 
 const char* tt(TStr s) { return spanish() ? TT[s].es : TT[s].en; }
@@ -246,27 +310,29 @@ enum TestError : int {
     E_NONE, E_TEXT_LIST, E_FEW, E_FEW_N, E_BAD_FREQ, E_NEED_NUMBERS, E_NO_SPREAD, E_BAD_COUNTS, E_BAD_P0,
     E_BAD_SIGMA, E_BAD_ALPHA, E_NO_PAIRS, E_NO_RESULT,
     E_NEED_LABELS, E_SAME_LIST, E_BLANK_CELL, E_BAD_COUNT, E_BAD_EXPECTED, E_FEW_CATS, E_SMALL_TABLE, E_EMPTY_LINE,
-    E_NOT_2X2, E_TOO_BIG, E_BAD_CELLS
+    E_NOT_2X2, E_TOO_BIG, E_BAD_CELLS,
+    E_FEW_GROUPS, E_EMPTY_GROUP, E_FEW_LEVELS, E_SAME_FACTOR, E_EMPTY_COMBO, E_UNBALANCED, E_NO_ERROR_DF
 };
 const char* const ERROR_KEYS[] = {"none",      "text",       "few",    "few",       "bad-frequency", "need-numbers",
                                   "no-spread", "bad-counts", "bad-p0", "bad-sigma", "bad-alpha",     "no-pairs",
                                   "no-result",  "need-labels", "same-list", "blank-cell", "bad-count",
                                   "bad-expected", "few-categories", "small-table", "empty-line", "not-2x2",
-                                  "too-big",    "bad-cells"};
+                                  "too-big",    "bad-cells",  "few-groups",  "empty-group", "few-levels",
+                                  "same-factor", "empty-combo", "unbalanced", "no-error-df"};
 
 // By StatisticsApp::TestKind (Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2,
 // GOF, INDEP, HOMOG, FISHER).
-const char* const TEST_KEYS[] = {"z1",    "t1",   "z2",  "t2",    "paired", "prop1", "prop2",
-                                 "var1",  "var2", "gof", "indep", "homog",  "fisher"};
+const char* const TEST_KEYS[] = {"z1",    "t1",   "z2",    "t2",    "paired", "prop1",  "prop2", "var1",
+                                 "var2",  "gof",  "indep", "homog", "fisher", "anova1", "anova2"};
 const char* const STAT_SYMBOLS[] = {"z", "t", "z", "t", "t", "z", "z", "\xCF\x87\xC2\xB2", "F",
-                                    "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "OR"};
+                                    "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "OR", "F", "F"};
 // What the interval is for.
 const char* const PARAMS[] = {"\xCE\xBC", "\xCE\xBC", "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" "d", "p",
                               "p" SUB1 " \xE2\x88\x92 p" SUB2, "\xCF\x83\xC2\xB2", "\xCF\x83" SUB1 "\xC2\xB2/\xCF\x83" SUB2 "\xC2\xB2",
-                              "", "", "", ""};
+                              "", "", "", "", "", ""};
 // The parameter in H0 / H1: one sample against a number, two samples against each other.
 const char* const H_ONE[] = {"\xCE\xBC", "\xCE\xBC", nullptr, nullptr, "\xCE\xBC" "d", "p", nullptr, "\xCF\x83", nullptr,
-                             nullptr, nullptr, nullptr, "OR"};
+                             nullptr, nullptr, nullptr, "OR", nullptr, nullptr};
 const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2},
@@ -279,6 +345,8 @@ const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"", ""},
                                 {"", ""},
+                                {"", ""},
+                                {"", ""},
                                 {"", ""}};
 
 // By StatisticsApp::TestField.
@@ -286,7 +354,8 @@ const char* const FIELD_KEYS[] = {"source", "list1",   "freq1",  "list2",  "freq
                                   "mean2",  "sd2",     "n2",     "sigma1", "sigma2", "x1",     "trials1",
                                   "x2",     "trials2", "mu0",    "p0",     "sigma0", "pooled", "tail", "alpha",
                                   "obs",    "expected", "cats",  "table",  "rowvar", "colvar", "tfreq", "from",
-                                  "to",     "a",       "b",      "c",      "d"};
+                                  "to",     "a",       "b",      "c",      "d",      "groups-from", "values",
+                                  "factor-a", "factor-b", "compare"};
 
 // "μ ≠ 5", "μ₁ = μ₂": H0 (alternative false) or H1 for tail 0 (≠), 1 (<), 2 (>).
 std::string hypothesis(int test, int tail, double value, bool alternative) {
@@ -301,7 +370,8 @@ std::string pText(double p) { return p < 1e-10 ? std::string("< 1e-10") : fmt(p,
 struct PickRow { int heading; int test; };
 const PickRow PICK_ROWS[] = {{T_HEAD_MEANS, -1}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 3}, {-1, 4},
                              {T_HEAD_PROPS, -1}, {-1, 5}, {-1, 6}, {T_HEAD_VARS, -1}, {-1, 7}, {-1, 8},
-                             {T_HEAD_COUNTS, -1}, {-1, 9}, {-1, 10}, {-1, 11}, {-1, 12}};
+                             {T_HEAD_COUNTS, -1}, {-1, 9}, {-1, 10}, {-1, 11}, {-1, 12},
+                             {T_HEAD_ANOVA, -1}, {-1, 13}, {-1, 14}};
 constexpr int NUM_PICK_ROWS = sizeof(PICK_ROWS) / sizeof(PICK_ROWS[0]);
 constexpr int PICK_PITCH = ITEM_H + 1;
 constexpr int PICK_VISIBLE = (CONTENT_H - ITEM_Y0) / PICK_PITCH;     // 7
@@ -334,6 +404,44 @@ constexpr uint32_t CURVE_INK = 0xB33F00;
 // Count tables: at most this many cells, and this many cell lines shown.
 constexpr int MAX_CELLS = 400;
 constexpr int MAX_CELL_LINES = 30;
+// ANOVA: groups (one-way), comparisons up to this many groups, lines shown.
+constexpr int MAX_GROUPS = 20;
+constexpr int MAX_COMPARE_GROUPS = 10;
+constexpr int MAX_PAIR_LINES = 26;
+constexpr int MAX_GROUP_LINES = 24;
+
+// A CELLS line: `label`, then numbers (NaN: a blank column) in v.size() columns.
+StatisticsApp::Line cellsLine(const std::string& label, std::initializer_list<double> v, uint8_t emph = 0) {
+    StatisticsApp::Line l;
+    l.kind = StatisticsApp::Line::CELLS;
+    l.label = label;
+    l.cols = static_cast<uint8_t>(v.size());
+    l.emph = emph;
+    char buf[32];
+    bool first = true;
+    for (double x : v) {
+        if (!first) l.value += '\t';
+        first = false;
+        if (std::isfinite(x)) {
+            std::snprintf(buf, sizeof(buf), "%.17g", x);
+            l.value += buf;
+        }
+    }
+    return l;
+}
+StatisticsApp::Line cellsHead(const std::string& label, std::initializer_list<const char*> v) {
+    StatisticsApp::Line l;
+    l.kind = StatisticsApp::Line::CELLS_HEAD;
+    l.label = label;
+    l.cols = static_cast<uint8_t>(v.size());
+    bool first = true;
+    for (const char* x : v) {
+        if (!first) l.value += '\t';
+        first = false;
+        l.value += x;
+    }
+    return l;
+}
 
 // The first item (0 the curve, k the result line k − 1) from which the rest fits.
 int resultsMaxTop(int lines, bool curve) {
@@ -381,7 +489,13 @@ bool StatisticsApp::testCounts() const {
     return _test == TestKind::GOF || _test == TestKind::INDEP || _test == TestKind::HOMOG || _test == TestKind::FISHER;
 }
 
-bool StatisticsApp::testCurve() const { return _testError == E_NONE && _test != TestKind::FISHER; }
+bool StatisticsApp::testCurve() const {
+    return _testError == E_NONE && _test != TestKind::FISHER && _test != TestKind::ANOVA2;
+}
+
+bool StatisticsApp::testAnova() const { return _test == TestKind::ANOVA1 || _test == TestKind::ANOVA2; }
+
+bool StatisticsApp::testRightTailOnly() const { return (testCounts() && _test != TestKind::FISHER) || testAnova(); }
 
 bool StatisticsApp::testUsesLists() const {
     if (_test == TestKind::PAIRED) return true;
@@ -410,6 +524,16 @@ int StatisticsApp::testFields(TestField* out) const {
             else { add(TF_CA); add(TF_CB); add(TF_CC); add(TF_CD); }
             if (_test != TestKind::FISHER) { add(TF_ALPHA); return n; }
             break;
+        case TestKind::ANOVA1:
+            add(TF_ANOVA_SRC);
+            if (_anovaSource == 0) { add(TF_RESP); add(TF_FACTOR_A); }
+            else { add(TF_FROM); add(TF_TO); }
+            add(TF_POSTHOC);
+            add(TF_ALPHA);
+            return n;
+        case TestKind::ANOVA2:
+            add(TF_RESP); add(TF_FACTOR_A); add(TF_FACTOR_B); add(TF_ALPHA);
+            return n;
         default: {
             add(TF_SOURCE);
             if (!_testSummary) {
@@ -516,6 +640,10 @@ void StatisticsApp::ensureTests() {
         _tableSource = texts[0] >= 0 && texts[1] >= 0 ? 0 : 1;
         _tableFrom = first;
         _tableTo = second;
+        _anovaValues = first;
+        _factorA = _rowVar;
+        _factorB = _colVar;
+        _anovaSource = texts[0] >= 0 ? 0 : 1;
     }
     if (!_testDirty && _testRevision == s.revision()) return;
     _testDirty = false;
@@ -525,6 +653,7 @@ void StatisticsApp::ensureTests() {
     _testError = E_NONE;
     _testErrorRow = _testErrorList = -1;
     if (testCounts()) { ensureCountTest(); return; }
+    if (testAnova()) { ensureAnova(); return; }
     auto fail = [&](int e, int list = -1) { _testError = e; _testErrorList = list; };
     auto num = [&](TestField f) { return _testNum[f]; };
     const bool two = testTwoSamples();
@@ -833,6 +962,7 @@ std::string StatisticsApp::cellLabel(int i) const {
 int StatisticsApp::buildTestLines(Line* out, int max) {
     ensureTests();
     if (testCounts()) return buildCountLines(out, max);
+    if (testAnova()) return buildAnovaLines(out, max);
     const ListStore& s = ListStore::instance();
     int n = 0;
     auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
@@ -1090,6 +1220,302 @@ int StatisticsApp::buildCountLines(Line* out, int max) {
     return n;
 }
 
+// ANOVA: the groups (one-way) or the cells (two-way), then the engine.
+void StatisticsApp::ensureAnova() {
+    const ListStore& s = ListStore::instance();
+    auto numeric = [&](int l) { return s.kind(l) == ListKind::Numeric; };
+    auto text = [&](int l) { return s.kind(l) == ListKind::Categorical; };
+    auto fail = [&](int e, int list = -1) { _testError = e; _testErrorList = list; };
+    for (st::AnovaRow& r : _anovaRows) r = st::AnovaRow();
+    _anovaLines = 0;
+    _anovaInteraction = false;
+    _anovaPerCell = 0;
+    _groupStats.clear();
+    _groupIds.clear();
+    _comparisons.clear();
+    _rowIds.clear();
+    _colIds.clear();
+    TestSample& tot = _sample[0];
+    const double alpha = _testNum[TF_ALPHA];
+    if (!std::isfinite(alpha)) { fail(E_NEED_NUMBERS); return; }
+    if (!(alpha > 0.0 && alpha < 1.0)) { fail(E_BAD_ALPHA); return; }
+    // Mean and SD of a set of values (two passes).
+    auto summarize = [](const PsVec<double>& v) {
+        st::GroupStat g;
+        g.n = static_cast<double>(v.size());
+        if (v.empty()) return g;
+        double sum = 0;
+        for (double x : v) sum += x;
+        g.mean = sum / g.n;
+        if (v.size() > 1) {
+            double ss = 0;
+            for (double x : v) ss += (x - g.mean) * (x - g.mean);
+            g.s = std::sqrt(ss / (g.n - 1));
+        }
+        return g;
+    };
+
+    if (_test == TestKind::ANOVA2) {
+        const int y = _anovaValues, fa = _factorA, fb = _factorB;
+        if (!numeric(y)) { fail(E_TEXT_LIST, y); return; }
+        if (!text(fa)) { fail(E_NEED_LABELS, fa); return; }
+        if (!text(fb)) { fail(E_NEED_LABELS, fb); return; }
+        if (fa == fb) { fail(E_SAME_FACTOR); return; }
+        const int rows = std::max({s.rows(y), s.rows(fa), s.rows(fb)});
+        PsVec<double> vals;
+        std::vector<int> la, lb;
+        for (int r = 0; r < rows; ++r) {
+            if (!s.has(y, r) || !s.has(fa, r) || !s.has(fb, r)) { ++tot.skipped; continue; }
+            if (s.muted(y, r) || s.muted(fa, r) || s.muted(fb, r)) { ++tot.excluded; continue; }
+            vals.push_back(s.value(y, r));
+            la.push_back(static_cast<int>(s.value(fa, r)));
+            lb.push_back(static_cast<int>(s.value(fb, r)));
+        }
+        // The levels in use, renumbered 0 … in label order.
+        int mapA[MAX_LABELS], mapB[MAX_LABELS];
+        auto levels = [&](const std::vector<int>& ids, int list, int* map, PsVec<int16_t>& out) {
+            bool used[MAX_LABELS] = {};
+            for (int v : ids) if (v >= 0 && v < MAX_LABELS) used[v] = true;
+            for (int i = 0; i < MAX_LABELS && i < s.labelCount(list); ++i) {
+                map[i] = used[i] ? static_cast<int>(out.size()) : -1;
+                if (used[i]) out.push_back(static_cast<int16_t>(i));
+            }
+        };
+        levels(la, fa, mapA, _rowIds);
+        levels(lb, fb, mapB, _colIds);
+        const int nA = static_cast<int>(_rowIds.size()), nB = static_cast<int>(_colIds.size());
+        tot.n = static_cast<double>(vals.size());
+        if (nA < 2 || nB < 2) { fail(E_FEW_LEVELS); return; }
+        std::vector<int> ia(vals.size()), ib(vals.size());
+        for (size_t i = 0; i < vals.size(); ++i) { ia[i] = mapA[la[i]]; ib[i] = mapB[lb[i]]; }
+        const st::Anova2 r = st::anova2(vals.data(), ia.data(), ib.data(), static_cast<int>(vals.size()), nA, nB);
+        switch (r.status) {
+            case st::Anova2::OK: break;
+            case st::Anova2::EMPTY_CELL: fail(E_EMPTY_COMBO); return;
+            case st::Anova2::UNBALANCED: fail(E_UNBALANCED); return;
+            case st::Anova2::NO_SPREAD: fail(E_NO_SPREAD); return;
+            default: fail(E_NO_RESULT); return;
+        }
+        // The cells' means, A-major.
+        for (int a = 0; a < nA; ++a)
+            for (int b = 0; b < nB; ++b) {
+                PsVec<double> cell;
+                for (size_t i = 0; i < vals.size(); ++i) if (ia[i] == a && ib[i] == b) cell.push_back(vals[i]);
+                _groupStats.push_back(summarize(cell));
+            }
+        _anovaInteraction = r.interaction;
+        _anovaPerCell = r.r;
+        _anovaRows[_anovaLines++] = r.a;
+        _anovaRows[_anovaLines++] = r.b;
+        if (r.interaction) _anovaRows[_anovaLines++] = r.ab;
+        _anovaRows[_anovaLines++] = r.error;
+        _anovaRows[_anovaLines++] = r.total;
+        _inf = st::Inference();
+        _inf.ok = true;
+        _inf.dist = st::Dist::F;
+        _inf.p = r.a.p;   // not shown: two-way has a p per line
+        return;
+    }
+
+    // One-way: values with a text list of groups, or one list per group.
+    if (_anovaSource == 0) {
+        const int y = _anovaValues, fa = _factorA;
+        if (!numeric(y)) { fail(E_TEXT_LIST, y); return; }
+        if (!text(fa)) { fail(E_NEED_LABELS, fa); return; }
+        const int labels = std::min(s.labelCount(fa), static_cast<int>(MAX_LABELS));
+        std::vector<PsVec<double>> groups(labels);
+        const int rows = std::max(s.rows(y), s.rows(fa));
+        for (int r = 0; r < rows; ++r) {
+            if (!s.has(y, r) || !s.has(fa, r)) { ++tot.skipped; continue; }
+            if (s.muted(y, r) || s.muted(fa, r)) { ++tot.excluded; continue; }
+            const int g = static_cast<int>(s.value(fa, r));
+            if (g >= 0 && g < labels) groups[g].push_back(s.value(y, r));
+        }
+        for (int g = 0; g < labels; ++g) {
+            if (groups[g].empty()) continue;   // labels nobody uses
+            _groupStats.push_back(summarize(groups[g]));
+            _groupIds.push_back(static_cast<int16_t>(g));
+        }
+    } else {
+        const int lo = std::min(_tableFrom, _tableTo), hi = std::max(_tableFrom, _tableTo);
+        if (hi - lo + 1 > MAX_GROUPS) { fail(E_TOO_BIG); return; }
+        for (int l = lo; l <= hi; ++l) if (!numeric(l)) { fail(E_TEXT_LIST, l); return; }
+        for (int l = lo; l <= hi; ++l) {
+            PsVec<double> v;
+            for (int r = 0; r < s.rows(l); ++r) {
+                if (!s.has(l, r)) { ++tot.skipped; continue; }
+                if (s.muted(l, r)) { ++tot.excluded; continue; }
+                v.push_back(s.value(l, r));
+            }
+            if (v.empty() && hi > lo) { fail(E_EMPTY_GROUP, l); return; }
+            _groupStats.push_back(summarize(v));
+            _groupIds.push_back(static_cast<int16_t>(l));
+        }
+    }
+    const int k = static_cast<int>(_groupStats.size());
+    for (const st::GroupStat& g : _groupStats) tot.n += g.n;
+    if (k < 2) { fail(E_FEW_GROUPS); return; }
+    if (tot.n - k < 1) { fail(E_NO_ERROR_DF); return; }
+    st::AnovaRow rows[3];
+    _inf = st::anova1(_groupStats.data(), k, alpha, rows);
+    if (!_inf.ok) { fail(E_NO_SPREAD); return; }
+    for (const st::AnovaRow& r : rows) _anovaRows[_anovaLines++] = r;
+    const st::PostHoc kind = static_cast<st::PostHoc>(_postHoc);
+    if (kind != st::PostHoc::NONE && k <= MAX_COMPARE_GROUPS) {
+        _comparisons.resize(k * (k - 1) / 2);
+        const int n = st::comparePairs(kind, _groupStats.data(), k, rows[1].ms, rows[1].df, alpha, _comparisons.data(),
+                                       static_cast<int>(_comparisons.size()));
+        _comparisons.resize(n);
+    }
+}
+
+// "A", "L3" (one-way) or "A · T" (two-way cell).
+std::string StatisticsApp::groupLabel(int i) const {
+    const ListStore& s = ListStore::instance();
+    if (_test == TestKind::ANOVA2) {
+        const int nB = static_cast<int>(_colIds.size());
+        if (nB == 0) return std::string();
+        return std::string(s.label(_factorA, _rowIds[i / nB])) + " \xC2\xB7 " + s.label(_factorB, _colIds[i % nB]);
+    }
+    if (_anovaSource == 0) return s.label(_factorA, _groupIds[i]);
+    return s.name(_groupIds[i]);
+}
+
+// The source column of ANOVA table line i.
+std::string StatisticsApp::anovaRowLabel(int i) const {
+    const ListStore& s = ListStore::instance();
+    if (i == _anovaLines - 1) return tt(T_TOTAL_ROW);
+    if (i == _anovaLines - 2) return tt(T_ERROR_ROW);
+    if (_test == TestKind::ANOVA1) return tt(T_GROUPS_ROW);
+    if (i == 0) return s.name(_factorA);
+    if (i == 1) return s.name(_factorB);
+    return std::string(s.name(_factorA)) + " \xC3\x97 " + s.name(_factorB);
+}
+
+// One-way: H0, F, df, p, the decision, the ANOVA table, the groups, the
+// comparisons. Two-way: the table, a decision per term, the cells.
+int StatisticsApp::buildAnovaLines(Line* out, int max) {
+    const ListStore& s = ListStore::instance();
+    int n = 0;
+    auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
+    auto note = [&](const std::string& t, Line::Kind k) { Line l; l.kind = k; l.label = t; add(l); };
+    auto heading = [&](const std::string& t) { Line l; l.kind = Line::HEADING; l.label = t; add(l); };
+    auto value = [&](const char* key, const std::string& label, const std::string& symbol, double v) {
+        Line l;
+        l.key = key;
+        l.label = label;
+        l.symbol = symbol;
+        l.number = v;
+        add(l);
+    };
+    auto leftOut = [&]() {
+        const int k = _sample[0].skipped + _sample[0].excluded;
+        if (k == 0) return;
+        std::string name;
+        if (_test == TestKind::ANOVA2)
+            name = std::string(s.name(_anovaValues)) + ", " + s.name(_factorA) + ", " + s.name(_factorB);
+        else if (_anovaSource == 0) name = std::string(s.name(_anovaValues)) + ", " + s.name(_factorA);
+        else name = std::string(s.name(std::min(_tableFrom, _tableTo))) + "\xE2\x80\x93" + s.name(std::max(_tableFrom, _tableTo));
+        note(k == 1 ? ttf(T_LEFT_OUT_ONE, name) : ttf(T_LEFT_OUT_MANY, name, k), Line::NOTE);
+    };
+    if (_testError != E_NONE) {
+        const std::string list = _testErrorList >= 0 ? std::string(s.name(_testErrorList)) : std::string();
+        switch (_testError) {
+            case E_TEXT_LIST: note(ttf(T_E_TEXT_LIST, list), Line::WARNING); break;
+            case E_NEED_LABELS: note(ttf(T_E_NEED_LABELS, list), Line::WARNING); break;
+            case E_NEED_NUMBERS: note(tt(T_E_NEED_NUMBERS), Line::NOTE); break;
+            case E_BAD_ALPHA: note(tt(T_E_BAD_ALPHA), Line::WARNING); break;
+            case E_NO_SPREAD: note(tt(T_E_NO_SPREAD), Line::WARNING); break;
+            case E_TOO_BIG: note(tt(T_E_TOO_BIG), Line::WARNING); break;
+            case E_FEW_GROUPS: note(tt(T_E_FEW_GROUPS), Line::WARNING); break;
+            case E_EMPTY_GROUP: note(ttf(T_E_EMPTY_GROUP, list), Line::WARNING); break;
+            case E_FEW_LEVELS: note(tt(T_E_FEW_LEVELS), Line::WARNING); break;
+            case E_SAME_FACTOR: note(tt(T_E_SAME_FACTOR), Line::WARNING); break;
+            case E_EMPTY_COMBO: note(tt(T_E_EMPTY_COMBO), Line::WARNING); break;
+            case E_UNBALANCED: note(tt(T_E_UNBALANCED), Line::WARNING); break;
+            case E_NO_ERROR_DF: note(tt(T_E_NO_ERROR_DF), Line::WARNING); break;
+            default: note(tt(T_E_NO_RESULT), Line::WARNING); break;
+        }
+        leftOut();
+        return n;
+    }
+    const double alpha = _testNum[TF_ALPHA];
+    const std::string alphaText = fmt(alpha, 6);
+    // The ANOVA table.
+    auto table = [&]() {
+        heading(tt(T_ANOVA_HEAD));
+        add(cellsHead(tt(T_SOURCE), {tt(T_SS), tt(T_DF_SYM), tt(T_MS), "F", "p"}));
+        for (int i = 0; i < _anovaLines; ++i) {
+            const st::AnovaRow& r = _anovaRows[i];
+            const uint8_t emph = std::isfinite(r.p) && r.p < alpha ? 0x10 : 0;
+            add(cellsLine(anovaRowLabel(i), {r.ss, r.df, r.ms, r.f, r.p}, emph));
+        }
+    };
+    // Groups or cells: n, mean, s.
+    auto groups = [&](const std::string& head) {
+        heading(head);
+        add(cellsHead(tt(_test == TestKind::ANOVA2 ? T_CELL : T_GROUP), {"n", tt(T_MEAN_COL), "s"}));
+        const int k = static_cast<int>(_groupStats.size());
+        const int shown = std::min(k, MAX_GROUP_LINES);
+        for (int i = 0; i < shown; ++i) {
+            const st::GroupStat& g = _groupStats[i];
+            add(cellsLine(groupLabel(i), {g.n, g.mean, g.s}));
+        }
+        if (k > shown) note(ttf(T_MORE_GROUPS, k - shown, ""), Line::NOTE);
+    };
+
+    if (_test == TestKind::ANOVA2) {
+        note(tt(T_H0_ANOVA2), Line::NOTE);
+        for (int i = 0; i < _anovaLines - 2; ++i)
+            note(ttf(_anovaRows[i].p < alpha ? T_EFFECT_REJECT : T_EFFECT_KEEP, anovaRowLabel(i), alphaText), Line::NOTE);
+        if (!_anovaInteraction) note(tt(T_NO_INTERACTION), Line::NOTE);
+        table();
+        char buf[96];
+        std::snprintf(buf, sizeof(buf), tt(T_CELLS_HEAD), static_cast<int>(_rowIds.size()), static_cast<int>(_colIds.size()),
+                      _anovaPerCell);
+        groups(buf);
+        leftOut();
+        return n;
+    }
+
+    note(tt(T_H0_ANOVA1), Line::NOTE);
+    value("stat", tt(T_STATISTIC), "F", _inf.stat);
+    value("df", tt(T_DF), tt(T_DF1_SYM), _inf.df1);
+    value("df2", tt(T_DF), tt(T_DF2_SYM), _inf.df2);
+    {
+        Line l;
+        l.key = "p";
+        l.label = tt(T_P);
+        l.symbol = "p";
+        l.number = _inf.p;
+        if (_inf.p < 1e-10) l.value = "< 1e-10";
+        add(l);
+    }
+    note(ttf(_inf.p < alpha ? T_REJECT : T_KEEP, alphaText), Line::NOTE);
+    table();
+    groups(ttf(T_GROUPS_HEAD, static_cast<int>(_groupStats.size()), ""));
+    const int k = static_cast<int>(_groupStats.size());
+    if (_postHoc != 0) {
+        const std::string conf = fmt((1.0 - alpha) * 100.0, 6);
+        heading(ttf(T_PAIRS_HEAD, tt(_postHoc == 1 ? T_TUKEY : T_BONFERRONI), conf));
+        if (k > MAX_COMPARE_GROUPS) {
+            note(tt(T_PAIRS_LIMIT), Line::NOTE);
+        } else {
+            add(cellsHead(tt(T_PAIR), {tt(T_DIFF_COL), tt(T_LOWER_COL), tt(T_UPPER_COL), "p"}));
+            const int pairs = static_cast<int>(_comparisons.size());
+            const int shown = std::min(pairs, MAX_PAIR_LINES);
+            for (int i = 0; i < shown; ++i) {
+                const st::Comparison& c = _comparisons[i];
+                add(cellsLine(groupLabel(c.i) + " \xE2\x88\x92 " + groupLabel(c.j), {c.diff, c.lo, c.hi, c.p},
+                              c.p < alpha ? 0x08 : 0));
+            }
+            if (pairs > shown) note(ttf(T_MORE_PAIRS, pairs - shown, ""), Line::NOTE);
+        }
+    }
+    leftOut();
+    return n;
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Drawing
 // ════════════════════════════════════════════════════════════════════════════
@@ -1111,7 +1537,7 @@ void StatisticsApp::drawTests(lv_event_t* e) {
     drawBox(layer, X + 6, Y + 2, X + 6 + chipW, Y + 19, FOCUS_FILL, 9, 1, ACCENT);
     drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
              Y + 19);
-    if (_testError == E_NONE) {
+    if (_testError == E_NONE && _test != TestKind::ANOVA2) {
         const std::string p = "p = " + (_inf.p < 1e-10 ? std::string("< 1e-10") : fmt(_inf.p, 4));
         drawText(layer, p.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
     }
@@ -1190,7 +1616,7 @@ void StatisticsApp::drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H)
     // The p-value: v ≤ cutLo or v ≥ cutHi. Two-sided χ² and F: the statistic's
     // tail and the opposite tail of the same probability.
     double cutLo = -INFINITY, cutHi = INFINITY;
-    switch (testCounts() ? st::Tail::GREATER : _testTail) {
+    switch (testRightTailOnly() ? st::Tail::GREATER : _testTail) {
         case st::Tail::GREATER: cutHi = x; break;
         case st::Tail::LESS: cutLo = x; break;
         case st::Tail::TWO:
@@ -1371,8 +1797,28 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
                 label = ttf(T_F_FREQ, "");
                 value = ARROWS(_tableFreq < 0 ? std::string(tt(T_NONE)) : std::string(s.name(_tableFreq)));
                 break;
-            case TF_FROM: label = tt(T_F_FIRST_COL); value = ARROWS(s.name(_tableFrom)); break;
-            case TF_TO: label = tt(T_F_LAST_COL); value = ARROWS(s.name(_tableTo)); break;
+            case TF_FROM:
+                label = tt(testAnova() ? T_F_FIRST_LIST : T_F_FIRST_COL);
+                value = ARROWS(s.name(_tableFrom));
+                break;
+            case TF_TO:
+                label = tt(testAnova() ? T_F_LAST_LIST : T_F_LAST_COL);
+                value = ARROWS(s.name(_tableTo));
+                break;
+            case TF_ANOVA_SRC:
+                label = tt(T_F_GROUPS_FROM);
+                value = ARROWS(tt(_anovaSource == 0 ? T_VALUES_LABELS : T_LIST_PER_GROUP));
+                break;
+            case TF_RESP: label = tt(T_F_VALUES); value = ARROWS(s.name(_anovaValues)); break;
+            case TF_FACTOR_A:
+                label = tt(_test == TestKind::ANOVA2 ? T_F_FACTOR_A : T_F_GROUPS);
+                value = ARROWS(s.name(_factorA));
+                break;
+            case TF_FACTOR_B: label = tt(T_F_FACTOR_B); value = ARROWS(s.name(_factorB)); break;
+            case TF_POSTHOC:
+                label = tt(T_F_COMPARE);
+                value = ARROWS(tt(_postHoc == 1 ? T_TUKEY : _postHoc == 2 ? T_BONFERRONI : T_NONE));
+                break;
             case TF_CA: case TF_CB: case TF_CC: case TF_CD: {
                 const int k = f - TF_CA;
                 label = ttf2(T_CELL_RC, k / 2 + 1, k % 2 + 1);
@@ -1400,6 +1846,10 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
         explain = tt(s.kind(_gofObs) == ListKind::Categorical ? T_EXPLAIN_GOF_TEXT : T_EXPLAIN_GOF);
     else if (testCounts())
         explain = tt(_tableSource == 0 ? T_EXPLAIN_TEXT : _tableSource == 1 ? T_EXPLAIN_COUNTS : T_EXPLAIN_TYPED);
+    else if (_test == TestKind::ANOVA1)
+        explain = tt(_anovaSource == 0 ? T_EXPLAIN_ANOVA_VALUES : T_EXPLAIN_ANOVA_LISTS);
+    else if (_test == TestKind::ANOVA2)
+        explain = tt(T_EXPLAIN_ANOVA2);
     if (!explain.empty() && ey + 2 * lv_font_get_line_height(prose(12)) <= Y + CONTENT_H)
         drawText(layer, explain.c_str(), prose(12), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, ey, X + 310, Y + CONTENT_H - 2);
     if (n > INPUTS_VISIBLE) {
@@ -1422,7 +1872,7 @@ const char* StatisticsApp::testsHint() const {
         const TestField f = fields[std::min(_testFocus, n - 1)];
         return tt(testNumberField(f) ? T_HINT_INPUTS_NUMBER : T_HINT_INPUTS);
     }
-    return tt(testCounts() && _test != TestKind::FISHER ? T_HINT_TESTS_COUNTS : T_HINT_TESTS);
+    return tt(testRightTailOnly() ? T_HINT_TESTS_COUNTS : T_HINT_TESTS);
 }
 
 void StatisticsApp::keyTests(const KeyEvent& ev) {
@@ -1439,7 +1889,7 @@ void StatisticsApp::keyTests(const KeyEvent& ev) {
         }
         case KeyCode::LEFT: case KeyCode::RIGHT:
             if (ev.action != KeyAction::PRESS) return;
-            if (testCounts() && _test != TestKind::FISHER) return;   // χ²: right tail only
+            if (testRightTailOnly()) return;   // χ² and ANOVA: right tail only
             changeTestField(TF_TAIL, ev.code == KeyCode::RIGHT ? 1 : -1);
             break;
         case KeyCode::ENTER: case KeyCode::EXE:
@@ -1528,6 +1978,17 @@ void StatisticsApp::changeTestField(TestField f, int dir) {
         case TF_TFREQ: _tableFreq = next(_tableFreq, true, numeric); break;
         case TF_FROM: _tableFrom = next(_tableFrom, false, numeric); break;
         case TF_TO: _tableTo = next(_tableTo, false, numeric); break;
+        case TF_ANOVA_SRC: _anovaSource = static_cast<uint8_t>(1 - _anovaSource); break;
+        case TF_RESP: _anovaValues = next(_anovaValues, false, numeric); break;
+        case TF_FACTOR_A: _factorA = next(_factorA, false, text); break;
+        case TF_FACTOR_B: _factorB = next(_factorB, false, text); break;
+        case TF_POSTHOC: {   // Tukey, Bonferroni, none
+            static const uint8_t ORDER[3] = {1, 2, 0};
+            int i = _postHoc == 1 ? 0 : _postHoc == 2 ? 1 : 2;
+            i = (i + dir + 3) % 3;
+            _postHoc = ORDER[i];
+            break;
+        }
         case TF_TAIL: _testTail = static_cast<st::Tail>((static_cast<int>(_testTail) + dir + 3) % 3); break;
         default: return;
     }
@@ -1715,6 +2176,71 @@ bool StatisticsApp::testsDebugCheck(const std::string& query, std::string& detai
         std::replace(want.begin(), want.end(), '_', ' ');
         if (_testError != E_NONE || k < 1 || k > static_cast<int>(_cellObs.size())) { detail = "no such cell"; result = false; return true; }
         detail = cellLabel(k - 1);
+        result = detail == want;
+        return true;
+    }
+    if (what == "anova-row") {   // anova-row groups|a|b|ab|error|total ss|df|ms|f|p VALUE|nan
+        ensureTests();
+        std::string row, col, want; in >> row >> col >> want;
+        int i = -1;
+        if (_testError == E_NONE && testAnova()) {
+            if (row == "total") i = _anovaLines - 1;
+            else if (row == "error") i = _anovaLines - 2;
+            else if (row == "groups" || row == "a") i = 0;
+            else if (row == "b" && _test == TestKind::ANOVA2) i = 1;
+            else if (row == "ab" && _anovaInteraction) i = 2;
+        }
+        if (i < 0) { detail = "no such line"; result = false; return true; }
+        const st::AnovaRow& r = _anovaRows[i];
+        const double v = col == "ss" ? r.ss : col == "df" ? r.df : col == "ms" ? r.ms : col == "f" ? r.f : r.p;
+        std::snprintf(buf, sizeof(buf), "%.12g", v);
+        detail = buf;
+        if (want == "nan") { result = std::isnan(v); return true; }
+        char* end = nullptr;
+        const double w = std::strtod(want.c_str(), &end);
+        result = end && *end == '\0' && std::fabs(v - w) <= 1e-9 * std::max(1.0, std::fabs(w));
+        return true;
+    }
+    if (what == "anova-groups" || what == "anova-pairs") {   // anova-groups N / anova-pairs N
+        ensureTests();
+        int want = -1; in >> want;
+        const int got = _testError != E_NONE ? 0
+                      : what == "anova-groups" ? static_cast<int>(_groupStats.size()) : static_cast<int>(_comparisons.size());
+        detail = std::to_string(got);
+        result = want == got;
+        return true;
+    }
+    if (what == "anova-group" || what == "anova-pair") {   // anova-group K n|mean|s VALUE / anova-pair K diff|lo|hi|p VALUE (1-based)
+        ensureTests();
+        int k = 0; std::string col, want; in >> k >> col >> want;
+        const int count = what == "anova-group" ? static_cast<int>(_groupStats.size()) : static_cast<int>(_comparisons.size());
+        if (_testError != E_NONE || k < 1 || k > count) { detail = "no such " + what; result = false; return true; }
+        double v = NAN;
+        if (what == "anova-group") {
+            const st::GroupStat& g = _groupStats[k - 1];
+            v = col == "n" ? g.n : col == "mean" ? g.mean : g.s;
+            detail = groupLabel(k - 1);
+        } else {
+            const st::Comparison& c = _comparisons[k - 1];
+            v = col == "diff" ? c.diff : col == "lo" ? c.lo : col == "hi" ? c.hi : c.p;
+            detail = groupLabel(c.i) + " - " + groupLabel(c.j);
+        }
+        std::snprintf(buf, sizeof(buf), " %.12g", v);
+        detail += buf;
+        if (want == "nan") { result = std::isnan(v); return true; }
+        char* end = nullptr;
+        const double w = std::strtod(want.c_str(), &end);
+        result = end && *end == '\0' && std::fabs(v - w) <= 1e-9 * std::max(1.0, std::fabs(w));
+        return true;
+    }
+    if (what == "anova-group-label") {   // anova-group-label K TEXT ('_' for a space)
+        ensureTests();
+        int k = 0; in >> k;
+        std::string want; std::getline(in, want);
+        while (!want.empty() && want[0] == ' ') want.erase(0, 1);
+        std::replace(want.begin(), want.end(), '_', ' ');
+        if (_testError != E_NONE || k < 1 || k > static_cast<int>(_groupStats.size())) { detail = "no such group"; result = false; return true; }
+        detail = groupLabel(k - 1);
         result = detail == want;
         return true;
     }

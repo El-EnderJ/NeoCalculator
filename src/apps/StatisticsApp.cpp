@@ -1382,30 +1382,41 @@ void StatisticsApp::drawLineRow(lv_layer_t* layer, const Line& l, int X, int y) 
         return;
     }
     if (l.kind == Line::CELLS_HEAD || l.kind == Line::CELLS) {
-        // A count table row: the cell's name, then three right-aligned columns
-        // (observed, expected, contribution) ending at these x.
-        static constexpr int COL_R[3] = {196, 251, 306};
-        static constexpr int COL_W = 52;
+        // A table row: a name, then 3 to 5 right-aligned columns ending at
+        // these x (count tables and group means: 3; comparisons: 4; ANOVA: 5).
+        static constexpr int R3[3] = {196, 251, 306}, W3[3] = {52, 52, 52};
+        static constexpr int R4[4] = {138, 190, 242, 306}, W4[4] = {48, 48, 48, 56};
+        static constexpr int R5[5] = {120, 146, 196, 246, 306}, W5[5] = {52, 22, 46, 46, 56};
+        const int cols = l.cols == 5 ? 5 : l.cols == 4 ? 4 : 3;
+        const int* COL_R = cols == 5 ? R5 : cols == 4 ? R4 : R3;
+        const int* COL_W = cols == 5 ? W5 : cols == 4 ? W4 : W3;
         const bool head = l.kind == Line::CELLS_HEAD;
         const lv_font_t* f = head ? prose(10) : label;
         const int fh = lv_font_get_line_height(f);
         const int fy = y + (LINE_H - fh) / 2;
-        const std::string name = fitHead(l.label, f, COL_R[0] - COL_W - 14);
-        drawText(layer, name.c_str(), f, head ? MUTED : TEXT, LV_TEXT_ALIGN_LEFT, X + 8, fy, X + COL_R[0] - COL_W - 4,
-                 fy + fh);
+        const int nameRight = COL_R[0] - COL_W[0] - 4;
+        const std::string name = fitHead(l.label, f, nameRight - 8);
+        drawText(layer, name.c_str(), f, head ? MUTED : TEXT, LV_TEXT_ALIGN_LEFT, X + 8, fy, X + nameRight, fy + fh);
         size_t from = 0;
-        for (int c = 0; c < 3; ++c) {
+        for (int c = 0; c < cols; ++c) {
             const size_t tab = l.value.find('\t', from);
             const std::string cell = l.value.substr(from, tab == std::string::npos ? std::string::npos : tab - from);
             from = tab == std::string::npos ? l.value.size() : tab + 1;
             if (cell.empty()) continue;
             std::string text = cell;
-            if (!head) {
+            if (!head) {   // a few pixels of air between columns; 1.86e−4 when even 3 digits do not fit
                 const double v = std::strtod(cell.c_str(), nullptr);
-                text = fitNumber(v, 6, f, COL_W);
+                text = fitNumber(v, 6, f, COL_W[c] - 5);
+                if (textWidth(text.c_str(), f) > COL_W[c] - 2 && std::isfinite(v) && v != 0.0) {
+                    const int e = static_cast<int>(std::floor(std::log10(std::fabs(v))));
+                    char m[16];
+                    std::snprintf(m, sizeof(m), "%.2f", v / std::pow(10.0, e));
+                    text = withMinus(m) + "e" + (e < 0 ? MINUS : "") + std::to_string(std::abs(e));
+                }
             }
-            drawText(layer, text.c_str(), f, head ? MUTED : (c == 0 ? TEXT : MUTED), LV_TEXT_ALIGN_RIGHT,
-                     X + COL_R[c] - COL_W, fy, X + COL_R[c], fy + fh);
+            const bool emph = !head && (l.emph >> c & 1);
+            const uint32_t ink = head ? MUTED : emph ? ACCENT_DARK : (c == 0 ? TEXT : MUTED);
+            drawText(layer, text.c_str(), f, ink, LV_TEXT_ALIGN_RIGHT, X + COL_R[c] - COL_W[c], fy, X + COL_R[c], fy + fh);
         }
         if (head) drawHLine(layer, X + 8, X + 306, y + LINE_H - 1, GRID);
         return;

@@ -378,4 +378,48 @@ three goodness-of-fit sources, a 3 × 2 table from text lists and from count
 lists, homogeneity, Fisher typed with its three alternatives, every new error,
 Spanish). `statistics_tests4a_flow` walks past the new tests in the list.
 
-Next (4C): one- and two-way ANOVA with Tukey and Bonferroni.
+Phase 4C (section 15) added ANOVA.
+
+## 15. Phase 4C results: ANOVA
+
+A fifth group in the test list, "ANOVA". Engine: `src/math/stats/StatsAnova`.
+
+| Test | Data | Result |
+|---|---|---|
+| One-way ANOVA | values + a text list of group labels, or one list per group (First list … Last list, up to 20) | F, df₁, df₂, p, decision; the ANOVA table (SS, df, MS, F, p); n, mean and s per group; comparisons |
+| Two-way ANOVA | values + two text lists (factor A, factor B), a balanced design | the ANOVA table with A, B, A × B (when every cell holds 2 values or more), error and total; a decision per term; n, mean and s per cell |
+
+Conventions:
+
+- Comparisons after a one-way ANOVA (field "Comparisons"): Tukey's HSD
+  (Tukey–Kramer for unequal n, as scipy's `tukey_hsd`) or Bonferroni (t with
+  the pooled error, p × m capped at 1, intervals at α/(2m)); up to 10 groups.
+  Each pair shows the difference, the simultaneous interval and the adjusted
+  p; p below α is drawn in the accent colour. A group of one value is allowed.
+- The studentized range distribution is computed from its definition:
+  W(t) = P(range of k normals ≤ t) as a 96-term Chebyshev series on [0, 13]
+  (built once per k), integrated against the density of S = √(χ²_df/df) with
+  16-point Gauss–Legendre between quantiles of S and the points where q·S
+  crosses 1 … 12; the mass where W = 1 is added exactly. Against scipy's
+  `studentized_range`: CDF within 1e-12, quantiles within 1e-13.
+- Two-way ANOVA needs the same number of values in every pair of levels
+  (balanced: the sequential and partial sums of squares agree). With one value
+  per cell there is no interaction term; the error is the residual. Labels no
+  row uses are left out.
+- F is right-tailed (no H₁ row; ←→ do nothing). Two-way has no curve and no p
+  in the head (one p per term).
+
+Result tables are drawn as CELLS lines with 3 (groups, cells, count tables),
+4 (comparisons) or 5 (ANOVA) right-aligned columns; numbers keep a few pixels
+apart, and a number that does not fit even at 3 digits is shown as 1.86e−4.
+
+Checks: 228 more host checks (807 in all: one-way ANOVA on four datasets
+against `f_oneway`, Tukey against `tukey_hsd` / `studentized_range`,
+Bonferroni by the formula, the studentized range CDF / SF / quantile, two
+balanced two-way designs cross-checked by least squares, invalid inputs).
+Emulator flow `statistics_tests4c_flow` (120 asserts: one-way from labels and
+from lists, Tukey, Bonferroni, none, two-way with interaction, every new
+error, Spanish). The 4A and 4B flows walk past the new tests in the list.
+
+Next (5): non-parametric tests (sign, Wilcoxon signed-rank, Mann–Whitney,
+Kruskal–Wallis) and power / sample size.

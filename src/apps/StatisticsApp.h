@@ -58,6 +58,7 @@
 #include "../math/stats/StatsPlots.h"
 #include "../math/stats/StatsTests.h"
 #include "../math/stats/StatsInference.h"
+#include "../math/stats/StatsAnova.h"
 #include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
@@ -87,8 +88,10 @@ public:
 
     // One line of the Stats and Tests tabs.
     struct Line {
-        // CELLS_HEAD / CELLS: a label and three right-aligned columns, `value`
-        // holding the column texts separated by tabs (a count table).
+        // CELLS_HEAD / CELLS: a label and `cols` (3 to 5) right-aligned
+        // columns, `value` holding the column texts separated by tabs (count
+        // tables, ANOVA tables, group means, comparisons); a blank column is
+        // left empty. Bit c of `emph` draws column c in the accent colour.
         enum Kind : uint8_t { VALUE, HEADING, NOTE, WARNING, CELLS_HEAD, CELLS };
         Kind kind = VALUE;
         std::string label;
@@ -97,6 +100,8 @@ public:
         std::string value;     // text instead of `number` (modes)
         std::string key;       // emulator assertion name
         double number = NAN;
+        uint8_t cols = 3;
+        uint8_t emph = 0;
     };
 
 private:
@@ -225,8 +230,10 @@ private:
 
     // ── Tests tab (StatisticsTestsTab.cpp) ───────────────────────────────
     // In the order of the test list.
-    enum class TestKind : uint8_t { Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER };
-    static constexpr int NUM_TESTS = 13;
+    enum class TestKind : uint8_t {
+        Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2
+    };
+    static constexpr int NUM_TESTS = 15;
     // Input rows; which ones a test shows depends on the test and on _testSummary.
     enum TestField : uint8_t {
         TF_SOURCE, TF_LIST1, TF_FREQ1, TF_LIST2, TF_FREQ2, TF_MEAN1, TF_SD1, TF_N1, TF_MEAN2, TF_SD2, TF_N2,
@@ -234,7 +241,9 @@ private:
         TF_ALPHA,
         // Count tests (phase 4B).
         TF_OBS, TF_EXPECTED, TF_CATS, TF_TABLE, TF_ROWVAR, TF_COLVAR, TF_TFREQ, TF_FROM, TF_TO,
-        TF_CA, TF_CB, TF_CC, TF_CD, TF_COUNT
+        TF_CA, TF_CB, TF_CC, TF_CD,
+        // ANOVA (phase 4C).
+        TF_ANOVA_SRC, TF_RESP, TF_FACTOR_A, TF_FACTOR_B, TF_POSTHOC, TF_COUNT
     };
     static constexpr int MAX_TEST_FIELDS = 12;
     struct TestSample {
@@ -273,6 +282,22 @@ private:
     PsVec<double> _cellObs, _cellExp, _cellContrib;
     PsVec<int16_t> _rowIds, _colIds;
     int    _tableRows = 0, _tableCols = 0;
+    // ANOVA: values with a text list of groups (one-way, or two factors for
+    // two-way), or one list per group (one-way, the lists From..To).
+    uint8_t _anovaSource = 0;                  // 0 values + labels, 1 one list per group
+    int    _anovaValues = 0, _factorA = 0, _factorB = 1;
+    uint8_t _postHoc = 1;                      // numos::stats::PostHoc
+    // The result: table lines (one-way: groups, error, total; two-way: A, B,
+    // A × B, error, total; `_anovaLines` of them), the groups or cells
+    // (ids: label or list per group; two-way: _rowIds/_colIds hold the
+    // levels and cell g is (g / levels B, g % levels B)), the comparisons.
+    numos::stats::AnovaRow _anovaRows[5];
+    int    _anovaLines = 0;
+    bool   _anovaInteraction = false;
+    int    _anovaPerCell = 0;
+    PsVec<numos::stats::GroupStat> _groupStats;
+    PsVec<int16_t> _groupIds;
+    PsVec<numos::stats::Comparison> _comparisons;
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -345,6 +370,12 @@ private:
     void ensureCountTest();
     std::string cellLabel(int i) const;
     int  buildCountLines(Line* out, int max);
+    bool testAnova() const;
+    bool testRightTailOnly() const;            // χ² count tests and ANOVA: no H₁ choice
+    void ensureAnova();
+    std::string groupLabel(int i) const;
+    std::string anovaRowLabel(int i) const;
+    int  buildAnovaLines(Line* out, int max);
     int  buildTestLines(Line* out, int max);
     void drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     void drawTestList(lv_layer_t* layer, int X, int Y);

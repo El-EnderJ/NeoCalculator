@@ -651,7 +651,11 @@ void GrapherApp::createGraphPanel() {
 
     // Floating bottom pill for trace info
     _tracePill = lv_obj_create(_graphArea);
-    lv_obj_set_size(_tracePill, 200, 26);
+    // 200 px minimum keeps the short readouts as before; longer ones
+    // ("Intersect: x=… y=…") grow the pill instead of being clipped.
+    lv_obj_set_size(_tracePill, LV_SIZE_CONTENT, 26);
+    lv_obj_set_style_min_width(_tracePill, 200, LV_PART_MAIN);
+    lv_obj_set_style_max_width(_tracePill, SCREEN_W - 8, LV_PART_MAIN);
     lv_obj_set_align(_tracePill, LV_ALIGN_BOTTOM_MID);
     lv_obj_set_style_translate_y(_tracePill, -6, LV_PART_MAIN);
     lv_obj_set_style_bg_color(_tracePill, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
@@ -1015,6 +1019,7 @@ void GrapherApp::refreshExprFocus() {
     }
     lv_obj_set_style_bg_color(_addRow, lv_color_hex(0xF7F7F7), LV_PART_MAIN);
     lv_obj_set_style_border_color(_addRow, lv_color_hex(COL_ROW_BRD), LV_PART_MAIN);
+    if (_addLabel) lv_obj_set_style_text_color(_addLabel, lv_color_hex(COL_ADD_TXT), LV_PART_MAIN);
     lv_obj_set_style_bg_color(_plotBtn, lv_color_hex(COL_BTN_BG), LV_PART_MAIN);
     lv_obj_set_style_bg_color(_tableBtn, lv_color_hex(COL_BTN_BG), LV_PART_MAIN);
 
@@ -1029,6 +1034,7 @@ void GrapherApp::refreshExprFocus() {
         // Add row
         lv_obj_set_style_bg_color(_addRow, lv_color_hex(COL_ROW_SEL), LV_PART_MAIN);
         lv_obj_set_style_border_color(_addRow, lv_color_hex(COL_ROW_SEL), LV_PART_MAIN);
+        if (_addLabel) lv_obj_set_style_text_color(_addLabel, lv_color_hex(COL_BTN_TXT), LV_PART_MAIN);
     } else if (_exprIdx == _numFuncs + 1) {
         lv_obj_set_style_bg_color(_plotBtn, lv_color_hex(0x3A7BD5), LV_PART_MAIN);
     } else if (_exprIdx == _numFuncs + 2) {
@@ -1122,7 +1128,7 @@ void GrapherApp::startEditing(int idx) {
     _exprCanvas[idx].startCursorBlink();
     refreshVPAMExpr(idx);
 
-    lv_label_set_text(_exprHint, "Type expression  EXE=done  DEL=backspace");
+    lv_label_set_text(_exprHint, "EXE=done  DEL=backspace");
     refreshExprFocus();
     refreshTemplateButtons();
 }
@@ -3326,6 +3332,7 @@ void GrapherApp::handleExprEdit(const KeyEvent& ev) {
             if (cursorDepth() < MAX_NEST) {
                 cur.insertPower();
                 cur.insertDigit('2');
+                cur.moveRight();   // leave the exponent, as Equations/Calculus do
             } else {
                 changed = false;
             }

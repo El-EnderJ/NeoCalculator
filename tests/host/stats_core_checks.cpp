@@ -13,6 +13,7 @@
 #include "math/stats/StatsInference.h"
 #include "math/stats/StatsAnova.h"
 #include "math/stats/StatsNonParam.h"
+#include "math/stats/StatsPower.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1794,6 +1795,951 @@ void nonParamChecks() {
     }
 }
 
+// Phase 5B: power and sample size against scipy.stats (nct, brute-force n,
+// brentq for the effect) and the normal formulas for proportions.
+void powerChecks() {
+    check(std::fabs(st::nctCdf(-2.5, 1, -2) - 0.5450511748065106) <= 1e-12 + 1e-9 * 0.5450511748065106, "nct cdf t=-2.5 df=1 nc=-2");
+    check(std::fabs(st::nctSf(-2.5, 1, -2) - 0.45494882519348945) <= 1e-12 + 1e-9 * 0.45494882519348945, "nct sf t=-2.5 df=1 nc=-2");
+    check(std::fabs(st::nctCdf(0.4, 1, -2) - 0.988177686714373) <= 1e-12 + 1e-9 * 0.988177686714373, "nct cdf t=0.4 df=1 nc=-2");
+    check(std::fabs(st::nctSf(0.4, 1, -2) - 0.011822313285627032) <= 1e-12 + 1e-9 * 0.011822313285627032, "nct sf t=0.4 df=1 nc=-2");
+    check(std::fabs(st::nctCdf(1.9, 1, -2) - 0.9965333693019652) <= 1e-12 + 1e-9 * 0.9965333693019652, "nct cdf t=1.9 df=1 nc=-2");
+    check(std::fabs(st::nctSf(1.9, 1, -2) - 0.0034666306980348123) <= 1e-12 + 1e-9 * 0.0034666306980348123, "nct sf t=1.9 df=1 nc=-2");
+    check(std::fabs(st::nctCdf(6, 1, -2) - 0.9988742287703458) <= 1e-12 + 1e-9 * 0.9988742287703458, "nct cdf t=6 df=1 nc=-2");
+    check(std::fabs(st::nctSf(6, 1, -2) - 0.0011257712296542067) <= 1e-12 + 1e-9 * 0.0011257712296542067, "nct sf t=6 df=1 nc=-2");
+    check(std::fabs(st::nctCdf(-2.5, 1, 0) - 0.12111894159084341) <= 1e-12 + 1e-9 * 0.12111894159084341, "nct cdf t=-2.5 df=1 nc=0");
+    check(std::fabs(st::nctSf(-2.5, 1, 0) - 0.8788810584091566) <= 1e-12 + 1e-9 * 0.8788810584091566, "nct sf t=-2.5 df=1 nc=0");
+    check(std::fabs(st::nctCdf(0.4, 1, 0) - 0.6211189415908434) <= 1e-12 + 1e-9 * 0.6211189415908434, "nct cdf t=0.4 df=1 nc=0");
+    check(std::fabs(st::nctSf(0.4, 1, 0) - 0.3788810584091566) <= 1e-12 + 1e-9 * 0.3788810584091566, "nct sf t=0.4 df=1 nc=0");
+    check(std::fabs(st::nctCdf(1.9, 1, 0) - 0.8457858855496665) <= 1e-12 + 1e-9 * 0.8457858855496665, "nct cdf t=1.9 df=1 nc=0");
+    check(std::fabs(st::nctSf(1.9, 1, 0) - 0.15421411445033348) <= 1e-12 + 1e-9 * 0.15421411445033348, "nct sf t=1.9 df=1 nc=0");
+    check(std::fabs(st::nctCdf(6, 1, 0) - 0.9474315432887466) <= 1e-12 + 1e-9 * 0.9474315432887466, "nct cdf t=6 df=1 nc=0");
+    check(std::fabs(st::nctSf(6, 1, 0) - 0.05256845671125344) <= 1e-12 + 1e-9 * 0.05256845671125344, "nct sf t=6 df=1 nc=0");
+    check(std::fabs(st::nctCdf(-2.5, 1, 1.2) - 0.01746217520908804) <= 1e-12 + 1e-9 * 0.01746217520908804, "nct cdf t=-2.5 df=1 nc=1.2");
+    check(std::fabs(st::nctSf(-2.5, 1, 1.2) - 0.982537824790912) <= 1e-12 + 1e-9 * 0.982537824790912, "nct sf t=-2.5 df=1 nc=1.2");
+    check(std::fabs(st::nctCdf(0.4, 1, 1.2) - 0.19570188002351346) <= 1e-12 + 1e-9 * 0.19570188002351346, "nct cdf t=0.4 df=1 nc=1.2");
+    check(std::fabs(st::nctSf(0.4, 1, 1.2) - 0.8042981199764865) <= 1e-12 + 1e-9 * 0.8042981199764865, "nct sf t=0.4 df=1 nc=1.2");
+    check(std::fabs(st::nctCdf(1.9, 1, 1.2) - 0.5536468234497175) <= 1e-12 + 1e-9 * 0.5536468234497175, "nct cdf t=1.9 df=1 nc=1.2");
+    check(std::fabs(st::nctSf(1.9, 1, 1.2) - 0.4463531765502825) <= 1e-12 + 1e-9 * 0.4463531765502825, "nct sf t=1.9 df=1 nc=1.2");
+    check(std::fabs(st::nctCdf(6, 1, 1.2) - 0.8361823172740693) <= 1e-12 + 1e-9 * 0.8361823172740693, "nct cdf t=6 df=1 nc=1.2");
+    check(std::fabs(st::nctSf(6, 1, 1.2) - 0.16381768272593067) <= 1e-12 + 1e-9 * 0.16381768272593067, "nct sf t=6 df=1 nc=1.2");
+    check(std::fabs(st::nctCdf(-2.5, 1, 3.7) - 8.207444277281967e-06) <= 1e-12 + 1e-9 * 8.207444277281967e-06, "nct cdf t=-2.5 df=1 nc=3.7");
+    check(std::fabs(st::nctSf(-2.5, 1, 3.7) - 0.9999917925557227) <= 1e-12 + 1e-9 * 0.9999917925557227, "nct sf t=-2.5 df=1 nc=3.7");
+    check(std::fabs(st::nctCdf(0.4, 1, 3.7) - 0.000549845426723082) <= 1e-12 + 1e-9 * 0.000549845426723082, "nct cdf t=0.4 df=1 nc=3.7");
+    check(std::fabs(st::nctSf(0.4, 1, 3.7) - 0.9994501545732769) <= 1e-12 + 1e-9 * 0.9994501545732769, "nct sf t=0.4 df=1 nc=3.7");
+    check(std::fabs(st::nctCdf(1.9, 1, 3.7) - 0.0848304537113465) <= 1e-12 + 1e-9 * 0.0848304537113465, "nct cdf t=1.9 df=1 nc=3.7");
+    check(std::fabs(st::nctSf(1.9, 1, 3.7) - 0.9151695462886534) <= 1e-12 + 1e-9 * 0.9151695462886534, "nct sf t=1.9 df=1 nc=3.7");
+    check(std::fabs(st::nctCdf(6, 1, 3.7) - 0.5430008259228376) <= 1e-12 + 1e-9 * 0.5430008259228376, "nct cdf t=6 df=1 nc=3.7");
+    check(std::fabs(st::nctSf(6, 1, 3.7) - 0.4569991740771624) <= 1e-12 + 1e-9 * 0.4569991740771624, "nct sf t=6 df=1 nc=3.7");
+    check(std::fabs(st::nctCdf(-2.5, 3, -2) - 0.4246905867002458) <= 1e-12 + 1e-9 * 0.4246905867002458, "nct cdf t=-2.5 df=3 nc=-2");
+    check(std::fabs(st::nctSf(-2.5, 3, -2) - 0.5753094132997543) <= 1e-12 + 1e-9 * 0.5753094132997543, "nct sf t=-2.5 df=3 nc=-2");
+    check(std::fabs(st::nctCdf(0.4, 3, -2) - 0.9904018124869088) <= 1e-12 + 1e-9 * 0.9904018124869088, "nct cdf t=0.4 df=3 nc=-2");
+    check(std::fabs(st::nctSf(0.4, 3, -2) - 0.00959818751309115) <= 1e-12 + 1e-9 * 0.00959818751309115, "nct sf t=0.4 df=3 nc=-2");
+    check(std::fabs(st::nctCdf(1.9, 3, -2) - 0.9992212498324254) <= 1e-12 + 1e-9 * 0.9992212498324254, "nct cdf t=1.9 df=3 nc=-2");
+    check(std::fabs(st::nctSf(1.9, 3, -2) - 0.0007787501675746017) <= 1e-12 + 1e-9 * 0.0007787501675746017, "nct sf t=1.9 df=3 nc=-2");
+    check(std::fabs(st::nctCdf(6, 3, -2) - 0.9999665417611875) <= 1e-12 + 1e-9 * 0.9999665417611875, "nct cdf t=6 df=3 nc=-2");
+    check(std::fabs(st::nctSf(6, 3, -2) - 3.345823881251448e-05) <= 1e-12 + 1e-9 * 3.345823881251448e-05, "nct sf t=6 df=3 nc=-2");
+    check(std::fabs(st::nctCdf(-2.5, 3, 0) - 0.04385332350403278) <= 1e-12 + 1e-9 * 0.04385332350403278, "nct cdf t=-2.5 df=3 nc=0");
+    check(std::fabs(st::nctSf(-2.5, 3, 0) - 0.9561466764959672) <= 1e-12 + 1e-9 * 0.9561466764959672, "nct sf t=-2.5 df=3 nc=0");
+    check(std::fabs(st::nctCdf(0.4, 3, 0) - 0.6420324230128149) <= 1e-12 + 1e-9 * 0.6420324230128149, "nct cdf t=0.4 df=3 nc=0");
+    check(std::fabs(st::nctSf(0.4, 3, 0) - 0.35796757698718507) <= 1e-12 + 1e-9 * 0.35796757698718507, "nct sf t=0.4 df=3 nc=0");
+    check(std::fabs(st::nctCdf(1.9, 3, 0) - 0.9231842283470004) <= 1e-12 + 1e-9 * 0.9231842283470004, "nct cdf t=1.9 df=3 nc=0");
+    check(std::fabs(st::nctSf(1.9, 3, 0) - 0.07681577165299959) <= 1e-12 + 1e-9 * 0.07681577165299959, "nct sf t=1.9 df=3 nc=0");
+    check(std::fabs(st::nctCdf(6, 3, 0) - 0.9953636425538577) <= 1e-12 + 1e-9 * 0.9953636425538577, "nct cdf t=6 df=3 nc=0");
+    check(std::fabs(st::nctSf(6, 3, 0) - 0.004636357446142332) <= 1e-12 + 1e-9 * 0.004636357446142332, "nct sf t=6 df=3 nc=0");
+    check(std::fabs(st::nctCdf(-2.5, 3, 1.2) - 0.0036349948510009298) <= 1e-12 + 1e-9 * 0.0036349948510009298, "nct cdf t=-2.5 df=3 nc=1.2");
+    check(std::fabs(st::nctSf(-2.5, 3, 1.2) - 0.9963650051489991) <= 1e-12 + 1e-9 * 0.9963650051489991, "nct sf t=-2.5 df=3 nc=1.2");
+    check(std::fabs(st::nctCdf(0.4, 3, 1.2) - 0.2056249972595981) <= 1e-12 + 1e-9 * 0.2056249972595981, "nct cdf t=0.4 df=3 nc=1.2");
+    check(std::fabs(st::nctSf(0.4, 3, 1.2) - 0.7943750027404018) <= 1e-12 + 1e-9 * 0.7943750027404018, "nct sf t=0.4 df=3 nc=1.2");
+    check(std::fabs(st::nctCdf(1.9, 3, 1.2) - 0.6659524513626256) <= 1e-12 + 1e-9 * 0.6659524513626256, "nct cdf t=1.9 df=3 nc=1.2");
+    check(std::fabs(st::nctSf(1.9, 3, 1.2) - 0.33404754863737435) <= 1e-12 + 1e-9 * 0.33404754863737435, "nct sf t=1.9 df=3 nc=1.2");
+    check(std::fabs(st::nctCdf(6, 3, 1.2) - 0.9708558797601613) <= 1e-12 + 1e-9 * 0.9708558797601613, "nct cdf t=6 df=3 nc=1.2");
+    check(std::fabs(st::nctSf(6, 3, 1.2) - 0.029144120239838648) <= 1e-12 + 1e-9 * 0.029144120239838648, "nct sf t=6 df=3 nc=1.2");
+    check(std::fabs(st::nctCdf(-2.5, 3, 3.7) - 6.176720532057538e-07) <= 1e-12 + 1e-9 * 6.176720532057538e-07, "nct cdf t=-2.5 df=3 nc=3.7");
+    check(std::fabs(st::nctSf(-2.5, 3, 3.7) - 0.9999993823279467) <= 1e-12 + 1e-9 * 0.9999993823279467, "nct sf t=-2.5 df=3 nc=3.7");
+    check(std::fabs(st::nctCdf(0.4, 3, 3.7) - 0.0005027845845578566) <= 1e-12 + 1e-9 * 0.0005027845845578566, "nct cdf t=0.4 df=3 nc=3.7");
+    check(std::fabs(st::nctSf(0.4, 3, 3.7) - 0.9994972154154421) <= 1e-12 + 1e-9 * 0.9994972154154421, "nct sf t=0.4 df=3 nc=3.7");
+    check(std::fabs(st::nctCdf(1.9, 3, 3.7) - 0.061285543957993835) <= 1e-12 + 1e-9 * 0.061285543957993835, "nct cdf t=1.9 df=3 nc=3.7");
+    check(std::fabs(st::nctSf(1.9, 3, 3.7) - 0.9387144560420061) <= 1e-12 + 1e-9 * 0.9387144560420061, "nct sf t=1.9 df=3 nc=3.7");
+    check(std::fabs(st::nctCdf(6, 3, 3.7) - 0.7512108350315846) <= 1e-12 + 1e-9 * 0.7512108350315846, "nct cdf t=6 df=3 nc=3.7");
+    check(std::fabs(st::nctSf(6, 3, 3.7) - 0.24878916496841538) <= 1e-12 + 1e-9 * 0.24878916496841538, "nct sf t=6 df=3 nc=3.7");
+    check(std::fabs(st::nctCdf(-2.5, 9, -2) - 0.35619215315638314) <= 1e-12 + 1e-9 * 0.35619215315638314, "nct cdf t=-2.5 df=9 nc=-2");
+    check(std::fabs(st::nctSf(-2.5, 9, -2) - 0.6438078468436168) <= 1e-12 + 1e-9 * 0.6438078468436168, "nct sf t=-2.5 df=9 nc=-2");
+    check(std::fabs(st::nctCdf(0.4, 9, -2) - 0.9913196064641774) <= 1e-12 + 1e-9 * 0.9913196064641774, "nct cdf t=0.4 df=9 nc=-2");
+    check(std::fabs(st::nctSf(0.4, 9, -2) - 0.008680393535822627) <= 1e-12 + 1e-9 * 0.008680393535822627, "nct sf t=0.4 df=9 nc=-2");
+    check(std::fabs(st::nctCdf(1.9, 9, -2) - 0.999809168013279) <= 1e-12 + 1e-9 * 0.999809168013279, "nct cdf t=1.9 df=9 nc=-2");
+    check(std::fabs(st::nctSf(1.9, 9, -2) - 0.0001908319867210094) <= 1e-12 + 1e-9 * 0.0001908319867210094, "nct sf t=1.9 df=9 nc=-2");
+    check(std::fabs(st::nctCdf(6, 9, -2) - 0.9999998981994872) <= 1e-12 + 1e-9 * 0.9999998981994872, "nct cdf t=6 df=9 nc=-2");
+    check(std::fabs(st::nctSf(6, 9, -2) - 1.018005127659315e-07) <= 1e-12 + 1e-9 * 1.018005127659315e-07, "nct sf t=6 df=9 nc=-2");
+    check(std::fabs(st::nctCdf(-2.5, 9, 0) - 0.016930913841492867) <= 1e-12 + 1e-9 * 0.016930913841492867, "nct cdf t=-2.5 df=9 nc=0");
+    check(std::fabs(st::nctSf(-2.5, 9, 0) - 0.9830690861585072) <= 1e-12 + 1e-9 * 0.9830690861585072, "nct sf t=-2.5 df=9 nc=0");
+    check(std::fabs(st::nctCdf(0.4, 9, 0) - 0.6507579541643174) <= 1e-12 + 1e-9 * 0.6507579541643174, "nct cdf t=0.4 df=9 nc=0");
+    check(std::fabs(st::nctSf(0.4, 9, 0) - 0.3492420458356827) <= 1e-12 + 1e-9 * 0.3492420458356827, "nct sf t=0.4 df=9 nc=0");
+    check(std::fabs(st::nctCdf(1.9, 9, 0) - 0.9550559554918656) <= 1e-12 + 1e-9 * 0.9550559554918656, "nct cdf t=1.9 df=9 nc=0");
+    check(std::fabs(st::nctSf(1.9, 9, 0) - 0.04494404450813433) <= 1e-12 + 1e-9 * 0.04494404450813433, "nct sf t=1.9 df=9 nc=0");
+    check(std::fabs(st::nctCdf(6, 9, 0) - 0.9998987503389661) <= 1e-12 + 1e-9 * 0.9998987503389661, "nct cdf t=6 df=9 nc=0");
+    check(std::fabs(st::nctSf(6, 9, 0) - 0.00010124966103382043) <= 1e-12 + 1e-9 * 0.00010124966103382043, "nct sf t=6 df=9 nc=0");
+    check(std::fabs(st::nctCdf(-2.5, 9, 1.2) - 0.0007122885395429095) <= 1e-12 + 1e-9 * 0.0007122885395429095, "nct cdf t=-2.5 df=9 nc=1.2");
+    check(std::fabs(st::nctSf(-2.5, 9, 1.2) - 0.9992877114604571) <= 1e-12 + 1e-9 * 0.9992877114604571, "nct sf t=-2.5 df=9 nc=1.2");
+    check(std::fabs(st::nctCdf(0.4, 9, 1.2) - 0.2096974635595351) <= 1e-12 + 1e-9 * 0.2096974635595351, "nct cdf t=0.4 df=9 nc=1.2");
+    check(std::fabs(st::nctSf(0.4, 9, 1.2) - 0.7903025364404649) <= 1e-12 + 1e-9 * 0.7903025364404649, "nct sf t=0.4 df=9 nc=1.2");
+    check(std::fabs(st::nctCdf(1.9, 9, 1.2) - 0.722772342009596) <= 1e-12 + 1e-9 * 0.722772342009596, "nct cdf t=1.9 df=9 nc=1.2");
+    check(std::fabs(st::nctSf(1.9, 9, 1.2) - 0.27722765799040405) <= 1e-12 + 1e-9 * 0.27722765799040405, "nct sf t=1.9 df=9 nc=1.2");
+    check(std::fabs(st::nctCdf(6, 9, 1.2) - 0.9980131876141106) <= 1e-12 + 1e-9 * 0.9980131876141106, "nct cdf t=6 df=9 nc=1.2");
+    check(std::fabs(st::nctSf(6, 9, 1.2) - 0.0019868123858894217) <= 1e-12 + 1e-9 * 0.0019868123858894217, "nct sf t=6 df=9 nc=1.2");
+    check(std::fabs(st::nctCdf(-2.5, 9, 3.7) - 2.4960484116854113e-08) <= 1e-12 + 1e-9 * 2.4960484116854113e-08, "nct cdf t=-2.5 df=9 nc=3.7");
+    check(std::fabs(st::nctSf(-2.5, 9, 3.7) - 0.9999999750395159) <= 1e-12 + 1e-9 * 0.9999999750395159, "nct sf t=-2.5 df=9 nc=3.7");
+    check(std::fabs(st::nctCdf(0.4, 9, 3.7) - 0.0004896380201980561) <= 1e-12 + 1e-9 * 0.0004896380201980561, "nct cdf t=0.4 df=9 nc=3.7");
+    check(std::fabs(st::nctSf(0.4, 9, 3.7) - 0.9995103619798019) <= 1e-12 + 1e-9 * 0.9995103619798019, "nct sf t=0.4 df=9 nc=3.7");
+    check(std::fabs(st::nctCdf(1.9, 9, 3.7) - 0.04559020570301641) <= 1e-12 + 1e-9 * 0.04559020570301641, "nct cdf t=1.9 df=9 nc=3.7");
+    check(std::fabs(st::nctSf(1.9, 9, 3.7) - 0.9544097942969836) <= 1e-12 + 1e-9 * 0.9544097942969836, "nct sf t=1.9 df=9 nc=3.7");
+    check(std::fabs(st::nctCdf(6, 9, 3.7) - 0.8958066537121924) <= 1e-12 + 1e-9 * 0.8958066537121924, "nct cdf t=6 df=9 nc=3.7");
+    check(std::fabs(st::nctSf(6, 9, 3.7) - 0.10419334628780762) <= 1e-12 + 1e-9 * 0.10419334628780762, "nct sf t=6 df=9 nc=3.7");
+    check(std::fabs(st::nctCdf(-2.5, 30, -2) - 0.3242763010271825) <= 1e-12 + 1e-9 * 0.3242763010271825, "nct cdf t=-2.5 df=30 nc=-2");
+    check(std::fabs(st::nctSf(-2.5, 30, -2) - 0.6757236989728175) <= 1e-12 + 1e-9 * 0.6757236989728175, "nct sf t=-2.5 df=30 nc=-2");
+    check(std::fabs(st::nctCdf(0.4, 30, -2) - 0.9916565088237621) <= 1e-12 + 1e-9 * 0.9916565088237621, "nct cdf t=0.4 df=30 nc=-2");
+    check(std::fabs(st::nctSf(0.4, 30, -2) - 0.008343491176237908) <= 1e-12 + 1e-9 * 0.008343491176237908, "nct sf t=0.4 df=30 nc=-2");
+    check(std::fabs(st::nctCdf(1.9, 30, -2) - 0.9999207004252189) <= 1e-12 + 1e-9 * 0.9999207004252189, "nct cdf t=1.9 df=30 nc=-2");
+    check(std::fabs(st::nctSf(1.9, 30, -2) - 7.929957478114771e-05) <= 1e-12 + 1e-9 * 7.929957478114771e-05, "nct sf t=1.9 df=30 nc=-2");
+    check(std::fabs(st::nctCdf(6, 30, -2) - 0.9999999999615969) <= 1e-12 + 1e-9 * 0.9999999999615969, "nct cdf t=6 df=30 nc=-2");
+    check(std::fabs(st::nctSf(6, 30, -2) - 3.8403016942439294e-11) <= 1e-12 + 1e-9 * 3.8403016942439294e-11, "nct sf t=6 df=30 nc=-2");
+    check(std::fabs(st::nctCdf(-2.5, 30, 0) - 0.009057824534033346) <= 1e-12 + 1e-9 * 0.009057824534033346, "nct cdf t=-2.5 df=30 nc=0");
+    check(std::fabs(st::nctSf(-2.5, 30, 0) - 0.9909421754659666) <= 1e-12 + 1e-9 * 0.9909421754659666, "nct sf t=-2.5 df=30 nc=0");
+    check(std::fabs(st::nctCdf(0.4, 30, 0) - 0.654004741742904) <= 1e-12 + 1e-9 * 0.654004741742904, "nct cdf t=0.4 df=30 nc=0");
+    check(std::fabs(st::nctSf(0.4, 30, 0) - 0.345995258257096) <= 1e-12 + 1e-9 * 0.345995258257096, "nct sf t=0.4 df=30 nc=0");
+    check(std::fabs(st::nctCdf(1.9, 30, 0) - 0.9664585380007016) <= 1e-12 + 1e-9 * 0.9664585380007016, "nct cdf t=1.9 df=30 nc=0");
+    check(std::fabs(st::nctSf(1.9, 30, 0) - 0.03354146199929847) <= 1e-12 + 1e-9 * 0.03354146199929847, "nct sf t=1.9 df=30 nc=0");
+    check(std::fabs(st::nctCdf(6, 30, 0) - 0.9999993028615617) <= 1e-12 + 1e-9 * 0.9999993028615617, "nct cdf t=6 df=30 nc=0");
+    check(std::fabs(st::nctSf(6, 30, 0) - 6.971384383602386e-07) <= 1e-12 + 1e-9 * 6.971384383602386e-07, "nct sf t=6 df=30 nc=0");
+    check(std::fabs(st::nctCdf(-2.5, 30, 1.2) - 0.00022410854636418956) <= 1e-12 + 1e-9 * 0.00022410854636418956, "nct cdf t=-2.5 df=30 nc=1.2");
+    check(std::fabs(st::nctSf(-2.5, 30, 1.2) - 0.9997758914536358) <= 1e-12 + 1e-9 * 0.9997758914536358, "nct sf t=-2.5 df=30 nc=1.2");
+    check(std::fabs(st::nctCdf(0.4, 30, 1.2) - 0.21120128400654498) <= 1e-12 + 1e-9 * 0.21120128400654498, "nct cdf t=0.4 df=30 nc=1.2");
+    check(std::fabs(st::nctSf(0.4, 30, 1.2) - 0.788798715993455) <= 1e-12 + 1e-9 * 0.788798715993455, "nct sf t=0.4 df=30 nc=1.2");
+    check(std::fabs(st::nctCdf(1.9, 30, 1.2) - 0.7468249835369813) <= 1e-12 + 1e-9 * 0.7468249835369813, "nct cdf t=1.9 df=30 nc=1.2");
+    check(std::fabs(st::nctSf(1.9, 30, 1.2) - 0.25317501646301865) <= 1e-12 + 1e-9 * 0.25317501646301865, "nct sf t=1.9 df=30 nc=1.2");
+    check(std::fabs(st::nctCdf(6, 30, 1.2) - 0.9999362825691372) <= 1e-12 + 1e-9 * 0.9999362825691372, "nct cdf t=6 df=30 nc=1.2");
+    check(std::fabs(st::nctSf(6, 30, 1.2) - 6.37174308627914e-05) <= 1e-12 + 1e-9 * 6.37174308627914e-05, "nct sf t=6 df=30 nc=1.2");
+    check(std::fabs(st::nctCdf(-2.5, 30, 3.7) - 1.7722857094246884e-09) <= 1e-12 + 1e-9 * 1.7722857094246884e-09, "nct cdf t=-2.5 df=30 nc=3.7");
+    check(std::fabs(st::nctSf(-2.5, 30, 3.7) - 0.9999999982277142) <= 1e-12 + 1e-9 * 0.9999999982277142, "nct sf t=-2.5 df=30 nc=3.7");
+    check(std::fabs(st::nctCdf(0.4, 30, 3.7) - 0.0004852688408959728) <= 1e-12 + 1e-9 * 0.0004852688408959728, "nct cdf t=0.4 df=30 nc=3.7");
+    check(std::fabs(st::nctSf(0.4, 30, 3.7) - 0.999514731159104) <= 1e-12 + 1e-9 * 0.999514731159104, "nct sf t=0.4 df=30 nc=3.7");
+    check(std::fabs(st::nctCdf(1.9, 30, 3.7) - 0.038925549777711475) <= 1e-12 + 1e-9 * 0.038925549777711475, "nct cdf t=1.9 df=30 nc=3.7");
+    check(std::fabs(st::nctSf(1.9, 30, 3.7) - 0.9610744502222885) <= 1e-12 + 1e-9 * 0.9610744502222885, "nct sf t=1.9 df=30 nc=3.7");
+    check(std::fabs(st::nctCdf(6, 30, 3.7) - 0.9635100752236155) <= 1e-12 + 1e-9 * 0.9635100752236155, "nct cdf t=6 df=30 nc=3.7");
+    check(std::fabs(st::nctSf(6, 30, 3.7) - 0.03648992477638448) <= 1e-12 + 1e-9 * 0.03648992477638448, "nct sf t=6 df=30 nc=3.7");
+    check(std::fabs(st::nctCdf(-2.5, 200, -2) - 0.31099473386253357) <= 1e-12 + 1e-9 * 0.31099473386253357, "nct cdf t=-2.5 df=200 nc=-2");
+    check(std::fabs(st::nctSf(-2.5, 200, -2) - 0.6890052661374664) <= 1e-12 + 1e-9 * 0.6890052661374664, "nct sf t=-2.5 df=200 nc=-2");
+    check(std::fabs(st::nctCdf(0.4, 200, -2) - 0.991780524753986) <= 1e-12 + 1e-9 * 0.991780524753986, "nct cdf t=0.4 df=200 nc=-2");
+    check(std::fabs(st::nctSf(0.4, 200, -2) - 0.00821947524601401) <= 1e-12 + 1e-9 * 0.00821947524601401, "nct sf t=0.4 df=200 nc=-2");
+    check(std::fabs(st::nctCdf(1.9, 200, -2) - 0.9999478313374842) <= 1e-12 + 1e-9 * 0.9999478313374842, "nct cdf t=1.9 df=200 nc=-2");
+    check(std::fabs(st::nctSf(1.9, 200, -2) - 5.216866251578703e-05) <= 1e-12 + 1e-9 * 5.216866251578703e-05, "nct sf t=1.9 df=200 nc=-2");
+    check(std::fabs(st::nctCdf(6, 200, -2) - 0.9999999999999912) <= 1e-12 + 1e-9 * 0.9999999999999912, "nct cdf t=6 df=200 nc=-2");
+    check(std::fabs(st::nctSf(6, 200, -2) - 8.783943154608524e-15) <= 1e-12 + 1e-9 * 8.783943154608524e-15, "nct sf t=6 df=200 nc=-2");
+    check(std::fabs(st::nctCdf(-2.5, 200, 0) - 0.006611586320850398) <= 1e-12 + 1e-9 * 0.006611586320850398, "nct cdf t=-2.5 df=200 nc=0");
+    check(std::fabs(st::nctSf(-2.5, 200, 0) - 0.9933884136791497) <= 1e-12 + 1e-9 * 0.9933884136791497, "nct sf t=-2.5 df=200 nc=0");
+    check(std::fabs(st::nctCdf(0.4, 200, 0) - 0.6552082978369523) <= 1e-12 + 1e-9 * 0.6552082978369523, "nct cdf t=0.4 df=200 nc=0");
+    check(std::fabs(st::nctSf(0.4, 200, 0) - 0.34479170216304766) <= 1e-12 + 1e-9 * 0.34479170216304766, "nct sf t=0.4 df=200 nc=0");
+    check(std::fabs(st::nctCdf(1.9, 200, 0) - 0.9705641138358929) <= 1e-12 + 1e-9 * 0.9705641138358929, "nct cdf t=1.9 df=200 nc=0");
+    check(std::fabs(st::nctSf(1.9, 200, 0) - 0.029435886164107077) <= 1e-12 + 1e-9 * 0.029435886164107077, "nct sf t=1.9 df=200 nc=0");
+    check(std::fabs(st::nctCdf(6, 200, 0) - 0.9999999954424398) <= 1e-12 + 1e-9 * 0.9999999954424398, "nct cdf t=6 df=200 nc=0");
+    check(std::fabs(st::nctSf(6, 200, 0) - 4.557560174405173e-09) <= 1e-12 + 1e-9 * 4.557560174405173e-09, "nct sf t=6 df=200 nc=0");
+    check(std::fabs(st::nctCdf(-2.5, 200, 1.2) - 0.00012195881874776602) <= 1e-12 + 1e-9 * 0.00012195881874776602, "nct cdf t=-2.5 df=200 nc=1.2");
+    check(std::fabs(st::nctSf(-2.5, 200, 1.2) - 0.9998780411812522) <= 1e-12 + 1e-9 * 0.9998780411812522, "nct sf t=-2.5 df=200 nc=1.2");
+    check(std::fabs(st::nctCdf(0.4, 200, 1.2) - 0.21175695794490035) <= 1e-12 + 1e-9 * 0.21175695794490035, "nct cdf t=0.4 df=200 nc=1.2");
+    check(std::fabs(st::nctSf(0.4, 200, 1.2) - 0.7882430420550997) <= 1e-12 + 1e-9 * 0.7882430420550997, "nct sf t=0.4 df=200 nc=1.2");
+    check(std::fabs(st::nctCdf(1.9, 200, 1.2) - 0.7563155999733931) <= 1e-12 + 1e-9 * 0.7563155999733931, "nct cdf t=1.9 df=200 nc=1.2");
+    check(std::fabs(st::nctSf(1.9, 200, 1.2) - 0.24368440002660682) <= 1e-12 + 1e-9 * 0.24368440002660682, "nct sf t=1.9 df=200 nc=1.2");
+    check(std::fabs(st::nctCdf(6, 200, 1.2) - 0.999997832208227) <= 1e-12 + 1e-9 * 0.999997832208227, "nct cdf t=6 df=200 nc=1.2");
+    check(std::fabs(st::nctSf(6, 200, 1.2) - 2.167791772972255e-06) <= 1e-12 + 1e-9 * 2.167791772972255e-06, "nct sf t=6 df=200 nc=1.2");
+    check(std::fabs(st::nctCdf(-2.5, 200, 3.7) - 3.882230456434075e-10) <= 1e-12 + 1e-9 * 3.882230456434075e-10, "nct cdf t=-2.5 df=200 nc=3.7");
+    check(std::fabs(st::nctSf(-2.5, 200, 3.7) - 0.9999999996117769) <= 1e-12 + 1e-9 * 0.9999999996117769, "nct sf t=-2.5 df=200 nc=3.7");
+    check(std::fabs(st::nctCdf(0.4, 200, 3.7) - 0.00048369991137077765) <= 1e-12 + 1e-9 * 0.00048369991137077765, "nct cdf t=0.4 df=200 nc=3.7");
+    check(std::fabs(st::nctSf(0.4, 200, 3.7) - 0.9995163000886292) <= 1e-12 + 1e-9 * 0.9995163000886292, "nct sf t=0.4 df=200 nc=3.7");
+    check(std::fabs(st::nctCdf(1.9, 200, 3.7) - 0.03638350036095131) <= 1e-12 + 1e-9 * 0.03638350036095131, "nct cdf t=1.9 df=200 nc=3.7");
+    check(std::fabs(st::nctSf(1.9, 200, 3.7) - 0.9636164996390487) <= 1e-12 + 1e-9 * 0.9636164996390487, "nct sf t=1.9 df=200 nc=3.7");
+    check(std::fabs(st::nctCdf(6, 200, 3.7) - 0.9859787994062478) <= 1e-12 + 1e-9 * 0.9859787994062478, "nct cdf t=6 df=200 nc=3.7");
+    check(std::fabs(st::nctSf(6, 200, 3.7) - 0.014021200593752172) <= 1e-12 + 1e-9 * 0.014021200593752172, "nct sf t=6 df=200 nc=3.7");
+    check(std::fabs(st::nctCdf(-2.5, 50000, -2) - 0.30854744026800596) <= 1e-12 + 1e-9 * 0.30854744026800596, "nct cdf t=-2.5 df=50000 nc=-2");
+    check(std::fabs(st::nctSf(-2.5, 50000, -2) - 0.691452559731994) <= 1e-12 + 1e-9 * 0.691452559731994, "nct sf t=-2.5 df=50000 nc=-2");
+    check(std::fabs(st::nctCdf(0.4, 50000, -2) - 0.9918023762889603) <= 1e-12 + 1e-9 * 0.9918023762889603, "nct cdf t=0.4 df=50000 nc=-2");
+    check(std::fabs(st::nctSf(0.4, 50000, -2) - 0.008197623711039725) <= 1e-12 + 1e-9 * 0.008197623711039725, "nct sf t=0.4 df=50000 nc=-2");
+    check(std::fabs(st::nctCdf(1.9, 50000, -2) - 0.9999518877827408) <= 1e-12 + 1e-9 * 0.9999518877827408, "nct cdf t=1.9 df=50000 nc=-2");
+    check(std::fabs(st::nctSf(1.9, 50000, -2) - 4.811221725923437e-05) <= 1e-12 + 1e-9 * 4.811221725923437e-05, "nct sf t=1.9 df=50000 nc=-2");
+    check(std::fabs(st::nctCdf(6, 50000, -2) - 0.9999999999999993) <= 1e-12 + 1e-9 * 0.9999999999999993, "nct cdf t=6 df=50000 nc=-2");
+    check(std::fabs(st::nctSf(6, 50000, -2) - 6.297804679073598e-16) <= 1e-12 + 1e-9 * 6.297804679073598e-16, "nct sf t=6 df=50000 nc=-2");
+    check(std::fabs(st::nctCdf(-2.5, 50000, 0) - 0.006211253905555797) <= 1e-12 + 1e-9 * 0.006211253905555797, "nct cdf t=-2.5 df=50000 nc=0");
+    check(std::fabs(st::nctSf(-2.5, 50000, 0) - 0.9937887460944442) <= 1e-12 + 1e-9 * 0.9937887460944442, "nct sf t=-2.5 df=50000 nc=0");
+    check(std::fabs(st::nctCdf(0.4, 50000, 0) - 0.6554208872260334) <= 1e-12 + 1e-9 * 0.6554208872260334, "nct cdf t=0.4 df=50000 nc=0");
+    check(std::fabs(st::nctSf(0.4, 50000, 0) - 0.3445791127739665) <= 1e-12 + 1e-9 * 0.3445791127739665, "nct sf t=0.4 df=50000 nc=0");
+    check(std::fabs(st::nctCdf(1.9, 50000, 0) - 0.9712805665243984) <= 1e-12 + 1e-9 * 0.9712805665243984, "nct cdf t=1.9 df=50000 nc=0");
+    check(std::fabs(st::nctSf(1.9, 50000, 0) - 0.02871943347560154) <= 1e-12 + 1e-9 * 0.02871943347560154, "nct sf t=1.9 df=50000 nc=0");
+    check(std::fabs(st::nctCdf(6, 50000, 0) - 0.9999999990066483) <= 1e-12 + 1e-9 * 0.9999999990066483, "nct cdf t=6 df=50000 nc=0");
+    check(std::fabs(st::nctSf(6, 50000, 0) - 9.933517623468953e-10) <= 1e-12 + 1e-9 * 9.933517623468953e-10, "nct sf t=6 df=50000 nc=0");
+    check(std::fabs(st::nctCdf(-2.5, 50000, 1.2) - 0.00010785416714612882) <= 1e-12 + 1e-9 * 0.00010785416714612882, "nct cdf t=-2.5 df=50000 nc=1.2");
+    check(std::fabs(st::nctSf(-2.5, 50000, 1.2) - 0.9998921458328539) <= 1e-12 + 1e-9 * 0.9998921458328539, "nct sf t=-2.5 df=50000 nc=1.2");
+    check(std::fabs(st::nctCdf(0.4, 50000, 1.2) - 0.21185500460375056) <= 1e-12 + 1e-9 * 0.21185500460375056, "nct cdf t=0.4 df=50000 nc=1.2");
+    check(std::fabs(st::nctSf(0.4, 50000, 1.2) - 0.7881449953962494) <= 1e-12 + 1e-9 * 0.7881449953962494, "nct sf t=0.4 df=50000 nc=1.2");
+    check(std::fabs(st::nctCdf(1.9, 50000, 1.2) - 0.758029436151863) <= 1e-12 + 1e-9 * 0.758029436151863, "nct cdf t=1.9 df=50000 nc=1.2");
+    check(std::fabs(st::nctSf(1.9, 50000, 1.2) - 0.24197056384813695) <= 1e-12 + 1e-9 * 0.24197056384813695, "nct sf t=1.9 df=50000 nc=1.2");
+    check(std::fabs(st::nctCdf(6, 50000, 1.2) - 0.9999992031241199) <= 1e-12 + 1e-9 * 0.9999992031241199, "nct cdf t=6 df=50000 nc=1.2");
+    check(std::fabs(st::nctSf(6, 50000, 1.2) - 7.968758800968845e-07) <= 1e-12 + 1e-9 * 7.968758800968845e-07, "nct sf t=6 df=50000 nc=1.2");
+    check(std::fabs(st::nctCdf(-2.5, 50000, 3.7) - 2.8268596118715284e-10) <= 1e-12 + 1e-9 * 2.8268596118715284e-10, "nct cdf t=-2.5 df=50000 nc=3.7");
+    check(std::fabs(st::nctSf(-2.5, 50000, 3.7) - 0.999999999717314) <= 1e-12 + 1e-9 * 0.999999999717314, "nct sf t=-2.5 df=50000 nc=3.7");
+    check(std::fabs(st::nctCdf(0.4, 50000, 3.7) - 0.00048342524483040877) <= 1e-12 + 1e-9 * 0.00048342524483040877, "nct cdf t=0.4 df=50000 nc=3.7");
+    check(std::fabs(st::nctSf(0.4, 50000, 3.7) - 0.9995165747551695) <= 1e-12 + 1e-9 * 0.9995165747551695, "nct sf t=0.4 df=50000 nc=3.7");
+    check(std::fabs(st::nctCdf(1.9, 50000, 3.7) - 0.035932134167974) <= 1e-12 + 1e-9 * 0.035932134167974, "nct cdf t=1.9 df=50000 nc=3.7");
+    check(std::fabs(st::nctSf(1.9, 50000, 3.7) - 0.964067865832026) <= 1e-12 + 1e-9 * 0.964067865832026, "nct sf t=1.9 df=50000 nc=3.7");
+    check(std::fabs(st::nctCdf(6, 50000, 3.7) - 0.9892633101699128) <= 1e-12 + 1e-9 * 0.9892633101699128, "nct cdf t=6 df=50000 nc=3.7");
+    check(std::fabs(st::nctSf(6, 50000, 3.7) - 0.010736689830087232) <= 1e-12 + 1e-9 * 0.010736689830087232, "nct sf t=6 df=50000 nc=3.7");
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 10.0;
+    s.delta = 2.0; s.sigma = 3.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 9.0, "power 0: ok, df");
+        value("power 0 T1 TWO: nc", r.nc, 2.1081851067789197); value("power 0: crit", r.crit, 2.2621571627982053, 1e-10);
+        check(std::fabs(r.power - 0.4692343078511545) <= 2e-10, "power 0 T1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 10.0;
+    s.delta = 2.0; s.sigma = 3.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 9.0, "power 1: ok, df");
+        value("power 1 T1 TWO: nc", r.nc, 2.1081851067789197); value("power 1: crit", r.crit, 3.2498355415921263, 1e-10);
+        check(std::fabs(r.power - 0.20117345576532863) <= 2e-10, "power 1 T1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 10.0;
+    s.delta = 2.0; s.sigma = 3.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 9.0, "power 2: ok, df");
+        value("power 2 T1 LESS: nc", r.nc, 2.1081851067789197); value("power 2: crit", r.crit, 1.8331129326562372, 1e-10);
+        check(std::fabs(r.power - 0.00015286725600316062) <= 2e-10, "power 2 T1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 10.0;
+    s.delta = 2.0; s.sigma = 3.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 9.0, "power 3: ok, df");
+        value("power 3 T1 LESS: nc", r.nc, 2.1081851067789197); value("power 3: crit", r.crit, 2.8214379250258093, 1e-10);
+        check(std::fabs(r.power - 1.5093091338671114e-05) <= 2e-10, "power 3 T1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 10.0;
+    s.delta = 2.0; s.sigma = 3.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 9.0, "power 4: ok, df");
+        value("power 4 T1 GREATER: nc", r.nc, 2.1081851067789197); value("power 4: crit", r.crit, 1.8331129326562372, 1e-10);
+        check(std::fabs(r.power - 0.6184863173855496) <= 2e-10, "power 4 T1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 10.0;
+    s.delta = 2.0; s.sigma = 3.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 9.0, "power 5: ok, df");
+        value("power 5 T1 GREATER: nc", r.nc, 2.1081851067789197); value("power 5: crit", r.crit, 2.8214379250258093, 1e-10);
+        check(std::fabs(r.power - 0.2990991040809299) <= 2e-10, "power 5 T1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 34.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 33.0, "power 6: ok, df");
+        value("power 6 T1 TWO: nc", r.nc, 2.9154759474226504); value("power 6: crit", r.crit, 2.0345152974493383, 1e-10);
+        check(std::fabs(r.power - 0.807777501279274) <= 2e-10, "power 6 T1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 34.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 33.0, "power 7: ok, df");
+        value("power 7 T1 TWO: nc", r.nc, 2.9154759474226504); value("power 7: crit", r.crit, 2.733276642350836, 1e-10);
+        check(std::fabs(r.power - 0.5765038584261405) <= 2e-10, "power 7 T1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 34.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 33.0, "power 8: ok, df");
+        value("power 8 T1 LESS: nc", r.nc, 2.9154759474226504); value("power 8: crit", r.crit, 1.6923603090303445, 1e-10);
+        check(std::fabs(r.power - 3.356506922173874e-06) <= 2e-10, "power 8 T1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 34.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 33.0, "power 9: ok, df");
+        value("power 9 T1 LESS: nc", r.nc, 2.9154759474226504); value("power 9: crit", r.crit, 2.444794199807806, 1e-10);
+        check(std::fabs(r.power - 1.453594332277621e-07) <= 2e-10, "power 9 T1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 34.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 33.0, "power 10: ok, df");
+        value("power 10 T1 GREATER: nc", r.nc, 2.9154759474226504); value("power 10: crit", r.crit, 1.6923603090303445, 1e-10);
+        check(std::fabs(r.power - 0.8868653118499608) <= 2e-10, "power 10 T1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 34.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 33.0, "power 11: ok, df");
+        value("power 11 T1 GREATER: nc", r.nc, 2.9154759474226504); value("power 11: crit", r.crit, 2.444794199807806, 1e-10);
+        check(std::fabs(r.power - 0.680435442708629) <= 2e-10, "power 11 T1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 2.0;
+    s.delta = 5.0; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 1.0, "power 12: ok, df");
+        value("power 12 T1 TWO: nc", r.nc, 7.0710678118654755); value("power 12: crit", r.crit, 12.706204736174705, 1e-10);
+        check(std::fabs(r.power - 0.42096140914950353) <= 2e-10, "power 12 T1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 2.0;
+    s.delta = 5.0; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 1.0, "power 13: ok, df");
+        value("power 13 T1 TWO: nc", r.nc, 7.0710678118654755); value("power 13: crit", r.crit, 63.65674116287158, 1e-10);
+        check(std::fabs(r.power - 0.08843718414944775) <= 2e-10, "power 13 T1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 2.0;
+    s.delta = 5.0; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 1.0, "power 14: ok, df");
+        value("power 14 T1 LESS: nc", r.nc, 7.0710678118654755); value("power 14: crit", r.crit, 6.313751514675044, 1e-10);
+        check(std::fabs(r.power - 1.3281087780380645e-14) <= 2e-10, "power 14 T1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 2.0;
+    s.delta = 5.0; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 1.0, "power 15: ok, df");
+        value("power 15 T1 LESS: nc", r.nc, 7.0710678118654755); value("power 15: crit", r.crit, 31.82051595377396, 1e-10);
+        check(std::fabs(r.power - 2.4703132081211032e-15) <= 2e-10, "power 15 T1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 2.0;
+    s.delta = 5.0; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 1.0, "power 16: ok, df");
+        value("power 16 T1 GREATER: nc", r.nc, 7.0710678118654755); value("power 16: crit", r.crit, 6.313751514675044, 1e-10);
+        check(std::fabs(r.power - 0.7313421692851385) <= 2e-10, "power 16 T1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 2.0;
+    s.delta = 5.0; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 1.0, "power 17: ok, df");
+        value("power 17 T1 GREATER: nc", r.nc, 7.0710678118654755); value("power 17: crit", r.crit, 31.82051595377396, 1e-10);
+        check(std::fabs(r.power - 0.17576988413569913) <= 2e-10, "power 17 T1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 120.0;
+    s.delta = -0.3; s.sigma = 1.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 119.0, "power 18: ok, df");
+        value("power 18 T1 TWO: nc", r.nc, -2.987577586391815); value("power 18: crit", r.crit, 1.9800998764569402, 1e-10);
+        check(std::fabs(r.power - 0.842171040467754) <= 2e-10, "power 18 T1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 120.0;
+    s.delta = -0.3; s.sigma = 1.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 119.0, "power 19: ok, df");
+        value("power 19 T1 TWO: nc", r.nc, -2.987577586391815); value("power 19: crit", r.crit, 2.6177759764908592, 1e-10);
+        check(std::fabs(r.power - 0.6443314844623548) <= 2e-10, "power 19 T1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 120.0;
+    s.delta = -0.3; s.sigma = 1.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 119.0, "power 20: ok, df");
+        value("power 20 T1 LESS: nc", r.nc, -2.987577586391815); value("power 20: crit", r.crit, 1.6577592849428335, 1e-10);
+        check(std::fabs(r.power - 0.9075257420498033) <= 2e-10, "power 20 T1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 120.0;
+    s.delta = -0.3; s.sigma = 1.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 119.0, "power 21: ok, df");
+        value("power 21 T1 LESS: nc", r.nc, -2.987577586391815); value("power 21: crit", r.crit, 2.35809255583167, 1e-10);
+        check(std::fabs(r.power - 0.7347318271392727) <= 2e-10, "power 21 T1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 120.0;
+    s.delta = -0.3; s.sigma = 1.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 119.0, "power 22: ok, df");
+        value("power 22 T1 GREATER: nc", r.nc, -2.987577586391815); value("power 22: crit", r.crit, 1.6577592849428335, 1e-10);
+        check(std::fabs(r.power - 1.9596946762270775e-06) <= 2e-10, "power 22 T1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 120.0;
+    s.delta = -0.3; s.sigma = 1.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 119.0, "power 23: ok, df");
+        value("power 23 T1 GREATER: nc", r.nc, -2.987577586391815); value("power 23: crit", r.crit, 2.35809255583167, 1e-10);
+        check(std::fabs(r.power - 6.440362483291565e-08) <= 2e-10, "power 23 T1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 64.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 126.0, "power 24: ok, df");
+        value("power 24 T2 TWO: nc", r.nc, 2.8284271247461903); value("power 24: crit", r.crit, 1.9789706019906288, 1e-10);
+        check(std::fabs(r.power - 0.8014595579222544) <= 2e-10, "power 24 T2 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 64.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 126.0, "power 25: ok, df");
+        value("power 25 T2 TWO: nc", r.nc, 2.8284271247461903); value("power 25: crit", r.crit, 2.615412127078789, 1e-10);
+        check(std::fabs(r.power - 0.5852510203720298) <= 2e-10, "power 25 T2 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 64.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 126.0, "power 26: ok, df");
+        value("power 26 T2 LESS: nc", r.nc, 2.8284271247461903); value("power 26: crit", r.crit, 1.657036981990713, 1e-10);
+        check(std::fabs(r.power - 4.131985367192021e-06) <= 2e-10, "power 26 T2 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 64.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 126.0, "power 27: ok, df");
+        value("power 27 T2 LESS: nc", r.nc, 2.8284271247461903); value("power 27: crit", r.crit, 2.3563073587182872, 1e-10);
+        check(std::fabs(r.power - 1.4886656084754646e-07) <= 2e-10, "power 27 T2 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 64.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 126.0, "power 28: ok, df");
+        value("power 28 T2 GREATER: nc", r.nc, 2.8284271247461903); value("power 28: crit", r.crit, 1.657036981990713, 1e-10);
+        check(std::fabs(r.power - 0.8786641914041018) <= 2e-10, "power 28 T2 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 64.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 126.0, "power 29: ok, df");
+        value("power 29 T2 GREATER: nc", r.nc, 2.8284271247461903); value("power 29: crit", r.crit, 2.3563073587182872, 1e-10);
+        check(std::fabs(r.power - 0.6814149345363432) <= 2e-10, "power 29 T2 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 5.0;
+    s.delta = 3.0; s.sigma = 2.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 8.0, "power 30: ok, df");
+        value("power 30 T2 TWO: nc", r.nc, 2.3717082451262845); value("power 30: crit", r.crit, 2.3060041352041662, 1e-10);
+        check(std::fabs(r.power - 0.5493855977623961) <= 2e-10, "power 30 T2 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 5.0;
+    s.delta = 3.0; s.sigma = 2.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 8.0, "power 31: ok, df");
+        value("power 31 T2 TWO: nc", r.nc, 2.3717082451262845); value("power 31: crit", r.crit, 3.3553873313333953, 1e-10);
+        check(std::fabs(r.power - 0.2505331626195354) <= 2e-10, "power 31 T2 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 5.0;
+    s.delta = 3.0; s.sigma = 2.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 8.0, "power 32: ok, df");
+        value("power 32 T2 LESS: nc", r.nc, 2.3717082451262845); value("power 32: crit", r.crit, 1.859548037530898, 1e-10);
+        check(std::fabs(r.power - 6.148626375431475e-05) <= 2e-10, "power 32 T2 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 5.0;
+    s.delta = 3.0; s.sigma = 2.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 8.0, "power 33: ok, df");
+        value("power 33 T2 LESS: nc", r.nc, 2.3717082451262845); value("power 33: crit", r.crit, 2.896459447709623, 1e-10);
+        check(std::fabs(r.power - 6.007364676194785e-06) <= 2e-10, "power 33 T2 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 5.0;
+    s.delta = 3.0; s.sigma = 2.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 8.0, "power 34: ok, df");
+        value("power 34 T2 GREATER: nc", r.nc, 2.3717082451262845); value("power 34: crit", r.crit, 1.859548037530898, 1e-10);
+        check(std::fabs(r.power - 0.6984885333711599) <= 2e-10, "power 34 T2 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 5.0;
+    s.delta = 3.0; s.sigma = 2.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 8.0, "power 35: ok, df");
+        value("power 35 T2 GREATER: nc", r.nc, 2.3717082451262845); value("power 35: crit", r.crit, 2.896459447709623, 1e-10);
+        check(std::fabs(r.power - 0.36421507279651777) <= 2e-10, "power 35 T2 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 40.0;
+    s.delta = -4.0; s.sigma = 9.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 78.0, "power 36: ok, df");
+        value("power 36 T2 TWO: nc", r.nc, -1.987615979999813); value("power 36: crit", r.crit, 1.9908470688116908, 1e-10);
+        check(std::fabs(r.power - 0.5013013602839532) <= 2e-10, "power 36 T2 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 40.0;
+    s.delta = -4.0; s.sigma = 9.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 78.0, "power 37: ok, df");
+        value("power 37 T2 TWO: nc", r.nc, -1.987615979999813); value("power 37: crit", r.crit, 2.6403400152921273, 1e-10);
+        check(std::fabs(r.power - 0.26424677942521724) <= 2e-10, "power 37 T2 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 40.0;
+    s.delta = -4.0; s.sigma = 9.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 78.0, "power 38: ok, df");
+        value("power 38 T2 LESS: nc", r.nc, -1.987615979999813); value("power 38: crit", r.crit, 1.664624644506615, 1e-10);
+        check(std::fabs(r.power - 0.6275900020373052) <= 2e-10, "power 38 T2 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 40.0;
+    s.delta = -4.0; s.sigma = 9.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 78.0, "power 39: ok, df");
+        value("power 39 T2 LESS: nc", r.nc, -1.987615979999813); value("power 39: crit", r.crit, 2.3751109582285177, 1e-10);
+        check(std::fabs(r.power - 0.3545173571550283) <= 2e-10, "power 39 T2 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 40.0;
+    s.delta = -4.0; s.sigma = 9.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 78.0, "power 40: ok, df");
+        value("power 40 T2 GREATER: nc", r.nc, -1.987615979999813); value("power 40: crit", r.crit, 1.664624644506615, 1e-10);
+        check(std::fabs(r.power - 0.00014992819762151) <= 2e-10, "power 40 T2 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 40.0;
+    s.delta = -4.0; s.sigma = 9.0;
+        const st::PowerResult r = st::power(s);
+        check(r.ok && r.df == 78.0, "power 41: ok, df");
+        value("power 41 T2 GREATER: nc", r.nc, -1.987615979999813); value("power 41: crit", r.crit, 2.3751109582285177, 1e-10);
+        check(std::fabs(r.power - 9.335885277904077e-06) <= 2e-10, "power 41 T2 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 50.0;
+    s.pa = 0.5; s.pb = 0.65;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 42: ok"); value("power 42: crit z", r.crit, 1.9599639845400545, 1e-10);
+        check(std::fabs(r.power - 0.5671690727638015) <= 2e-10, "power 42 PROP1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 50.0;
+    s.pa = 0.5; s.pb = 0.65;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 43: ok"); value("power 43: crit z", r.crit, 2.575829303548901, 1e-10);
+        check(std::fabs(r.power - 0.3168756067786192) <= 2e-10, "power 43 PROP1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 50.0;
+    s.pa = 0.5; s.pb = 0.65;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 44: ok"); value("power 44: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 3.939960700861735e-05) <= 2e-10, "power 44 PROP1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 50.0;
+    s.pa = 0.5; s.pb = 0.65;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 45: ok"); value("power 45: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 1.5625389888698989e-06) <= 2e-10, "power 45 PROP1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 50.0;
+    s.pa = 0.5; s.pb = 0.65;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 46: ok"); value("power 46: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.6912768400288627) <= 2e-10, "power 46 PROP1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 50.0;
+    s.pa = 0.5; s.pb = 0.65;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 47: ok"); value("power 47: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.4149120189374739) <= 2e-10, "power 47 PROP1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 200.0;
+    s.pa = 0.3; s.pb = 0.25;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 48: ok"); value("power 48: crit z", r.crit, 1.9599639845400545, 1e-10);
+        check(std::fabs(r.power - 0.3296252148177373) <= 2e-10, "power 48 PROP1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 200.0;
+    s.pa = 0.3; s.pb = 0.25;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 49: ok"); value("power 49: crit z", r.crit, 2.575829303548901, 1e-10);
+        check(std::fabs(r.power - 0.13720160185865327) <= 2e-10, "power 49 PROP1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 200.0;
+    s.pa = 0.3; s.pb = 0.25;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 50: ok"); value("power 50: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.45709450658004586) <= 2e-10, "power 50 PROP1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 200.0;
+    s.pa = 0.3; s.pb = 0.25;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 51: ok"); value("power 51: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.20355729262926353) <= 2e-10, "power 51 PROP1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 200.0;
+    s.pa = 0.3; s.pb = 0.25;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 52: ok"); value("power 52: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.0003707683358561775) <= 2e-10, "power 52 PROP1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 200.0;
+    s.pa = 0.3; s.pb = 0.25;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 53: ok"); value("power 53: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 2.1111304375298574e-05) <= 2e-10, "power 53 PROP1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 12.0;
+    s.pa = 0.1; s.pb = 0.4;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 54: ok"); value("power 54: crit z", r.crit, 1.9599639845400545, 1e-10);
+        check(std::fabs(r.power - 0.821946509985025) <= 2e-10, "power 54 PROP1 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 12.0;
+    s.pa = 0.1; s.pb = 0.4;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 55: ok"); value("power 55: crit z", r.crit, 2.575829303548901, 1e-10);
+        check(std::fabs(r.power - 0.7068716155761507) <= 2e-10, "power 55 PROP1 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 12.0;
+    s.pa = 0.1; s.pb = 0.4;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 56: ok"); value("power 56: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.0008782558777869787) <= 2e-10, "power 56 PROP1 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 12.0;
+    s.pa = 0.1; s.pb = 0.4;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 57: ok"); value("power 57: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.00019562867481068313) <= 2e-10, "power 57 PROP1 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 12.0;
+    s.pa = 0.1; s.pb = 0.4;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 58: ok"); value("power 58: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.8673727018880912) <= 2e-10, "power 58 PROP1 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 12.0;
+    s.pa = 0.1; s.pb = 0.4;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 59: ok"); value("power 59: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.7570138060443679) <= 2e-10, "power 59 PROP1 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 100.0;
+    s.pa = 0.6; s.pb = 0.45;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 60: ok"); value("power 60: crit z", r.crit, 1.9599639845400545, 1e-10);
+        check(std::fabs(r.power - 0.5658981487946876) <= 2e-10, "power 60 PROP2 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 100.0;
+    s.pa = 0.6; s.pb = 0.45;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 61: ok"); value("power 61: crit z", r.crit, 2.575829303548901, 1e-10);
+        check(std::fabs(r.power - 0.3238234860544762) <= 2e-10, "power 61 PROP2 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 100.0;
+    s.pa = 0.6; s.pb = 0.45;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 62: ok"); value("power 62: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 6.890417352126401e-05) <= 2e-10, "power 62 PROP2 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 100.0;
+    s.pa = 0.6; s.pb = 0.45;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 63: ok"); value("power 63: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 3.3756541691461757e-06) <= 2e-10, "power 63 PROP2 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 100.0;
+    s.pa = 0.6; s.pb = 0.45;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 64: ok"); value("power 64: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.6860270962134393) <= 2e-10, "power 64 PROP2 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 100.0;
+    s.pa = 0.6; s.pb = 0.45;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 65: ok"); value("power 65: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.41890614005825555) <= 2e-10, "power 65 PROP2 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 300.0;
+    s.pa = 0.2; s.pb = 0.27;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 66: ok"); value("power 66: crit z", r.crit, 1.9599639845400545, 1e-10);
+        check(std::fabs(r.power - 0.5248458180932594) <= 2e-10, "power 66 PROP2 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 300.0;
+    s.pa = 0.2; s.pb = 0.27;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 67: ok"); value("power 67: crit z", r.crit, 2.575829303548901, 1e-10);
+        check(std::fabs(r.power - 0.28919769436308423) <= 2e-10, "power 67 PROP2 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 300.0;
+    s.pa = 0.2; s.pb = 0.27;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 68: ok"); value("power 68: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.6474436555623448) <= 2e-10, "power 68 PROP2 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 300.0;
+    s.pa = 0.2; s.pb = 0.27;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 69: ok"); value("power 69: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.3800307301492737) <= 2e-10, "power 69 PROP2 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 300.0;
+    s.pa = 0.2; s.pb = 0.27;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 70: ok"); value("power 70: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.00011689121511756972) <= 2e-10, "power 70 PROP2 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 300.0;
+    s.pa = 0.2; s.pb = 0.27;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 71: ok"); value("power 71: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 6.407832075455656e-06) <= 2e-10, "power 71 PROP2 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 20.0;
+    s.pa = 0.5; s.pb = 0.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 72: ok"); value("power 72: crit z", r.crit, 1.9599639845400545, 1e-10);
+        check(std::fabs(r.power - 0.8131279715606183) <= 2e-10, "power 72 PROP2 TWO a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 20.0;
+    s.pa = 0.5; s.pb = 0.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 73: ok"); value("power 73: crit z", r.crit, 2.575829303548901, 1e-10);
+        check(std::fabs(r.power - 0.5812083704563468) <= 2e-10, "power 73 PROP2 TWO a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 20.0;
+    s.pa = 0.5; s.pb = 0.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 74: ok"); value("power 74: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 4.890041113408617e-07) <= 2e-10, "power 74 PROP2 LESS a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 20.0;
+    s.pa = 0.5; s.pb = 0.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 75: ok"); value("power 75: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 7.862895168497308e-09) <= 2e-10, "power 75 PROP2 LESS a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 20.0;
+    s.pa = 0.5; s.pb = 0.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 76: ok"); value("power 76: crit z", r.crit, 1.6448536269514729, 1e-10);
+        check(std::fabs(r.power - 0.8924581729659555) <= 2e-10, "power 76 PROP2 GREATER a=0.05: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 20.0;
+    s.pa = 0.5; s.pb = 0.1;
+        const st::PowerResult r = st::power(s);
+        check(r.ok, "power 77: ok"); value("power 77: crit z", r.crit, 2.3263478740408408, 1e-10);
+        check(std::fabs(r.power - 0.685192514256056) <= 2e-10, "power 77 PROP2 GREATER a=0.01: power");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        value("solveN 0 T1 TWO", st::solveN(s, 0.8), 34, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        value("solveN 1 T1 GREATER", st::solveN(s, 0.9), 36, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 1.0;
+    s.delta = -2.0; s.sigma = 5.0;
+        value("solveN 2 T1 LESS", st::solveN(s, 0.8), 66, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 3.0; s.sigma = 1.0;
+        value("solveN 3 T1 TWO", st::solveN(s, 0.8), 4, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 0.5; s.sigma = 1.0;
+        value("solveN 4 T2 TWO", st::solveN(s, 0.8), 64, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 1.0; s.sigma = 1.0;
+        value("solveN 5 T2 TWO", st::solveN(s, 0.95), 27, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 0.2; s.sigma = 1.0;
+        value("solveN 6 T2 GREATER", st::solveN(s, 0.8), 310, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.01; s.n = 1.0;
+    s.delta = 10.0; s.sigma = 4.0;
+        value("solveN 7 T2 TWO", st::solveN(s, 0.99), 10, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.pa = 0.5; s.pb = 0.6;
+        value("solveN 8 PROP1 TWO", st::solveN(s, 0.8), 194, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 1.0;
+    s.pa = 0.3; s.pb = 0.2;
+        value("solveN 9 PROP1 LESS", st::solveN(s, 0.9), 161, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.pa = 0.5; s.pb = 0.4;
+        value("solveN 10 PROP2 TWO", st::solveN(s, 0.8), 388, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.01; s.n = 1.0;
+    s.pa = 0.15; s.pb = 0.25;
+        value("solveN 11 PROP2 LESS", st::solveN(s, 0.8), 320, 0);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 1.0;
+    s.delta = -0.5; s.sigma = 1.0;
+        check(std::isnan(st::solveN(s, 0.8)), "solveN: effect against H1 refused");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 0.0; s.sigma = 1.0;
+        check(std::isnan(st::solveN(s, 0.8)), "solveN: no effect refused");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 0.0001; s.sigma = 1.0;
+        check(std::isnan(st::solveN(s, 0.9)), "solveN: above ten million refused");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 34.0;
+    s.delta = 1.0; s.sigma = 1.0;
+        value("solveEffect 0 T1 TWO", st::solveEffect(s, 0.8), 0.4950280979734407, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 10.0;
+    s.delta = 1.0; s.sigma = 2.0;
+        value("solveEffect 1 T1 LESS", st::solveEffect(s, 0.9), -2.009700599477311, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 2.0;
+    s.delta = 1.0; s.sigma = 1.0;
+        value("solveEffect 2 T1 TWO", st::solveEffect(s, 0.5), 6.078788848890648, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 64.0;
+    s.delta = 1.0; s.sigma = 1.0;
+        value("solveEffect 3 T2 TWO", st::solveEffect(s, 0.8), 0.49906917796582084, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::GREATER; s.alpha = 0.01; s.n = 8.0;
+    s.delta = 1.0; s.sigma = 3.0;
+        value("solveEffect 4 T2 GREATER", st::solveEffect(s, 0.8), 5.272382042590324, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 100.0;
+    s.pa = 0.5; s.pb = 0.5;
+        value("solveEffect 5 PROP1 TWO", st::solveEffect(s, 0.8), 0.6384341489380091, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 40.0;
+    s.pa = 0.3; s.pb = 0.5;
+        value("solveEffect 6 PROP1 LESS", st::solveEffect(s, 0.8), 0.13530226726406858, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 60.0;
+    s.pa = 0.2; s.pb = 0.5;
+        value("solveEffect 7 PROP1 GREATER", st::solveEffect(s, 0.9), 0.3645714212021202, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 100.0;
+    s.pa = 0.4; s.pb = 0.5;
+        value("solveEffect 8 PROP2 TWO", st::solveEffect(s, 0.8), 0.5969354457729469, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 150.0;
+    s.pa = 0.7; s.pb = 0.5;
+        value("solveEffect 9 PROP2 TWO", st::solveEffect(s, 0.8), 0.543744668773052, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 80.0;
+    s.pa = 0.5; s.pb = 0.5;
+        value("solveEffect 10 PROP2 GREATER", st::solveEffect(s, 0.8), 0.3083289090043499, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP2; s.tail = st::Tail::LESS; s.alpha = 0.05; s.n = 80.0;
+    s.pa = 0.5; s.pb = 0.5;
+        value("solveEffect 11 PROP2 LESS", st::solveEffect(s, 0.8), 0.69167109099565, 1e-8);
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::GREATER; s.alpha = 0.05; s.n = 1.0;
+    s.pa = 0.5; s.pb = 0.5;
+        check(std::isnan(st::solveEffect(s, 0.99)), "solveEffect: unreachable with n = 1");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 10.0;
+    s.delta = 1.0; s.sigma = 1.0;
+        check(std::isnan(st::solveEffect(s, 0.04)), "solveEffect: target below alpha refused");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 1.0;
+    s.delta = 1.0; s.sigma = 1.0;
+        check(!st::power(s).ok, "power: t needs n >= 2");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::PROP1; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 10.0;
+    s.pa = 0.0; s.pb = 0.5;
+        check(!st::power(s).ok, "power: p0 = 0 refused");
+    }
+    {
+    st::PowerSpec s; s.kind = st::PowerKind::T2; s.tail = st::Tail::TWO; s.alpha = 0.05; s.n = 10.0;
+    s.delta = 1.0; s.sigma = 0.0;
+        check(!st::power(s).ok, "power: sigma = 0 refused");
+    }
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -1808,6 +2754,7 @@ int main() {
     countChecks();
     anovaChecks();
     nonParamChecks();
+    powerChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

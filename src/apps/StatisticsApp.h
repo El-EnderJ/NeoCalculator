@@ -60,6 +60,7 @@
 #include "../math/stats/StatsInference.h"
 #include "../math/stats/StatsAnova.h"
 #include "../math/stats/StatsNonParam.h"
+#include "../math/stats/StatsPower.h"
 #include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
@@ -233,9 +234,9 @@ private:
     // In the order of the test list.
     enum class TestKind : uint8_t {
         Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2,
-        SIGN, WILCOXON, MWU, KRUSKAL
+        SIGN, WILCOXON, MWU, KRUSKAL, PW_T1, PW_T2, PW_PROP1, PW_PROP2
     };
-    static constexpr int NUM_TESTS = 19;
+    static constexpr int NUM_TESTS = 23;
     // Input rows; which ones a test shows depends on the test and on _testSummary.
     enum TestField : uint8_t {
         TF_SOURCE, TF_LIST1, TF_FREQ1, TF_LIST2, TF_FREQ2, TF_MEAN1, TF_SD1, TF_N1, TF_MEAN2, TF_SD2, TF_N2,
@@ -247,7 +248,9 @@ private:
         // ANOVA (phase 4C).
         TF_ANOVA_SRC, TF_RESP, TF_FACTOR_A, TF_FACTOR_B, TF_POSTHOC,
         // Non-parametric (phase 5A): one list against a median, or paired lists.
-        TF_NP_PAIRED, TF_COUNT
+        TF_NP_PAIRED,
+        // Power and sample size (phase 5B).
+        TF_PW_SOLVE, TF_PW_DELTA, TF_PW_SD, TF_PW_N, TF_PW_POWER, TF_PW_PA, TF_PW_PB, TF_COUNT
     };
     static constexpr int MAX_TEST_FIELDS = 12;
     struct TestSample {
@@ -310,6 +313,15 @@ private:
     numos::stats::RankResult _rank;
     double _npMedian[2] = {NAN, NAN};          // the samples' (paired: the differences') medians
     PsVec<double> _groupMedians, _meanRanks;
+    // Power: solve for the power (0), n (1) or the effect (2); the result at
+    // the solved values, and the power against n for the curve.
+    uint8_t _pwSolve = 0;
+    numos::stats::PowerResult _pw;
+    double _pwN = NAN, _pwEffect = NAN;
+    static constexpr int PW_SAMPLES = 64;
+    PsVec<double> _pwCurve;                    // PW_SAMPLES values once computed
+    double _pwCurveN0 = 0, _pwCurveN1 = 0;
+    int    _pwCurveCount = 0;
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -393,6 +405,11 @@ private:
     bool valuesFromList(int list, int freq, PsVec<double>& out, TestSample& info);
     void ensureNonParam();
     int  buildNonParamLines(Line* out, int max);
+    bool testPower() const;
+    numos::stats::PowerSpec powerSpec() const;   // the inputs as typed (n, effect not yet solved)
+    void ensurePower();
+    int  buildPowerLines(Line* out, int max);
+    void drawPowerCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     int  buildTestLines(Line* out, int max);
     void drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     void drawTestList(lv_layer_t* layer, int X, int Y);

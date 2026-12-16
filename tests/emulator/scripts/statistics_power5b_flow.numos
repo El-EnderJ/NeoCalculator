@@ -1,0 +1,338 @@
+# statistics_power5b_flow.numos — STATISTICS-REVAMP-01 phase 5B: power and sample size.
+# Values from scipy.stats (nct; brute-force smallest n; brentq for the effect) and the
+# normal formulas for proportions (no continuity correction).
+
+log "statistics_power5b_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# Power of the 1-sample t: delta 5, sigma 10, n 30 (the defaults)
+key shift
+key 4
+wait 20
+assert_statistics tab tests
+assert_statistics test t1
+key exe
+assert_statistics overlay test-list
+key up
+key up
+key up
+key up
+key up
+assert_statistics test-pick pw-t1
+wait 5
+screenshot out/statistics_power5b_list.ppm
+key exe
+assert_statistics test pw-t1
+assert_statistics test-fields 6
+assert_statistics test-field solve
+wait 5
+screenshot out/statistics_power5b_t1_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics result power 0.75396471574379
+assert_statistics result beta 0.24603528425621002
+assert_statistics result n 30.0
+assert_statistics result delta 5.0
+assert_statistics result d 0.5
+assert_statistics result nc 2.7386127875258306
+assert_statistics result df 29.0
+assert_statistics result crit 2.0452296421327043
+assert_statistics test-note H₀:_μ_=_μ₀_____H₁:_μ_≠_μ₀
+assert_statistics test-note Noncentral_t_distribution.
+wait 5
+screenshot out/statistics_power5b_t1.ppm
+key right
+assert_statistics tail less
+assert_statistics result power 7.73310724160644e-06
+assert_statistics result beta 0.9999922668927584
+assert_statistics result n 30.0
+assert_statistics result delta 5.0
+assert_statistics result d 0.5
+assert_statistics result nc 2.7386127875258306
+assert_statistics result df 29.0
+assert_statistics result crit 1.6991270265334977
+key right
+assert_statistics tail greater
+assert_statistics result power 0.8482541909289825
+assert_statistics result beta 0.15174580907101753
+assert_statistics result n 30.0
+assert_statistics result delta 5.0
+assert_statistics result d 0.5
+assert_statistics result nc 2.7386127875258306
+assert_statistics result df 29.0
+assert_statistics result crit 1.6991270265334977
+key right
+assert_statistics tail two
+
+# Sample size: power 0.8 (textbook answer: 34)
+key tools
+assert_statistics test-field solve
+key right
+assert_statistics test-fields 6
+key exe
+assert_statistics result n 34.0
+assert_statistics result power 0.807777501279274
+assert_statistics test-note Smallest_n_with_power_≥_0.8.
+wait 5
+screenshot out/statistics_power5b_t1_n.ppm
+
+# Power 0.95, one-sided
+key tools
+key down
+key down
+key down
+assert_statistics test-field power
+key 0
+key dot
+key 9
+key 5
+key exe
+key exe
+key right
+key right
+assert_statistics tail greater
+assert_statistics result n 45.0
+key right
+assert_statistics tail two
+
+# Effect: the delta that gives power 0.95 with n = 30
+key tools
+key right
+assert_statistics test-fields 6
+key exe
+assert_statistics result delta 6.811825015421391
+assert_statistics result power 0.95
+assert_statistics test-note The_effect_that_gives_power_0.95.
+wait 5
+screenshot out/statistics_power5b_t1_effect.ppm
+key right
+assert_statistics tail less
+assert_statistics result delta -6.15254413438826
+key right
+key right
+assert_statistics tail two
+
+# 2-sample t: sample size for d = 0.5, power 0.8 (textbook answer: 64 per group)
+key exe
+key down
+assert_statistics test-pick pw-t2
+key exe
+assert_statistics test pw-t2
+key right
+key right
+assert_statistics test-field solve
+key down
+key down
+key down
+assert_statistics test-field power
+key ac
+key exe
+assert_statistics result n 64.0
+assert_statistics result n-total 128.0
+assert_statistics result power 0.8014595579222544
+wait 5
+screenshot out/statistics_power5b_t2_n.ppm
+
+# Power with n = 64 per group
+key tools
+key right
+key right
+assert_statistics test-fields 6
+key exe
+assert_statistics result power 0.4778965207601646
+assert_statistics result beta 0.5221034792398354
+assert_statistics result n 30.0
+assert_statistics result delta 5.0
+assert_statistics result d 0.5
+assert_statistics result nc 1.9364916731037085
+assert_statistics result df 58.0
+assert_statistics result crit 2.001717484145236
+key tools
+key down
+key down
+key down
+assert_statistics test-field n
+key 6
+key 4
+key exe
+key exe
+assert_statistics result power 0.8014595579222544
+assert_statistics result beta 0.19854044207774557
+assert_statistics result n 64.0
+assert_statistics result delta 5.0
+assert_statistics result d 0.5
+assert_statistics result nc 2.8284271247461903
+assert_statistics result df 126.0
+assert_statistics result crit 1.9789706019906288
+
+# 1-proportion z: p0 0.5, p 0.6, n 64
+key exe
+key down
+assert_statistics test-pick pw-prop1
+key exe
+assert_statistics test pw-prop1
+assert_statistics test-fields 6
+key exe
+assert_statistics result power 0.3568051642938346
+assert_statistics result n 64.0
+assert_statistics result pa 0.5
+assert_statistics result pb 0.6
+assert_statistics result crit 1.9599639845400545
+assert_statistics test-note Normal_approximation.
+wait 5
+screenshot out/statistics_power5b_prop1.ppm
+key right
+key right
+assert_statistics tail greater
+assert_statistics result power 0.481743381215018
+assert_statistics result n 64.0
+assert_statistics result pa 0.5
+assert_statistics result pb 0.6
+assert_statistics result crit 1.6448536269514729
+
+# Sample size, one-sided
+key tools
+key right
+key exe
+assert_statistics result n 153.0
+
+# H1 < with p above p0: the effect points away from H1
+key right
+assert_statistics tail two
+key right
+assert_statistics tail less
+assert_statistics test-error wrong-side
+assert_statistics test-note The_effect_points_away_from_H₁.
+key right
+assert_statistics tail greater
+
+# Effect: the p that gives power 0.8 with n = 64
+key tools
+key right
+key exe
+assert_statistics result pb 0.6528853479051288
+assert_statistics result power 0.8
+key right
+assert_statistics tail two
+
+# 2-proportion z: p1 0.5, p2 0.6, n 64 per group
+key exe
+key down
+assert_statistics test-pick pw-prop2
+key exe
+assert_statistics test pw-prop2
+key right
+assert_statistics test-field solve
+key exe
+assert_statistics result power 0.20502211934486328
+assert_statistics result n 64.0
+assert_statistics result pa 0.5
+assert_statistics result pb 0.6
+assert_statistics result crit 1.9599639845400545
+assert_statistics result n-total 128.0
+wait 5
+screenshot out/statistics_power5b_prop2.ppm
+key tools
+key right
+key exe
+assert_statistics result n 388.0
+wait 5
+screenshot out/statistics_power5b_prop2_n.ppm
+
+# Errors: n not whole, power below alpha, p outside (0, 1), no difference
+key tools
+key right
+key right
+key exe
+key tools
+key down
+key down
+key down
+assert_statistics test-field n
+key 6
+key 4
+key dot
+key 5
+key exe
+key exe
+assert_statistics test-error bad-n
+assert_statistics test-note n_must_be_a_whole_number_(t:_2_or_more).
+key tools
+key down
+key down
+key down
+key ac
+key exe
+key tools
+key down
+assert_statistics test-field pa
+key 1
+key dot
+key 2
+key exe
+key exe
+assert_statistics test-error bad-p
+wait 5
+screenshot out/statistics_power5b_error.ppm
+key tools
+key down
+key ac
+key exe
+assert_statistics test-error none
+key tools
+key right
+key down
+key down
+assert_statistics test-field pb
+key 0
+key dot
+key 5
+key exe
+key exe
+assert_statistics test-error no-effect
+key tools
+key down
+key down
+key ac
+key exe
+key tools
+key down
+key down
+key down
+assert_statistics test-field power
+key 0
+key dot
+key 0
+key 3
+key exe
+key exe
+assert_statistics test-error bad-power
+key tools
+key down
+key down
+key down
+key ac
+key exe
+assert_statistics test-error none
+assert_statistics result n 388.0
+
+# Spanish
+set_locale es-ES
+key down
+assert_statistics results-top 1
+key up
+assert_statistics results-top 0
+assert_statistics test-note Menor_n_con_potencia_≥_0.8.
+wait 5
+screenshot out/statistics_power5b_prop2_es.ppm
+key tools
+wait 5
+screenshot out/statistics_power5b_inputs_es.ppm
+key exe
+set_locale en-US
+key down
+key up
+log "statistics_power5b_flow: done"

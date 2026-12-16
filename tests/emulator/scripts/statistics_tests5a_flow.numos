@@ -304,6 +304,10 @@ key up
 key up
 key up
 key up
+key up
+key up
+key up
+key up
 assert_statistics test-pick sign
 wait 5
 screenshot out/statistics_tests5a_list.ppm

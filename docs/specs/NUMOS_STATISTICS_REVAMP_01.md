@@ -467,3 +467,41 @@ method and tail, paired and one-list data, both Kruskal–Wallis sources, a
 single group, Spanish). The 4A–4C flows walk past the new tests.
 
 Next (5B): power and sample size.
+
+## 17. Phase 5B results: power and sample size
+
+A sixth group in the test list, **Power and sample size**, for the 1-sample
+(or paired) t, the 2-sample pooled t, and the 1- and 2-proportion z tests
+(the two-sample ones with n in each group). The engine is
+`src/math/stats/StatsPower.h/.cpp`.
+
+- **Solve for** power, sample size or the effect; the other inputs are typed
+  (t: difference δ and SD σ; proportions: p₀ and the true p, or p₁ and p₂),
+  with H₁ and α. The solved field is not shown among the inputs, and its value
+  sits in the head.
+- t uses the noncentral t: λ = (δ/σ)·√n (df n − 1) or (δ/σ)·√(n/2)
+  (df 2n − 2); two-sided power counts both rejection tails. The noncentral t
+  CDF integrates Φ(t·s − λ) against the density of S = √(χ²/df), on the same
+  Gauss–Legendre / quantile breakpoints as the studentized range (now shared
+  in `StatsQuadrature.h`). Against scipy's `nct`: within 1e-11 absolute.
+- Proportions use the normal approximation without continuity correction
+  (H₀ SE √(p₀q₀/n), true SE √(pq/n); two samples: √(2p̄q̄/n) and
+  √((p₁q₁ + p₂q₂)/n)).
+- Sample size is the smallest whole n with power ≥ the target (a normal-theory
+  guess, then gallop and bisect), up to 10 000 000. The effect is solved by
+  Illinois regula falsi: δ (negative for H₁ <), the true p (above p₀, or below
+  for H₁ <), or p₂ (below p₁ for H₁ >, above for H₁ <; two-sided: away from ½).
+  The textbook checks hold: d = 0.5, α = 0.05 two-sided, power 0.8 → n = 34
+  (1 sample) and 64 per group (2 samples).
+- The curve is power against n (from the smallest n to about 2.2 × this n),
+  with a dashed line at the power reached and a solid line at n.
+- Errors: n not whole (t: 2 or more), 1 − β outside (α, 1), a proportion
+  outside (0, 1), no difference to detect, an effect pointing away from H₁
+  (sample size), more than 10 000 000 needed, no effect reaching the power.
+
+Checks: 500 more host checks (1532 in all): the noncentral t on a grid against
+`nct`, power on 13 designs × 3 tails × 2 α, sample size against a brute-force
+search, the effect against `brentq`, invalid inputs. Emulator flow
+`statistics_power5b_flow` (128 asserts: all four designs, the three solve
+modes, tails, every error, Spanish). The 4A–5A flows walk past the new
+entries.

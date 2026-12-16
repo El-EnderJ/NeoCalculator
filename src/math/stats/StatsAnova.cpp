@@ -2,6 +2,7 @@
 // See StatsAnova.h.
 #include "StatsAnova.h"
 #include "StatsDistributions.h"
+#include "StatsQuadrature.h"
 #include "../cas/PSRAMAllocator.h"
 #include <algorithm>
 #include <vector>
@@ -16,24 +17,10 @@ bool finite(double v) { return std::isfinite(v); }
 // internal RAM until Tukey is used, and then only the vectors' headers).
 using DVec = std::vector<double, cas::PSRAMAllocator<double>>;
 
-// 16-point Gauss–Legendre on [−1, 1]: the positive nodes and their weights.
-constexpr double GL_X[8] = {0.09501250983763744, 0.2816035507792589, 0.45801677765722737, 0.6178762444026438,
-                            0.755404408355003,   0.8656312023878318, 0.9445750230732326,  0.9894009349916499};
-constexpr double GL_W[8] = {0.18945061045506864, 0.18260341504492364, 0.16915651939500265, 0.1495959888165767,
-                            0.12462897125553407, 0.0951585116824926,  0.062253523938647456, 0.027152459411754176};
-constexpr int GL_N = 16;
-
-// ∫ f over [a, b] in `panels` equal panels of 16 nodes.
-template <typename F>
-double integrate(double a, double b, int panels, F f) {
-    const double h = (b - a) / panels;
-    double sum = 0.0;
-    for (int p = 0; p < panels; ++p) {
-        const double mid = a + (p + 0.5) * h, half = 0.5 * h;
-        for (int i = 0; i < GL_N / 2; ++i) sum += half * GL_W[i] * (f(mid - half * GL_X[i]) + f(mid + half * GL_X[i]));
-    }
-    return sum;
-}
+using glq::GL_N;
+using glq::GL_W;
+using glq::GL_X;
+using glq::integrate;
 
 // The range of k standard normals: P(R ≤ w) = k ∫ φ(z) [Φ(z) − Φ(z − w)]^(k−1) dz.
 // φ(z) and Φ(z) at the fixed nodes are computed once.
@@ -119,25 +106,12 @@ double rangeW(double t, const RangeCheb& rc) {
     return std::min(1.0, std::max(0.0, x * b1 - b2 + 0.5 * rc.c[0]));
 }
 
-// The error SD's scale S = √(χ²_df / df): log of its density's constant and
-// breakpoints at quantiles of S (the first and last hold all but ~1e-15).
-constexpr int S_BREAKS = 13;
-struct ScaleDist {
-    double df = -1, logC = 0;
-    double at[S_BREAKS] = {};
-};
+// The error SD's scale S = √(χ²_df / df), cached for the last df.
+using glq::S_BREAKS;
+using glq::ScaleDist;
 const ScaleDist& scaleDist(double df) {
     static ScaleDist sd;
-    if (sd.df != df) {
-        static const double U[S_BREAKS] = {1e-15, 1e-9, 1e-5, 1e-3, 0.02, 0.2, 0.5, 0.8, 0.98, 1e-3, 1e-5, 1e-9, 1e-15};
-        sd.df = df;
-        sd.logC = std::log(2.0) + 0.5 * df * std::log(df) - 0.5 * df * std::log(2.0) - std::lgamma(0.5 * df);
-        for (int i = 0; i < S_BREAKS; ++i) {
-            const double x = i < 9 ? chi2Quantile(U[i], df) : chi2Isf(U[i], df);   // the last four: upper tail
-            sd.at[i] = std::sqrt(std::max(0.0, x) / df);
-        }
-        sd.df = df;
-    }
+    if (sd.df != df) glq::buildScaleDist(df, sd);
     return sd;
 }
 constexpr double DF_INFINITE = 1e5;
@@ -156,10 +130,7 @@ double rangeCdfFinite(double q, double k, double df) {
     pts[n++] = top;
     std::sort(pts, pts + n);
     const double lo = sd.at[0], hi = std::min(sd.at[S_BREAKS - 1], top);
-    auto f = [&](double s) {
-        if (!(s > 0)) return 0.0;
-        return std::exp(sd.logC + (df - 1.0) * std::log(s) - 0.5 * df * s * s) * rangeW(q * s, rc);
-    };
+    auto f = [&](double s) { return glq::scaleDensity(sd, s) * rangeW(q * s, rc); };
     double sum = 0.0, prev = lo;
     for (int i = 0; i < n && prev < hi; ++i) {
         const double next = std::min(pts[i], hi);

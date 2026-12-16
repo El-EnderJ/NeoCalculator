@@ -50,10 +50,12 @@ enum TStr : int {
     T_NAME_Z1, T_NAME_T1, T_NAME_Z2, T_NAME_T2, T_NAME_PAIRED, T_NAME_PROP1, T_NAME_PROP2, T_NAME_VAR1, T_NAME_VAR2,
     T_NAME_GOF, T_NAME_INDEP, T_NAME_HOMOG, T_NAME_FISHER, T_NAME_ANOVA1, T_NAME_ANOVA2,
     T_NAME_SIGN, T_NAME_WILCOXON, T_NAME_MWU, T_NAME_KRUSKAL,
+    T_NAME_PW_T1, T_NAME_PW_T2, T_NAME_PW_PROP1, T_NAME_PW_PROP2,
     T_DESC_Z1, T_DESC_T1, T_DESC_Z2, T_DESC_T2, T_DESC_PAIRED, T_DESC_PROP1, T_DESC_PROP2, T_DESC_VAR1, T_DESC_VAR2,
     T_DESC_GOF, T_DESC_INDEP, T_DESC_HOMOG, T_DESC_FISHER, T_DESC_ANOVA1, T_DESC_ANOVA2,
     T_DESC_SIGN, T_DESC_WILCOXON, T_DESC_MWU, T_DESC_KRUSKAL,
-    T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_HEAD_COUNTS, T_HEAD_ANOVA, T_HEAD_NONPARAM, T_LIST_TITLE, T_INPUTS_TITLE,
+    T_DESC_PW_T1, T_DESC_PW_T2, T_DESC_PW_PROP1, T_DESC_PW_PROP2,
+    T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_HEAD_COUNTS, T_HEAD_ANOVA, T_HEAD_NONPARAM, T_HEAD_POWER, T_LIST_TITLE, T_INPUTS_TITLE,
     T_F_DATA, T_LISTS, T_SUMMARY, T_F_SAMPLE, T_F_FREQ, T_F_MEAN, T_F_SD, T_F_N, T_F_SIGMA, T_F_X, T_F_H0, T_F_H1,
     T_F_VARIANCES, T_UNEQUAL, T_EQUAL, T_F_ALPHA, T_NONE, T_EXPLAIN_PAIRED, T_EXPLAIN_PROP,
     T_STATISTIC, T_DF, T_DF_SYM, T_P, T_REJECT, T_KEEP, T_INTERVAL, T_BOUND_LOW, T_BOUND_HIGH, T_LOWER, T_UPPER,
@@ -84,6 +86,13 @@ enum TStr : int {
     T_U_SAMPLE, T_Z_NORMAL, T_METHOD_BINOM, T_METHOD_EXACT, T_METHOD_PERM, T_METHOD_NORMAL_W, T_METHOD_NORMAL_U,
     T_METHOD_CHI2, T_KW_SMALL, T_AT_H0, T_MEDIAN, T_MEDIAN_COL, T_RANK_COL, T_EXPLAIN_NP_ONE, T_EXPLAIN_MWU,
     T_H0_KRUSKAL, T_KW_GROUPS_HEAD, T_E_ALL_AT_H0, T_E_ALL_EQUAL, T_E_TOO_MANY,
+    // Power and sample size (phase 5B).
+    T_POWER_PREFIX, T_F_SOLVE, T_SOLVE_POWER, T_SOLVE_N, T_SOLVE_EFFECT, T_F_DELTA, T_F_PW_SD, T_F_PW_N,
+    T_F_PW_N_EACH, T_F_PW_POWER, T_F_PW_P0, T_F_PW_P, T_F_PW_P1, T_F_PW_P2, T_POWER, T_BETA, T_N_EACH, T_EFFECT_D,
+    T_NONCENTRAL, T_CRIT, T_PW_METHOD_T, T_PW_METHOD_Z, T_PW_SMALLEST_N, T_PW_EFFECT_NOTE, T_EXPLAIN_PW_T1,
+    T_EXPLAIN_PW_T2, T_EXPLAIN_PW_PROP2, T_PW_H0_PROP, T_PW_TRUE_PROP, T_PW_AT_N,
+    T_E_PW_BAD_N, T_E_PW_BAD_POWER, T_E_PW_BAD_P, T_E_PW_NO_EFFECT, T_E_PW_WRONG_SIDE, T_E_PW_TOO_BIG,
+    T_E_PW_UNREACHABLE,
     T_COUNT
 };
 
@@ -108,6 +117,10 @@ const TText TT[T_COUNT] = {
     {"Wilcoxon", "Wilcoxon"},
     {"Mann-Whitney", "Mann-Whitney"},
     {"Kruskal-Wallis", "Kruskal-Wallis"},
+    {"1-sample t", "t de 1 muestra"},
+    {"2-sample t", "t de 2 muestras"},
+    {"1-proportion z", "z de 1 proporci\xC3\xB3n"},
+    {"2-proportion z", "z de 2 proporciones"},
     {"a mean, \xCF\x83 known", "una media, \xCF\x83 conocida"},
     {"a mean", "una media"},
     {"two means, \xCF\x83 known", "dos medias, \xCF\x83 conocidas"},
@@ -127,12 +140,17 @@ const TText TT[T_COUNT] = {
     {"median, signed ranks", "mediana, rangos"},
     {"two samples, ranks", "dos muestras, rangos"},
     {"k groups, ranks", "k grupos, rangos"},
+    {"a mean, or paired", "una media, o pareada"},
+    {"two means, n each", "dos medias, n cada una"},
+    {"a proportion", "una proporci\xC3\xB3n"},
+    {"two proportions, n each", "dos prop., n cada una"},
     {"Means", "Medias"},
     {"Proportions", "Proporciones"},
     {"Variances", "Varianzas"},
     {"Counts", "Recuentos"},
     {"ANOVA", "ANOVA"},
     {"Non-parametric", "No param\xC3\xA9tricas"},
+    {"Power and sample size", "Potencia y tama\xC3\xB1o muestral"},
     {"Test", "Prueba"},
     {"%s  \xC2\xB7  inputs", "%s  \xC2\xB7  datos"},
     {"Data", "Datos"},
@@ -321,6 +339,43 @@ const TText TT[T_COUNT] = {
     {"Every value equals the H\xE2\x82\x80 median.", "Todos los valores son iguales a la mediana H\xE2\x82\x80."},
     {"Every value is the same.", "Todos los valores son iguales."},
     {"Too many values (5000 at most).", "Demasiados valores (5000 como m\xC3\xA1ximo)."},
+    {"Power \xC2\xB7 %s", "Potencia \xC2\xB7 %s"},
+    {"Solve for", "Calcular"},
+    {"Power", "Potencia"},
+    {"Sample size", "Tama\xC3\xB1o muestral"},
+    {"Effect", "Efecto"},
+    {"Difference \xCE\xB4", "Diferencia \xCE\xB4"},
+    {"SD \xCF\x83", "Desv. t\xC3\xADpica \xCF\x83"},
+    {"Size n", "Tama\xC3\xB1o n"},
+    {"n per group", "n por grupo"},
+    {"Power 1 \xE2\x88\x92 \xCE\xB2", "Potencia 1 \xE2\x88\x92 \xCE\xB2"},
+    {"H\xE2\x82\x80 proportion p\xE2\x82\x80", "Proporci\xC3\xB3n H\xE2\x82\x80 p\xE2\x82\x80"},
+    {"True proportion p", "Proporci\xC3\xB3n real p"},
+    {"Proportion p\xE2\x82\x81", "Proporci\xC3\xB3n p\xE2\x82\x81"},
+    {"Proportion p\xE2\x82\x82", "Proporci\xC3\xB3n p\xE2\x82\x82"},
+    {"Power", "Potencia"},
+    {"Type II error", "Error de tipo II"},
+    {"Per group", "Por grupo"},
+    {"Effect size", "Tama\xC3\xB1o del efecto"},
+    {"Noncentrality", "No centralidad"},
+    {"Critical value", "Valor cr\xC3\xADtico"},
+    {"Noncentral t distribution.", "Distribuci\xC3\xB3n t no central."},
+    {"Normal approximation.", "Aproximaci\xC3\xB3n normal."},
+    {"Smallest n with power \xE2\x89\xA5 %s.", "Menor n con potencia \xE2\x89\xA5 %s."},
+    {"The effect that gives power %s.", "El efecto que da potencia %s."},
+    {"\xCE\xB4 = \xCE\xBC \xE2\x88\x92 \xCE\xBC\xE2\x82\x80 (paired: the mean of the differences).", "\xCE\xB4 = \xCE\xBC \xE2\x88\x92 \xCE\xBC\xE2\x82\x80 (pareada: media de las diferencias)."},
+    {"\xCE\xB4 = \xCE\xBC\xE2\x82\x81 \xE2\x88\x92 \xCE\xBC\xE2\x82\x82, a common \xCF\x83, n in each group.", "\xCE\xB4 = \xCE\xBC\xE2\x82\x81 \xE2\x88\x92 \xCE\xBC\xE2\x82\x82, \xCF\x83 com\xC3\xBAn, n en cada grupo."},
+    {"Normal approximation; n in each group.", "Aproximaci\xC3\xB3n normal; n en cada grupo."},
+    {"H\xE2\x82\x80 proportion", "Proporci\xC3\xB3n H\xE2\x82\x80"},
+    {"True proportion", "Proporci\xC3\xB3n real"},
+    {"1 \xE2\x88\x92 \xCE\xB2 = %s at n = %s", "1 \xE2\x88\x92 \xCE\xB2 = %s con n = %s"},
+    {"n must be a whole number (t: 2 or more).", "n debe ser entero (t: 2 o m\xC3\xA1s)."},
+    {"1 \xE2\x88\x92 \xCE\xB2 must be between \xCE\xB1 and 1.", "1 \xE2\x88\x92 \xCE\xB2 debe estar entre \xCE\xB1 y 1."},
+    {"Proportions must be between 0 and 1.", "Las proporciones deben estar entre 0 y 1."},
+    {"No difference: nothing to detect.", "Sin diferencia: nada que detectar."},
+    {"The effect points away from H\xE2\x82\x81.", "El efecto va en contra de H\xE2\x82\x81."},
+    {"Over 10 000 000 per group would be needed.", "Har\xC3\xAD" "an falta m\xC3\xA1s de 10 000 000 por grupo."},
+    {"No effect reaches that power with this n.", "Ning\xC3\xBAn efecto da esa potencia con este n."},
 };
 
 const char* tt(TStr s) { return spanish() ? TT[s].es : TT[s].en; }
@@ -357,7 +412,8 @@ enum TestError : int {
     E_NEED_LABELS, E_SAME_LIST, E_BLANK_CELL, E_BAD_COUNT, E_BAD_EXPECTED, E_FEW_CATS, E_SMALL_TABLE, E_EMPTY_LINE,
     E_NOT_2X2, E_TOO_BIG, E_BAD_CELLS,
     E_FEW_GROUPS, E_EMPTY_GROUP, E_FEW_LEVELS, E_SAME_FACTOR, E_EMPTY_COMBO, E_UNBALANCED, E_NO_ERROR_DF,
-    E_ALL_AT_H0, E_ALL_EQUAL, E_TOO_MANY
+    E_ALL_AT_H0, E_ALL_EQUAL, E_TOO_MANY,
+    E_PW_BAD_N, E_PW_BAD_POWER, E_PW_BAD_P, E_PW_NO_EFFECT, E_PW_WRONG_SIDE, E_PW_TOO_BIG, E_PW_UNREACHABLE
 };
 const char* const ERROR_KEYS[] = {"none",      "text",       "few",    "few",       "bad-frequency", "need-numbers",
                                   "no-spread", "bad-counts", "bad-p0", "bad-sigma", "bad-alpha",     "no-pairs",
@@ -365,24 +421,26 @@ const char* const ERROR_KEYS[] = {"none",      "text",       "few",    "few",   
                                   "bad-expected", "few-categories", "small-table", "empty-line", "not-2x2",
                                   "too-big",    "bad-cells",  "few-groups",  "empty-group", "few-levels",
                                   "same-factor", "empty-combo", "unbalanced", "no-error-df",
-                                  "all-at-h0", "all-equal", "too-many"};
+                                  "all-at-h0", "all-equal", "too-many",
+                                  "bad-n", "bad-power", "bad-p", "no-effect", "wrong-side", "too-big-n", "unreachable"};
 
 // By StatisticsApp::TestKind (Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2,
 // GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2, SIGN, WILCOXON, MWU, KRUSKAL).
 const char* const TEST_KEYS[] = {"z1",    "t1",   "z2",    "t2",    "paired", "prop1",  "prop2", "var1",
                                  "var2",  "gof",  "indep", "homog", "fisher", "anova1", "anova2",
-                                 "sign",  "wilcoxon", "mwu", "kruskal"};
+                                 "sign",  "wilcoxon", "mwu", "kruskal", "pw-t1", "pw-t2", "pw-prop1", "pw-prop2"};
 // Non-parametric: the statistic on the curve (normal approximation: z; Kruskal–Wallis: H).
 const char* const STAT_SYMBOLS[] = {"z", "t", "z", "t", "t", "z", "z", "\xCF\x87\xC2\xB2", "F",
                                     "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "OR", "F", "F",
-                                    "S+", "z", "z", "H"};
+                                    "S+", "z", "z", "H", "", "", "", ""};
 // What the interval is for.
 const char* const PARAMS[] = {"\xCE\xBC", "\xCE\xBC", "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" "d", "p",
                               "p" SUB1 " \xE2\x88\x92 p" SUB2, "\xCF\x83\xC2\xB2", "\xCF\x83" SUB1 "\xC2\xB2/\xCF\x83" SUB2 "\xC2\xB2",
-                              "", "", "", "", "", "", "", "", "", ""};
+                              "", "", "", "", "", "", "", "", "", "", "", "", "", ""};
 // The parameter in H0 / H1: one sample against a number, two samples against each other.
 const char* const H_ONE[] = {"\xCE\xBC", "\xCE\xBC", nullptr, nullptr, "\xCE\xBC" "d", "p", nullptr, "\xCF\x83", nullptr,
-                             nullptr, nullptr, nullptr, "OR", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+                             nullptr, nullptr, nullptr, "OR", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                             nullptr, nullptr, nullptr, nullptr};
 const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2},
@@ -401,7 +459,11 @@ const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"", ""},
                                 {"", ""},
-                                {"", ""}};
+                                {"", ""},
+                                {"\xCE\xBC", "\xCE\xBC\xE2\x82\x80"},
+                                {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2},
+                                {"p", "p\xE2\x82\x80"},
+                                {"p" SUB1, "p" SUB2}};
 
 // By StatisticsApp::TestField.
 const char* const FIELD_KEYS[] = {"source", "list1",   "freq1",  "list2",  "freq2",  "mean1",  "sd1",  "n1",
@@ -409,7 +471,8 @@ const char* const FIELD_KEYS[] = {"source", "list1",   "freq1",  "list2",  "freq
                                   "x2",     "trials2", "mu0",    "p0",     "sigma0", "pooled", "tail", "alpha",
                                   "obs",    "expected", "cats",  "table",  "rowvar", "colvar", "tfreq", "from",
                                   "to",     "a",       "b",      "c",      "d",      "groups-from", "values",
-                                  "factor-a", "factor-b", "compare", "np-data"};
+                                  "factor-a", "factor-b", "compare", "np-data",
+                                  "solve", "delta", "sd", "n", "power", "pa", "pb"};
 
 // "μ ≠ 5", "μ₁ = μ₂": H0 (alternative false) or H1 for tail 0 (≠), 1 (<), 2 (>).
 // `one` / `a`, `b`: names in place of the table's (the median; two lists).
@@ -429,7 +492,8 @@ const PickRow PICK_ROWS[] = {{T_HEAD_MEANS, -1}, {-1, 0}, {-1, 1}, {-1, 2}, {-1,
                              {T_HEAD_PROPS, -1}, {-1, 5}, {-1, 6}, {T_HEAD_VARS, -1}, {-1, 7}, {-1, 8},
                              {T_HEAD_COUNTS, -1}, {-1, 9}, {-1, 10}, {-1, 11}, {-1, 12},
                              {T_HEAD_ANOVA, -1}, {-1, 13}, {-1, 14},
-                             {T_HEAD_NONPARAM, -1}, {-1, 15}, {-1, 16}, {-1, 17}, {-1, 18}};
+                             {T_HEAD_NONPARAM, -1}, {-1, 15}, {-1, 16}, {-1, 17}, {-1, 18},
+                             {T_HEAD_POWER, -1}, {-1, 19}, {-1, 20}, {-1, 21}, {-1, 22}};
 constexpr int NUM_PICK_ROWS = sizeof(PICK_ROWS) / sizeof(PICK_ROWS[0]);
 constexpr int PICK_PITCH = ITEM_H + 1;
 constexpr int PICK_VISIBLE = (CONTENT_H - ITEM_Y0) / PICK_PITCH;     // 7
@@ -548,7 +612,8 @@ int resultsMaxTop(int lines, bool curve) {
 // ════════════════════════════════════════════════════════════════════════════
 
 bool StatisticsApp::testNumberField(TestField f) {
-    return (f >= TF_MEAN1 && f <= TF_SIGMA0) || f == TF_ALPHA || (f >= TF_CA && f <= TF_CD);
+    return (f >= TF_MEAN1 && f <= TF_SIGMA0) || f == TF_ALPHA || (f >= TF_CA && f <= TF_CD) ||
+           (f >= TF_PW_DELTA && f <= TF_PW_PB);
 }
 
 double StatisticsApp::testDefault(TestField f) {
@@ -557,11 +622,22 @@ double StatisticsApp::testDefault(TestField f) {
         case TF_P0: return 0.5;
         case TF_SIGMA0: case TF_SIGMA1: case TF_SIGMA2: return 1.0;
         case TF_ALPHA: return 0.05;
+        case TF_PW_DELTA: return 5.0;
+        case TF_PW_SD: return 10.0;
+        case TF_PW_N: return 30.0;
+        case TF_PW_POWER: return 0.8;
+        case TF_PW_PA: return 0.5;
+        case TF_PW_PB: return 0.6;
         default: return NAN;
     }
 }
 
-std::string StatisticsApp::testName(TestKind k) const { return tt(static_cast<TStr>(T_NAME_Z1 + static_cast<int>(k))); }
+std::string StatisticsApp::testName(TestKind k) const {
+    const std::string name = tt(static_cast<TStr>(T_NAME_Z1 + static_cast<int>(k)));
+    return k >= TestKind::PW_T1 ? ttf(T_POWER_PREFIX, name) : name;
+}
+
+bool StatisticsApp::testPower() const { return _test >= TestKind::PW_T1; }
 
 bool StatisticsApp::testTwoSamples() const {
     switch (_test) {
@@ -584,6 +660,7 @@ bool StatisticsApp::testCurve() const {
     if (_testError != E_NONE || _test == TestKind::FISHER || _test == TestKind::ANOVA2) return false;
     // Non-parametric: only an approximation has a curve (exact p: none).
     if (testNonParam()) return _rank.method == st::RankMethod::NORMAL || _rank.method == st::RankMethod::CHI2;
+    if (testPower()) return _pwCurveCount > 1;
     return true;
 }
 
@@ -638,6 +715,20 @@ int StatisticsApp::testFields(TestField* out) const {
             add(TF_MU0);
             break;
         case TestKind::MWU: add(TF_LIST1); add(TF_FREQ1); add(TF_LIST2); add(TF_FREQ2); break;
+        case TestKind::PW_T1: case TestKind::PW_T2: case TestKind::PW_PROP1: case TestKind::PW_PROP2: {
+            const bool t = _test == TestKind::PW_T1 || _test == TestKind::PW_T2;
+            add(TF_PW_SOLVE);
+            if (t) {
+                if (_pwSolve != 2) add(TF_PW_DELTA);
+                add(TF_PW_SD);
+            } else {
+                add(TF_PW_PA);
+                if (_pwSolve != 2) add(TF_PW_PB);
+            }
+            if (_pwSolve != 1) add(TF_PW_N);
+            if (_pwSolve != 0) add(TF_PW_POWER);
+            break;
+        }
         case TestKind::KRUSKAL:
             add(TF_ANOVA_SRC);
             if (_anovaSource == 0) { add(TF_RESP); add(TF_FACTOR_A); }
@@ -765,6 +856,7 @@ void StatisticsApp::ensureTests() {
     if (testCounts()) { ensureCountTest(); return; }
     if (testAnova()) { ensureAnova(); return; }
     if (testNonParam()) { ensureNonParam(); return; }
+    if (testPower()) { ensurePower(); return; }
     auto fail = [&](int e, int list = -1) { _testError = e; _testErrorList = list; };
     auto num = [&](TestField f) { return _testNum[f]; };
     const bool two = testTwoSamples();
@@ -1075,6 +1167,7 @@ int StatisticsApp::buildTestLines(Line* out, int max) {
     if (testCounts()) return buildCountLines(out, max);
     if (testAnova()) return buildAnovaLines(out, max);
     if (testNonParam()) return buildNonParamLines(out, max);
+    if (testPower()) return buildPowerLines(out, max);
     const ListStore& s = ListStore::instance();
     int n = 0;
     auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
@@ -1908,6 +2001,185 @@ int StatisticsApp::buildNonParamLines(Line* out, int max) {
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// Power and sample size (phase 5B)
+// ════════════════════════════════════════════════════════════════════════════
+
+st::PowerSpec StatisticsApp::powerSpec() const {
+    st::PowerSpec s;
+    switch (_test) {
+        case TestKind::PW_T2: s.kind = st::PowerKind::T2; break;
+        case TestKind::PW_PROP1: s.kind = st::PowerKind::PROP1; break;
+        case TestKind::PW_PROP2: s.kind = st::PowerKind::PROP2; break;
+        default: s.kind = st::PowerKind::T1; break;
+    }
+    s.tail = _testTail;
+    s.alpha = _testNum[TF_ALPHA];
+    s.n = _testNum[TF_PW_N];
+    s.delta = _testNum[TF_PW_DELTA];
+    s.sigma = _testNum[TF_PW_SD];
+    s.pa = _testNum[TF_PW_PA];
+    s.pb = _testNum[TF_PW_PB];
+    return s;
+}
+
+void StatisticsApp::ensurePower() {
+    auto fail = [&](int e) { _testError = e; };
+    _pw = st::PowerResult();
+    _pwN = _pwEffect = NAN;
+    _pwCurveCount = 0;
+    TestField fields[MAX_TEST_FIELDS];
+    const int nf = testFields(fields);
+    for (int i = 0; i < nf; ++i)
+        if (testNumberField(fields[i]) && !std::isfinite(_testNum[fields[i]])) { fail(E_NEED_NUMBERS); return; }
+    st::PowerSpec s = powerSpec();
+    if (!(s.alpha > 0.0 && s.alpha < 1.0)) { fail(E_BAD_ALPHA); return; }
+    const bool t = s.kind == st::PowerKind::T1 || s.kind == st::PowerKind::T2;
+    const double nmin = t ? 2.0 : 1.0;
+    if (t && !(s.sigma > 0)) { fail(E_BAD_SIGMA); return; }
+    auto prop = [](double p) { return p > 0 && p < 1; };
+    if (!t && (!prop(s.pa) || (_pwSolve != 2 && !prop(s.pb)))) { fail(E_PW_BAD_P); return; }
+    if (_pwSolve != 1 && !(s.n >= nmin && s.n == std::floor(s.n) && s.n <= 1e7)) { fail(E_PW_BAD_N); return; }
+    const double target = _testNum[TF_PW_POWER];
+    if (_pwSolve != 0 && !(target > s.alpha && target < 1)) { fail(E_PW_BAD_POWER); return; }
+    if (_pwSolve == 1) {
+        const double e = t ? s.delta : s.kind == st::PowerKind::PROP1 ? s.pb - s.pa : s.pa - s.pb;
+        if (e == 0) { fail(E_PW_NO_EFFECT); return; }
+        if ((_testTail == st::Tail::GREATER && e < 0) || (_testTail == st::Tail::LESS && e > 0)) {
+            fail(E_PW_WRONG_SIDE);
+            return;
+        }
+        _pwN = st::solveN(s, target);
+        if (std::isnan(_pwN)) { fail(E_PW_TOO_BIG); return; }
+        s.n = _pwN;
+    } else if (_pwSolve == 2) {
+        _pwEffect = st::solveEffect(s, target);
+        if (std::isnan(_pwEffect)) { fail(E_PW_UNREACHABLE); return; }
+        if (t) s.delta = _pwEffect;
+        else s.pb = _pwEffect;
+    }
+    _pw = st::power(s);
+    if (!_pw.ok) { fail(E_NO_RESULT); return; }
+    _pwN = s.n;
+    if (_pwSolve != 2) _pwEffect = t ? s.delta : s.pb;
+    // The power against n, from the smallest n to past this one.
+    _pwCurveN0 = nmin;
+    _pwCurveN1 = std::max(nmin + 8, std::ceil(2.2 * s.n));
+    _pwCurve.resize(PW_SAMPLES);
+    _pwCurveCount = PW_SAMPLES;
+    for (int i = 0; i < PW_SAMPLES; ++i) {
+        s.n = _pwCurveN0 + (_pwCurveN1 - _pwCurveN0) * i / (PW_SAMPLES - 1);
+        const st::PowerResult r = st::power(s);
+        _pwCurve[i] = r.ok ? r.power : NAN;
+    }
+}
+
+int StatisticsApp::buildPowerLines(Line* out, int max) {
+    int n = 0;
+    auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
+    auto note = [&](const std::string& t, Line::Kind k) { Line l; l.kind = k; l.label = t; add(l); };
+    auto value = [&](const char* key, const std::string& label, const std::string& symbol, double v) {
+        Line l;
+        l.key = key;
+        l.label = label;
+        l.symbol = symbol;
+        l.number = v;
+        add(l);
+    };
+    if (_testError != E_NONE) {
+        switch (_testError) {
+            case E_NEED_NUMBERS: note(tt(T_E_NEED_NUMBERS), Line::NOTE); break;
+            case E_BAD_ALPHA: note(tt(T_E_BAD_ALPHA), Line::WARNING); break;
+            case E_BAD_SIGMA: note(tt(T_E_BAD_SIGMA), Line::WARNING); break;
+            case E_PW_BAD_N: note(tt(T_E_PW_BAD_N), Line::WARNING); break;
+            case E_PW_BAD_POWER: note(tt(T_E_PW_BAD_POWER), Line::WARNING); break;
+            case E_PW_BAD_P: note(tt(T_E_PW_BAD_P), Line::WARNING); break;
+            case E_PW_NO_EFFECT: note(tt(T_E_PW_NO_EFFECT), Line::WARNING); break;
+            case E_PW_WRONG_SIDE: note(tt(T_E_PW_WRONG_SIDE), Line::WARNING); break;
+            case E_PW_TOO_BIG: note(tt(T_E_PW_TOO_BIG), Line::WARNING); break;
+            case E_PW_UNREACHABLE: note(tt(T_E_PW_UNREACHABLE), Line::WARNING); break;
+            default: note(tt(T_E_NO_RESULT), Line::WARNING); break;
+        }
+        return n;
+    }
+    const int test = static_cast<int>(_test);
+    const int tail = static_cast<int>(_testTail);
+    const bool t = _test == TestKind::PW_T1 || _test == TestKind::PW_T2;
+    const bool two = _test == TestKind::PW_T2 || _test == TestKind::PW_PROP2;
+    note("H\xE2\x82\x80: " + hypothesis(test, tail, 0, false) + "     H\xE2\x82\x81: " + hypothesis(test, tail, 0, true), Line::NOTE);
+    value("power", tt(T_POWER), "1 \xE2\x88\x92 \xCE\xB2", _pw.power);
+    value("beta", tt(T_BETA), "\xCE\xB2", 1.0 - _pw.power);
+    value("n", tt(two ? T_N_EACH : T_SIZE), "n", _pwN);
+    if (two) value("n-total", tt(T_TOTAL), "2n", 2 * _pwN);
+    if (t) {
+        const double sd = _testNum[TF_PW_SD];
+        value("delta", tt(T_DIFF), "\xCE\xB4", _pwEffect);
+        value("d", tt(T_EFFECT_D), "d = \xCE\xB4/\xCF\x83", _pwEffect / sd);
+        value("nc", tt(T_NONCENTRAL), "\xCE\xBB", _pw.nc);
+        value("df", tt(T_DF), tt(T_DF_SYM), _pw.df);
+        value("crit", tt(T_CRIT), "t*", _pw.crit);
+    } else {
+        const double pa = _testNum[TF_PW_PA];
+        if (_test == TestKind::PW_PROP1) {
+            value("pa", tt(T_PW_H0_PROP), "p\xE2\x82\x80", pa);
+            value("pb", tt(T_PW_TRUE_PROP), "p", _pwEffect);
+        } else {
+            value("pa", tt(T_PROPORTION), "p" SUB1, pa);
+            value("pb", tt(T_PROPORTION), "p" SUB2, _pwEffect);
+        }
+        value("crit", tt(T_CRIT), "z*", _pw.crit);
+    }
+    note(tt(t ? T_PW_METHOD_T : T_PW_METHOD_Z), Line::NOTE);
+    const std::string target = fmt(_testNum[TF_PW_POWER], 6);
+    if (_pwSolve == 1) note(ttf(T_PW_SMALLEST_N, target), Line::NOTE);
+    else if (_pwSolve == 2) note(ttf(T_PW_EFFECT_NOTE, target), Line::NOTE);
+    return n;
+}
+
+// Power (0 to 1) against n: the curve, a dashed line at the power reached
+// (or aimed at), a solid line at this n.
+void StatisticsApp::drawPowerCurve(lv_layer_t* layer, int X, int Y, int W, int H) {
+    const double lo = _pwCurveN0, hi = _pwCurveN1;
+    const int L = X + 28, R = X + W - 16;
+    const int labelY = Y + 1, top = Y + 15, base = Y + H - 15;
+    const lv_font_t* small = prose(10);
+    const int smallLh = lv_font_get_line_height(small);
+    auto px = [&](double v) { return L + static_cast<int>(std::lround((v - lo) / (hi - lo) * (R - L))); };
+    auto py = [&](double p) { return base - static_cast<int>(std::lround(std::min(1.0, std::max(0.0, p)) * (base - top))); };
+    // Axes: n below, 0 and 1 on the left, a faint line at 1.
+    drawHLine(layer, L - 4, R + 4, base, AXIS_INK);
+    drawHLine(layer, L, R, py(1.0), GRID);
+    drawText(layer, "1", small, MUTED, LV_TEXT_ALIGN_RIGHT, X + 2, py(1.0) - smallLh / 2, L - 6, py(1.0) + smallLh / 2);
+    drawText(layer, "0", small, MUTED, LV_TEXT_ALIGN_RIGHT, X + 2, base - smallLh / 2, L - 6, base + smallLh / 2);
+    const st::Axis ax = st::niceAxis(lo, hi, 6);
+    if (ax.step > 0) {
+        for (double v = ax.lo; v <= hi + ax.step * 1e-6; v += ax.step) {
+            if (v < lo - ax.step * 1e-6) continue;
+            const int tx = px(v);
+            drawVLine(layer, tx, base + 1, base + 3, AXIS_INK);
+            const std::string tl = fmt(v, 6);
+            drawText(layer, tl.c_str(), small, MUTED, LV_TEXT_ALIGN_CENTER, tx - 20, base + 3, tx + 20, base + 3 + smallLh);
+        }
+    }
+    // The power reached, dashed across.
+    const int ly = py(_pw.power);
+    for (int xx = L; xx < R; xx += 5) drawHLine(layer, xx, std::min(xx + 2, R), ly, MUTED);
+    // The curve.
+    for (int i = 1; i < _pwCurveCount; ++i) {
+        if (std::isnan(_pwCurve[i - 1]) || std::isnan(_pwCurve[i])) continue;
+        const double n0 = lo + (hi - lo) * (i - 1) / (_pwCurveCount - 1), n1 = lo + (hi - lo) * i / (_pwCurveCount - 1);
+        drawLine(layer, px(n0), py(_pwCurve[i - 1]), px(n1), py(_pwCurve[i]), CURVE_INK, 2);
+    }
+    // This n.
+    const int mx = px(std::max(lo, std::min(hi, _pwN)));
+    drawBox(layer, mx, top - 2, std::min(mx + 1, R + 4), base - 1, ACCENT, 0);
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), tt(T_PW_AT_N), fmt(_pw.power, 4).c_str(), fmt(_pwN, 8).c_str());
+    const int w = textWidth(buf, small);
+    const int lx = std::max(X + 4, std::min(mx - w / 2, X + W - 10 - w));
+    drawText(layer, buf, small, ACCENT_DARK, LV_TEXT_ALIGN_LEFT, lx, labelY, lx + w, labelY + smallLh);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // Drawing
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -1928,7 +2200,17 @@ void StatisticsApp::drawTests(lv_event_t* e) {
     drawBox(layer, X + 6, Y + 2, X + 6 + chipW, Y + 19, FOCUS_FILL, 9, 1, ACCENT);
     drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
              Y + 19);
-    if (_testError == E_NONE && _test != TestKind::ANOVA2) {
+    if (_testError == E_NONE && testPower()) {
+        // The solved quantity.
+        std::string v;
+        if (_pwSolve == 0) v = "1 \xE2\x88\x92 \xCE\xB2 = " + fmt(_pw.power, 4);
+        else if (_pwSolve == 1) v = "n = " + fmt(_pwN, 10);
+        else {
+            const char* sym = _test == TestKind::PW_PROP1 ? "p" : _test == TestKind::PW_PROP2 ? "p" SUB2 : "\xCE\xB4";
+            v = std::string(sym) + " = " + fmt(_pwEffect, 6);
+        }
+        drawText(layer, v.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
+    } else if (_testError == E_NONE && _test != TestKind::ANOVA2) {
         const std::string p = "p = " + (_inf.p < 1e-10 ? std::string("< 1e-10") : fmt(_inf.p, 4));
         drawText(layer, p.c_str(), label, TEXT, LV_TEXT_ALIGN_RIGHT, X + 150, Y + 2 + (18 - labelLh) / 2, X + 306, Y + 19);
     }
@@ -1942,7 +2224,8 @@ void StatisticsApp::drawTests(lv_event_t* e) {
     const int bottom = Y + CONTENT_H;
     int k = _resultsTop;
     if (curve && k == 0) {
-        drawTestCurve(layer, X, y, SCREEN_W, CURVE_H);
+        if (testPower()) drawPowerCurve(layer, X, y, SCREEN_W, CURVE_H);
+        else drawTestCurve(layer, X, y, SCREEN_W, CURVE_H);
         y += CURVE_H;
         k = 1;
     }
@@ -2162,6 +2445,18 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
                     label = ttf(T_F_H0, _test == TestKind::PAIRED ? "\xCE\xBC" "d" : "\xCE\xBC");
                 break;
             case TF_NP_PAIRED: label = tt(T_F_DATA); value = ARROWS(tt(_npPaired ? T_PAIRED_LISTS : T_ONE_LIST)); break;
+            case TF_PW_SOLVE:
+                label = tt(T_F_SOLVE);
+                value = ARROWS(tt(_pwSolve == 0 ? T_SOLVE_POWER : _pwSolve == 1 ? T_SOLVE_N : T_SOLVE_EFFECT));
+                break;
+            case TF_PW_DELTA: label = tt(T_F_DELTA); break;
+            case TF_PW_SD: label = tt(T_F_PW_SD); break;
+            case TF_PW_N:
+                label = tt(_test == TestKind::PW_T2 || _test == TestKind::PW_PROP2 ? T_F_PW_N_EACH : T_F_PW_N);
+                break;
+            case TF_PW_POWER: label = tt(T_F_PW_POWER); break;
+            case TF_PW_PA: label = tt(_test == TestKind::PW_PROP1 ? T_F_PW_P0 : T_F_PW_P1); break;
+            case TF_PW_PB: label = tt(_test == TestKind::PW_PROP1 ? T_F_PW_P : T_F_PW_P2); break;
             case TF_P0: label = ttf(T_F_H0, "p"); break;
             case TF_SIGMA0: label = ttf(T_F_H0, "\xCF\x83"); break;
             case TF_POOLED: label = tt(T_F_VARIANCES); value = ARROWS(tt(_testPooled ? T_EQUAL : T_UNEQUAL)); break;
@@ -2251,6 +2546,10 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
     else if (_test == TestKind::MWU) explain = tt(T_EXPLAIN_MWU);
     else if (_test == TestKind::KRUSKAL)
         explain = tt(_anovaSource == 0 ? T_EXPLAIN_ANOVA_VALUES : T_EXPLAIN_ANOVA_LISTS);
+    else if (_test == TestKind::PW_T1) explain = tt(T_EXPLAIN_PW_T1);
+    else if (_test == TestKind::PW_T2) explain = tt(T_EXPLAIN_PW_T2);
+    else if (_test == TestKind::PW_PROP1) explain = tt(T_PW_METHOD_Z);
+    else if (_test == TestKind::PW_PROP2) explain = tt(T_EXPLAIN_PW_PROP2);
     else if (_test == TestKind::PROP1 || _test == TestKind::PROP2) explain = tt(T_EXPLAIN_PROP);
     else if (_test == TestKind::GOF)
         explain = tt(s.kind(_gofObs) == ListKind::Categorical ? T_EXPLAIN_GOF_TEXT : T_EXPLAIN_GOF);
@@ -2380,6 +2679,7 @@ void StatisticsApp::changeTestField(TestField f, int dir) {
         }
         case TF_POOLED: _testPooled = !_testPooled; break;
         case TF_NP_PAIRED: _npPaired = !_npPaired; break;
+        case TF_PW_SOLVE: _pwSolve = static_cast<uint8_t>((_pwSolve + dir + 3) % 3); break;
         case TF_OBS: _gofObs = next(_gofObs, false, [&](int) { return true; }); break;
         case TF_EXPECTED: _gofExp = next(_gofExp, true, [&](int l) { return l != _gofObs && numeric(l); }); break;
         case TF_CATS: _gofCats = next(_gofCats, true, text); break;

@@ -483,6 +483,7 @@ void GraphModel::preCacheRPN(CartesianFunction& fn) {
     // Sync the numeric evaluator to the runtime angle mode before the
     // structural dry-run, so classification and plotting share DEG/RAD truth.
     _eval.setAngleMode(numos::legacyAngleMode());
+    fn.fastGrid  = 0;
     fn.rpnValid  = false;
     fn.rpnLValid = false;
     fn.implicit  = false;
@@ -707,6 +708,57 @@ float GraphModel::evalImplicit(CartesianFunction& fn, float x, float y) {
         return NAN;
     if (std::isnan(g) || std::isinf(g)) return NAN;
     return (float)g;
+}
+
+double GraphModel::rpnResidual(CartesianFunction& fn, double x, double y) {
+    _vars.setVar('x', x);
+    _vars.setVar('y', y);
+    double lv = 0.0, rv = 0.0;
+    if (fn.rpnLValid && !fn.rpnL.empty()) {
+        EvalResult er = _eval.evaluateRPN(fn.rpnL, _vars);
+        if (!er.ok) return NAN;
+        lv = er.value;
+    }
+    if (fn.rpnValid && !fn.rpn.empty()) {
+        EvalResult er = _eval.evaluateRPN(fn.rpn, _vars);
+        if (!er.ok) return NAN;
+        rv = er.value;
+    }
+    return lv - rv;
+}
+
+float GraphModel::evalImplicitGrid(CartesianFunction& fn, float x, float y) {
+    _eval.setAngleMode(numos::legacyAngleMode());
+    if (!fn.implicit) return NAN;
+    if (fn.fastGrid == 0) {
+        // Agreement check: wherever the RPN residual is finite it must match
+        // Giac (float result, relative 1e-6), or the slot stays on Giac.
+        static const float kProbe[][2] = {
+            {0.5f, 0.25f}, {-1.3f, 2.7f}, {3.1f, -0.7f}, {-4.2f, -3.3f},
+            {7.5f, 1.1f}, {-0.05f, 6.4f}, {12.3f, -9.8f}, {-25.6f, 17.2f},
+            {0.0f, 0.0f}, {1.0f, 1.0f}, {2.0f, -2.0f}, {0.001f, -0.002f},
+            {100.0f, 50.0f}, {-0.75f, -0.6f}, {1.9f, 0.6f}, {-2.2f, 1.4f},
+            {5.0f, 5.0f}, {-8.0f, 0.3f}, {0.3f, -8.0f}, {44.4f, -3.0f},
+        };
+        bool agree = true;
+        for (const auto& p : kProbe) {
+            const double r = rpnResidual(fn, (double)p[0], (double)p[1]);
+            if (!std::isfinite(r)) continue;   // that node will use Giac anyway
+            const float gv = evalImplicit(fn, p[0], p[1]);
+            const float rv = (float)r;
+            if (std::isnan(gv) ||
+                std::fabs(rv - gv) > 1e-6f * std::max(1.0f, std::fabs(gv))) {
+                agree = false;
+                break;
+            }
+        }
+        fn.fastGrid = agree ? 1 : -1;
+    }
+    if (fn.fastGrid == 1) {
+        const double r = rpnResidual(fn, (double)x, (double)y);
+        if (std::isfinite(r)) return (float)r;
+    }
+    return evalImplicit(fn, x, y);
 }
 
 // ── evalAtY: x = f(y) for an explicit-in-y slot ────────────────────────────

@@ -1,12 +1,16 @@
 # grapher_implicit_sample_budget.numos — FILMING-PREP-01. The filming circle
-# x^2 + y^2 = 4 took seconds per redraw on the device: each redraw sampled
-# every node of the 3 px grid through Giac (~5100 samples), and opening the
-# graph or moving the trace redraws two or three times. Now the contour
-# samples coarse-to-fine, the trace seed scan samples nearest-first, and the
-# redraw that ends the points-of-interest pass reuses the sampled grid. All
-# three keep the pixels: every grapher_* screenshot is byte-identical.
-# Measured on this script: open 17240 -> 2038, zoom 10272 -> 1319,
-# trace step 10291 -> 1337 samples.
+# x^2 + y^2 = 4 took seconds per redraw on the device: a Giac sample costs
+# ~1.4 ms there, and each redraw sampled every node of the 3 px grid (~5100).
+# Opening the graph and every zoom or trace step redraw two or three times.
+# Now:
+# - the contour samples coarse-to-fine;
+# - the grid uses the classifier's RPN residual once it matches Giac at
+#   probe points;
+# - the trace seed scan samples nearest-first;
+# - the redraw that ends the points-of-interest pass reuses the grid.
+# Every grapher_* screenshot is byte-identical.
+# Giac samples on this script: open 17240 -> 115, zoom 10272 -> 0,
+# trace step 10291 -> 19.
 wait 200
 open_app Grapher
 wait 60
@@ -30,13 +34,13 @@ giac_samples_mark
 lkey graph
 wait 150
 assert_app Grapher
-assert_giac_samples_max 2500
+assert_giac_samples_max 400
 giac_samples_mark
 lkey zoom
 wait 150
-assert_giac_samples_max 1600
+assert_giac_samples_max 100
 giac_samples_mark
 lkey right
 wait 60
-assert_giac_samples_max 1600
+assert_giac_samples_max 100
 screenshot out/grapher_implicit_sample_budget.ppm

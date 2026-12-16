@@ -15,8 +15,8 @@ press). Checks:
   probability-entry  typing digits on a field replaces its value
                      (σ = 1, typing 1 5 gave 115).
   grapher-circle-cost  drawing, zooming and tracing x² + y² = 4 stays within
-                     a Giac sample budget (each step took ~10 000 samples,
-                     seconds on the device; now ~1 300-2 000).
+                     a Giac sample budget (each step took ~10 000 samples at
+                     ~1.4 ms each on the device; now 0-115).
 
 Usage: python scripts/test-filming-regressions.py --bin <emulator program.exe> [--out DIR]
 Writes screenshots and logs to --out (default out/filming-regressions).
@@ -60,9 +60,9 @@ FLOWS = {
         'assert_probability cdf 0.908788780274132\nassert_probability editing 0\n'
         'screenshot @OUT@/probability-entry.ppm\n',
     'grapher-circle-cost': GRAPHER + keys('down exe x square + shift x square = 4 exe') + 'wait 30\n'
-        'giac_samples_mark\n' + keys('down down exe') + 'wait 150\nassert_giac_samples_max 2500\n'
-        'giac_samples_mark\n' + keys('+') + 'wait 120\nassert_giac_samples_max 1600\n'
-        'giac_samples_mark\n' + keys('right') + 'wait 60\nassert_giac_samples_max 1600\n'
+        'giac_samples_mark\n' + keys('down down exe') + 'wait 150\nassert_giac_samples_max 400\n'
+        'giac_samples_mark\n' + keys('+') + 'wait 120\nassert_giac_samples_max 100\n'
+        'giac_samples_mark\n' + keys('right') + 'wait 60\nassert_giac_samples_max 100\n'
         'screenshot @OUT@/grapher-circle-cost.ppm\n',
 }
 

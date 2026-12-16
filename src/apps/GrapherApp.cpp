@@ -2329,7 +2329,7 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
             const float wy = _view.screenToWorldY(pyAt(j));
             for (int i = 0; i < nx; ++i) {
                 const float wx = _view.screenToWorldX(pxAt(i));
-                g[(size_t)j * nx + i] = _model.evalImplicit(_funcs[fi], wx, wy);
+                g[(size_t)j * nx + i] = _model.evalImplicitGrid(_funcs[fi], wx, wy);
             }
             if ((j & 3) == 0) yield();
         }
@@ -2339,7 +2339,7 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
             const size_t k = (size_t)j * nx + i;
             if (!have[k]) {
                 have[k] = 1;
-                g[k] = _model.evalImplicit(_funcs[fi], _view.screenToWorldX(pxAt(i)),
+                g[k] = _model.evalImplicitGrid(_funcs[fi], _view.screenToWorldX(pxAt(i)),
                                            _view.screenToWorldY(pyAt(j)));
             }
             return g[k];
@@ -2437,7 +2437,7 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
                         const float wy = _view.screenToWorldY(py);
                         for (int px = x0; px <= x1; ++px) {
                             const float wx = _view.screenToWorldX(px);
-                            if (grapher::regionHolds(rel, _model.evalImplicit(_funcs[fi], wx, wy)))
+                            if (grapher::regionHolds(rel, _model.evalImplicitGrid(_funcs[fi], wx, wy)))
                                 _view.plotPixelStipple(px, py, tint);
                         }
                     }

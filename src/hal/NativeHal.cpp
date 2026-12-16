@@ -394,6 +394,7 @@ static void showcaseEnd();
 // en el bucle principal, DESPUÉS de que lv_timer_handler() retorna.
 // ════════════════════════════════════════════════════════════════════════════
 static bool g_needsPresent = false;  // Flag: hay pixeles nuevos que mostrar
+static uint32_t g_giacSamplesMark = 0;  // giac_samples_mark: numericSamples at the mark
 
 static void sdl_flush_cb(lv_display_t* disp,
                           const lv_area_t* area,
@@ -2105,6 +2106,8 @@ enum class ScriptCmdType : uint8_t {
     AssertGraphEvalInvalid,    // assert_graph_eval_invalid SLOT T [Y]    (fArgs)
     AssertGraphEvalNear,       // assert_graph_eval_near SLOT T [Y] EXPECTED EPS
     AssertGiacLiveHandles,     // assert_giac_live_handles N
+    GiacSamplesMark,           // giac_samples_mark (start counting numeric samples)
+    AssertGiacSamplesMax,      // assert_giac_samples_max N (samples since the mark <= N)
     GiacReset,                 // giac_reset (rebuild del contexto; handles huerfanos)
     // CORRECTNESS-E2E-01: read-only, line-delimited observability for the
     // keystroke-to-answer oracle harness (tests/e2e). Each prints exactly one
@@ -2927,6 +2930,21 @@ static bool loadScript(const char* path)
             std::string extra;
             if (iss >> extra) return scriptErr(path, lineNo, "giac_reset no acepta argumentos");
             sc.type = ScriptCmdType::GiacReset;
+        }
+        else if (lc == "giac_samples_mark") {
+            std::string extra;
+            if (iss >> extra) return scriptErr(path, lineNo, "giac_samples_mark no acepta argumentos");
+            sc.type = ScriptCmdType::GiacSamplesMark;
+        }
+        else if (lc == "assert_giac_samples_max") {
+            std::string countToken, extra;
+            long count = 0;
+            if (!(iss >> countToken) || !parseNonNegLong(countToken, count))
+                return scriptErr(path, lineNo, "assert_giac_samples_max requiere N entero >= 0");
+            if (iss >> extra)
+                return scriptErr(path, lineNo, "assert_giac_samples_max: demasiados argumentos");
+            sc.type = ScriptCmdType::AssertGiacSamplesMax;
+            sc.waitN = count;
         }
         else if (lc == "assert_giac_live_handles") {
             std::string countToken, extra;
@@ -3982,6 +4000,21 @@ static void scriptStepBegin()
         case ScriptCmdType::DumpCalculus:  e2e::dumpCalculus(sc.strArg); break;
         case ScriptCmdType::DumpEquations: e2e::dumpEquations(sc.strArg); break;
         case ScriptCmdType::GiacEval:      e2e::giacEval(sc.strArg, sc.textArg); break;
+        case ScriptCmdType::GiacSamplesMark:
+            g_giacSamplesMark = numos::GiacEngine::instance().runtimeDiagnostics().numericSamples;
+            break;
+        case ScriptCmdType::AssertGiacSamplesMax: {
+            const uint32_t used =
+                numos::GiacEngine::instance().runtimeDiagnostics().numericSamples - g_giacSamplesMark;
+            std::printf("[SCRIPT] giac samples since mark: %u\n", (unsigned)used);
+            if (used <= static_cast<uint32_t>(sc.waitN))
+                assertPass(sc.line, "assert_giac_samples_max " + std::to_string(sc.waitN) +
+                                    " (" + std::to_string(used) + ")");
+            else
+                assertFail(sc.line, "assert_giac_samples_max esperaba <= " +
+                                    std::to_string(sc.waitN) + " pero hubo " + std::to_string(used));
+            break;
+        }
         case ScriptCmdType::AssertGiacLiveHandles: {
             const uint32_t actual =
                 numos::GiacEngine::instance().runtimeDiagnostics()

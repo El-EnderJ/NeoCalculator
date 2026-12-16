@@ -71,7 +71,7 @@ constexpr int SCROLL_X = 314;
 constexpr int STATS_HEAD_H = 22;
 constexpr int LINE_H = 17;
 constexpr int LINES_VISIBLE = (CONTENT_H - STATS_HEAD_H - 2) / LINE_H;
-constexpr int MAX_LINES = 48;
+constexpr int MAX_LINES = 56;
 
 // Overlays
 constexpr int ITEM_H = 20, ITEM_Y0 = 20;
@@ -310,6 +310,8 @@ enum Str : int {
     S_STEM_TRACE, S_NONE_HERE, S_GRAPH_TOO_MANY_LINES, S_GRAPH_TOO_MANY_VALUES,
     S_GROUP_NORMALITY, S_GROUP_HOMOG, S_SHAPIRO, S_LILLIEFORS, S_LEVENE, S_BARTLETT, S_P_VALUE, S_NORMAL_OK,
     S_NORMAL_NO, S_NORMAL_NEED, S_SPREAD_OK, S_SPREAD_NO, S_BARTLETT_NOTE,
+    S_FIELD_PAIRED, S_GROUP_TWO, S_PAIRS, S_PEARSON, S_R2, S_SPEARMAN, S_COV, S_COV_POP, S_CORR_NEED,
+    S_PAIR_NOTE, S_GRAPH_SCATTER, S_DESC_SCATTER, S_GRAPH_NO_PAIRS,
     S_COUNT_STR
 };
 
@@ -440,8 +442,8 @@ const Text TEXTS[S_COUNT_STR] = {
     {"Mean", "Media"},
     {"Standard deviation s", "Desviaci\xC3\xB3n t\xC3\xADpica s"},
     {"Sample size n", "Tama\xC3\xB1o n"},
-    {"One value per row, with its frequency if you choose a list; a text list can split them into groups.",
-     "Un valor por fila, con su frecuencia si eliges una lista; una lista de texto puede separarlos en grupos."},
+    {"One value per row. Frequencies, groups (a text list) and a paired list are optional.",
+     "Un valor por fila. Frecuencias, grupos (lista de texto) y lista emparejada son opcionales."},
     {"One class per row: From \xE2\x89\xA4 x < To, with its frequency.",
      "Una clase por fila: Desde \xE2\x89\xA4 x < Hasta, con su frecuencia."},
     {"For problems that give only the mean, s and n.", "Para problemas que solo dan la media, s y n."},
@@ -548,6 +550,19 @@ const Text TEXTS[S_COUNT_STR] = {
     {"At 5 % (Levene): spreads look alike", "Al 5 % (Levene): dispersiones parecidas"},
     {"At 5 % (Levene): spreads differ", "Al 5 % (Levene): las dispersiones difieren"},
     {"Bartlett assumes normal data.", "Bartlett supone datos normales."},
+    {"Paired with", "Emparejada con"},
+    {"Two variables", "Dos variables"},
+    {"Pairs", "Pares"},
+    {"Pearson", "Pearson"},
+    {"Determination", "Determinaci\xC3\xB3n"},
+    {"Spearman", "Spearman"},
+    {"Covariance", "Covarianza"},
+    {"Population covariance", "Covarianza poblacional"},
+    {"No r: too few pairs, or a list does not vary.", "Sin r: faltan pares o una lista no var\xC3\xAD" "a."},
+    {"Regression fits models to the same lists.", "Regression ajusta modelos a las mismas listas."},
+    {"Scatter plot", "Dispersi\xC3\xB3n"},
+    {"the pairs as points", "los pares como puntos"},
+    {"No row has a value in both lists.", "Ninguna fila tiene valor en ambas listas."},
 };
 
 bool spanish() { return numos::i18n::isSpanish(numos::i18n::productLocale); }
@@ -621,10 +636,10 @@ constexpr int LABEL_LEN = 12;       // ListStore::kLabelLen
 // Graph option rows
 enum GraphOption : int { OPT_WIDTH, OPT_START, OPT_HEIGHTS, OPT_POLYGON, OPT_OUTLIERS, OPT_LEAF, OPT_DATASET };
 // By GraphType.
-const Str GRAPH_NAMES[] = {S_GRAPH_HIST, S_GRAPH_BOX, S_GRAPH_DOT, S_GRAPH_STEM, S_GRAPH_OGIVE, S_GRAPH_QQ, S_GRAPH_BAR,
-                           S_GRAPH_PIE};
-const Str GRAPH_DESCS[] = {S_DESC_HIST, S_DESC_BOX, S_DESC_DOT, S_DESC_STEM, S_DESC_OGIVE, S_DESC_QQ, S_DESC_BAR,
-                           S_DESC_PIE};
+const Str GRAPH_NAMES[] = {S_GRAPH_HIST, S_GRAPH_BOX, S_GRAPH_DOT,     S_GRAPH_STEM, S_GRAPH_OGIVE,
+                           S_GRAPH_QQ,   S_GRAPH_SCATTER, S_GRAPH_BAR, S_GRAPH_PIE};
+const Str GRAPH_DESCS[] = {S_DESC_HIST, S_DESC_BOX, S_DESC_DOT,     S_DESC_STEM, S_DESC_OGIVE,
+                           S_DESC_QQ,   S_DESC_SCATTER, S_DESC_BAR, S_DESC_PIE};
 constexpr uint32_t PIE_COLORS[] = {0xFB8C00, 0x1565C0, 0x2E7D32, 0x8E24AA, 0x00838F,
                                    0xF9A825, 0xC62828, 0x6D4C41, 0x5E35B1, 0x7CB342};
 constexpr uint32_t LINE_BLUE = 0x1565C0;
@@ -1222,6 +1237,14 @@ int StatisticsApp::groupList() const {
                                                                                                          : -1;
 }
 
+int StatisticsApp::pairList() const {
+    const ListStore& s = ListStore::instance();
+    return _mode == Mode::VALUES && _pairList >= 0 && _pairList != _valuesList &&
+                   s.kind(_pairList) == ListKind::Numeric && s.kind(_valuesList) == ListKind::Numeric
+               ? _pairList
+               : -1;
+}
+
 void StatisticsApp::ensureSummary() {
     const ListStore& s = ListStore::instance();
     if (!_sumDirty && _sumRevision == s.revision()) return;
@@ -1239,6 +1262,8 @@ void StatisticsApp::ensureSummary() {
     _grouped = st::GroupedSummary();
     _normal = st::Normality();
     _homog = st::Homogeneity();
+    _corr = st::Correlation();
+    _pairs.clear();
     _sumStatus = SumStatus::EMPTY;
     switch (_mode) {
         case Mode::SUMMARY:
@@ -1296,6 +1321,22 @@ void StatisticsApp::summarizeValues() {
             len[i] = parts[i].size();
         }
         _homog = st::homogeneity(ptr, len, k);
+    }
+    const int p = pairList();
+    if (p >= 0) {   // the rows with a value in both lists (same rules for the rest)
+        const int all = std::max({rows, s.rows(p)});
+        for (int r = 0; r < all; ++r) {
+            if (!s.has(v, r) || !s.has(p, r) || (f >= 0 && !s.has(f, r)) || (filter && !s.has(g, r))) continue;
+            if (s.muted(v, r) || s.muted(p, r) || (f >= 0 && s.muted(f, r)) || (filter && s.muted(g, r))) continue;
+            if (filter && static_cast<int>(s.value(g, r)) != _group) continue;
+            const double w = f < 0 ? 1.0 : s.value(f, r);
+            if (!(w >= 0) || w != std::floor(w) || w > 1e9) continue;
+            _pairs.push_back({s.value(v, r), s.value(p, r), w});
+        }
+        std::stable_sort(_pairs.begin(), _pairs.end(), [](const st::Pair& a, const st::Pair& b) {
+            return a.x < b.x || (a.x == b.x && a.y < b.y);
+        });
+        _corr = st::correlate(_pairs.data(), _pairs.size());
     }
 }
 
@@ -1479,6 +1520,24 @@ int StatisticsApp::buildLines(Line* out, int max) {
         }
         if (h.ok) note(tr(h.leveneP < 0.05 ? S_SPREAD_NO : S_SPREAD_OK), Line::NOTE);
         if (h.bartlettOk) note(tr(S_BARTLETT_NOTE), Line::NOTE);
+    }
+    if (pairList() >= 0) {
+        heading(S_GROUP_TWO);
+        const st::Correlation& c = _corr;
+        value("pairs", tr(S_PAIRS), "n", c.n);
+        if (c.rOk) {
+            value("r", tr(S_PEARSON), "r", c.r);
+            value("r2", tr(S_R2), "r" SUP2, c.r2);
+            if (!std::isnan(c.pR)) pValue("r-p", c.pR);
+            value("rho", tr(S_SPEARMAN), "\xCF\x81", c.rho);
+            if (!std::isnan(c.pRho)) pValue("rho-p", c.pRho);
+        }
+        if (c.ok) {
+            value("sxy", tr(S_COV), "sxy", c.sxy);
+            value("sigmaxy", tr(S_COV_POP), "\xCF\x83xy", c.sigmaXY);
+        }
+        if (!c.rOk) note(tr(S_CORR_NEED), Line::NOTE);
+        note(tr(S_PAIR_NOTE), Line::NOTE);
     }
     if (classes) note(tr(S_NOTE_CLASSES), Line::NOTE);
     leftOut();
@@ -1757,12 +1816,13 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             break;
         case Overlay::DATASET: {
             drawText(layer, tr(S_DATASET_TITLE), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
-            // Four rows: how the data is given, then its three fields.
-            Str labels[4] = {S_FIELD_MODE, S_DATASET_VALUES, S_DATASET_FREQ, S_FIELD_GROUPS};
+            // How the data is given, then its fields (four for values, three otherwise).
+            Str labels[5] = {S_FIELD_MODE, S_DATASET_VALUES, S_DATASET_FREQ, S_FIELD_GROUPS, S_FIELD_PAIRED};
             if (_mode == Mode::CLASSES) { labels[1] = S_FIELD_FROM; labels[2] = S_FIELD_TO; labels[3] = S_DATASET_FREQ; }
             if (_mode == Mode::SUMMARY) { labels[1] = S_FIELD_MEAN; labels[2] = S_FIELD_SD; labels[3] = S_FIELD_N; }
-            const int rowH = ITEM_H + 3;
-            for (int i = 0; i < 4; ++i) {
+            const int rows = datasetRows();
+            const int rowH = rows > 4 ? ITEM_H + 1 : ITEM_H + 3;
+            for (int i = 0; i < rows; ++i) {
                 const int y = Y + ITEM_Y0 + i * rowH + (i > 0 ? 4 : 0);
                 const bool focus = i == _datasetFocus;
                 const bool typing = focus && _fieldTyping;
@@ -1781,7 +1841,8 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
                     value = typing ? entryText(_buf, _len) : std::isnan(v) ? std::string("\xE2\x80\x94") : fmt(v, 10);
                 } else {
                     const int l = _mode == Mode::CLASSES ? (i == 1 ? _lowerList : i == 2 ? _upperList : _classFreqList)
-                                                         : (i == 1 ? _valuesList : i == 2 ? _freqList : _groupList);
+                                                         : (i == 1 ? _valuesList : i == 2 ? _freqList
+                                                                       : i == 3 ? _groupList : _pairList);
                     value = l < 0 ? tr(S_NONE) : s.name(l);
                 }
                 if (arrows) value = "\xE2\x97\x82  " + value + "  \xE2\x96\xB8";
@@ -1791,7 +1852,7 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             }
             const Str explain = _mode == Mode::VALUES ? S_EXPLAIN_VALUES : _mode == Mode::CLASSES ? S_EXPLAIN_CLASSES
                                                                                                : S_EXPLAIN_SUMMARY;
-            const int ey = Y + ITEM_Y0 + 4 * rowH + 10;
+            const int ey = Y + ITEM_Y0 + rows * rowH + 10;
             drawText(layer, tr(explain), prose(12), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, ey, X + 310, Y + CONTENT_H - 2);
             break;
         }
@@ -1799,10 +1860,13 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
         case Overlay::GRAPH_TYPES: {
             drawText(layer, tr(S_GRAPH_TYPES_TITLE), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
             const Str* names = GRAPH_NAMES;
+            int shown = 0;
+            for (int i = 0; i < NUM_GRAPH_TYPES; ++i) shown += graphApplies(static_cast<GraphType>(i)) ? 1 : 0;
+            const int pitch = shown > 6 ? ITEM_H + 1 : ITEM_H + 4;   // seven rows still fit
             int row = 0;
             for (int i = 0; i < NUM_GRAPH_TYPES; ++i) {
                 if (!graphApplies(static_cast<GraphType>(i))) continue;
-                const int y = Y + ITEM_Y0 + row++ * (ITEM_H + 4);
+                const int y = Y + ITEM_Y0 + row++ * pitch;
                 const bool focus = i == _typeFocus;
                 if (focus) drawBox(layer, X + 4, y, X + 315, y + ITEM_H + 1, FOCUS_FILL, 4, 2, ACCENT);
                 const int ty = y + (ITEM_H + 2 - itemLh) / 2;
@@ -1892,11 +1956,14 @@ void StatisticsApp::changeDatasetField(int dir) {
             _valuesList = next(_valuesList, false, [](int) { return true; });
             if (_valuesList == _freqList) _freqList = -1;
             if (_valuesList == _groupList) _groupList = -1;
+            if (_valuesList == _pairList) _pairList = -1;
         } else if (_datasetFocus == 2) {
             _freqList = next(_freqList, true, [&](int l) { return l != _valuesList && numeric(l); });
-        } else {
+        } else if (_datasetFocus == 3) {
             _groupList = next(_groupList, true, [&](int l) { return l != _valuesList && !numeric(l); });
             _group = -1;
+        } else {
+            _pairList = next(_pairList, true, [&](int l) { return l != _valuesList && numeric(l); });
         }
     } else if (_mode == Mode::CLASSES) {
         int& l = _datasetFocus == 1 ? _lowerList : _datasetFocus == 2 ? _upperList : _classFreqList;
@@ -1968,7 +2035,8 @@ void StatisticsApp::keyOverlay(const KeyEvent& ev) {
                 _buf[0] = '\0';
             } else if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) {
                 commitField();
-                _datasetFocus = (_datasetFocus + (ev.code == KeyCode::DOWN ? 1 : 3)) % 4;
+                const int rows = datasetRows();
+                _datasetFocus = (_datasetFocus + (ev.code == KeyCode::DOWN ? 1 : rows - 1)) % rows;
             } else if (ev.code == KeyCode::LEFT || ev.code == KeyCode::RIGHT) {
                 if (!press || _fieldTyping) return;
                 changeDatasetField(ev.code == KeyCode::RIGHT ? 1 : -1);
@@ -2472,7 +2540,8 @@ bool StatisticsApp::graphApplies(GraphType t) const {
     if (_mode == Mode::SUMMARY) return false;
     if (_mode == Mode::CLASSES) return t == GraphType::HISTOGRAM || t == GraphType::BOX || t == GraphType::OGIVE;
     const bool text = ListStore::instance().kind(_valuesList) == ListKind::Categorical;
-    return text == (t == GraphType::BAR || t == GraphType::PIE);
+    if (text != (t == GraphType::BAR || t == GraphType::PIE)) return false;
+    return t != GraphType::SCATTER || pairList() >= 0;
 }
 
 // The values of one group of the split, by the same row rules as the summary.
@@ -2695,6 +2764,11 @@ void StatisticsApp::ensureGraph() {
             for (size_t i = 0; i < _qq.n; ++i) _items.push_back({-1, static_cast<int>(i), _qq.x[i], 1.0, _qq.z[i]});
             break;
         }
+        case GraphType::SCATTER:   // sorted by x: ←→ walks left to right
+            for (size_t i = 0; i < _pairs.size(); ++i)
+                if (_pairs[i].w > 0) _items.push_back({-1, static_cast<int>(i), _pairs[i].x, _pairs[i].w, _pairs[i].y});
+            if (_items.empty()) _graphStatus = GraphStatus::NO_PAIRS;
+            break;
         case GraphType::BAR: case GraphType::PIE:
             for (int i = 0; i < s.labelCount(_valuesList) && i < MAX_LABELS; ++i)
                 _items.push_back({-1, i, static_cast<double>(i), _catCount[i], static_cast<double>(i)});
@@ -2720,7 +2794,7 @@ int StatisticsApp::graphOptions(int* out) const {
             case GraphType::BOX: if (_mode == Mode::VALUES) out[n++] = OPT_OUTLIERS; break;
             case GraphType::BAR: out[n++] = OPT_HEIGHTS; break;
             case GraphType::STEM: out[n++] = OPT_LEAF; break;
-            case GraphType::DOT: case GraphType::QQ: case GraphType::PIE: break;
+            case GraphType::DOT: case GraphType::QQ: case GraphType::SCATTER: case GraphType::PIE: break;
         }
     }
     out[n++] = OPT_DATASET;
@@ -2810,6 +2884,11 @@ std::string StatisticsApp::graphInfo() const {
         }
         case GraphType::OGIVE: return trf(_percent ? S_INFO_OGIVE_PCT : S_INFO_OGIVE_COUNT, fmt(_sum.n, 10).c_str());
         case GraphType::QQ: return std::isnan(_qq.r) ? std::string(tr(S_INFO_QQ_FLAT)) : trf(S_INFO_QQ, fmt(_qq.r, 4).c_str());
+        case GraphType::SCATTER: {
+            std::string t = "n = " + fmt(_corr.n, 10);
+            if (_corr.rOk) t += dot + std::string("r = ") + fmt(_corr.r, 4);
+            return t;
+        }
         case GraphType::BAR: case GraphType::PIE:
             return "n = " + fmt(_catTotal, 10) + dot + countText(static_cast<int>(_items.size()), S_LABELS_ONE, S_LABELS_MANY);
     }
@@ -2871,6 +2950,13 @@ std::string StatisticsApp::itemText(int i) const {
             return t;
         }
         case GraphType::QQ: return "x = " + fmt(it.x, 10) + sep + "z = " + fmt(it.x2, 3);
+        case GraphType::SCATTER: {
+            const ListStore& s = ListStore::instance();
+            std::string t = std::string(s.name(_valuesList)) + " = " + fmt(it.x, 8) + sep + s.name(_pairList) + " = " +
+                            fmt(it.x2, 8);
+            if (it.w > 1) t += std::string(sep) + "\xC3\x97" + fmt(it.w, 10);
+            return t;
+        }
         case GraphType::BAR: case GraphType::PIE:
             return std::string(ListStore::instance().label(_valuesList, it.kind)) + ":  " + fmt(it.w, 10) + sep +
                    percent(it.w, _catTotal);
@@ -2928,7 +3014,11 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
     drawText(layer, chip.c_str(), num, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + 6, Y + 2 + (18 - numLh) / 2, X + 6 + chipW,
              Y + 19);
     std::string what;
-    if (_mode == Mode::VALUES) {
+    if (_shownType == GraphType::SCATTER && pairList() >= 0) {
+        what = std::string("x ") + s.name(_valuesList) + "  \xC2\xB7  y " + s.name(_pairList);
+        const int g = groupList();
+        if (g >= 0 && _group >= 0) what += "  \xC2\xB7  " + trf(S_GROUP_TAG, s.label(g, _group));
+    } else if (_mode == Mode::VALUES) {
         what = s.name(_valuesList);
         const int g = groupList();
         if (g >= 0) what += "  \xC2\xB7  " + (_group >= 0 ? trf(S_GROUP_TAG, s.label(g, _group)) : std::string(tr(S_ALL_GROUPS)));
@@ -2949,6 +3039,7 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
             case GraphStatus::TOO_MANY_BINS: msg = tr(S_GRAPH_TOO_MANY); break;
             case GraphStatus::ALL_BELOW: msg = tr(S_GRAPH_ALL_BELOW); break;
             case GraphStatus::TOO_MANY_LINES: msg = tr(S_GRAPH_TOO_MANY_LINES); break;
+            case GraphStatus::NO_PAIRS: msg = tr(S_GRAPH_NO_PAIRS); break;
             case GraphStatus::TOO_MANY_VALUES:
                 msg = trf(S_GRAPH_TOO_MANY_VALUES,
                           _shownType == GraphType::STEM ? st::kMaxLeaves : static_cast<int>(st::kMaxQQPoints));
@@ -2985,7 +3076,7 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
     const bool banded = _bands > 1;   // one row per group
     const bool classes = _mode == Mode::CLASSES;
     const bool yAxis = !banded && (type == GraphType::HISTOGRAM || type == GraphType::OGIVE || type == GraphType::BAR ||
-                                   type == GraphType::QQ);
+                                   type == GraphType::QQ || type == GraphType::SCATTER);
     const int L = X + (yAxis ? G_LEFT_Y : banded ? G_LEFT_GROUPS : G_LEFT), R = X + G_RIGHT;
     const int nItems = static_cast<int>(_items.size());
     // Row b of a banded graph: from bandTop(b) to its base line bandTop(b + 1).
@@ -3023,6 +3114,11 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
     } else if (type == GraphType::QQ) {
         const st::Axis ax = st::niceAxis(_qq.z.front(), _qq.z.back(), 5);
         lo = ax.lo; hi = ax.hi; step = ax.step;
+    } else if (type == GraphType::SCATTER) {
+        double mn = INFINITY, mx = -INFINITY;
+        for (const GraphItem& it : _items) { mn = std::min(mn, it.x); mx = std::max(mx, it.x); }
+        const st::Axis ax = st::niceAxis(mn, mx, 5);
+        lo = ax.lo; hi = ax.hi; step = ax.step;
     }
     auto px = [&](double v) { return L + static_cast<int>(std::lround((v - lo) / (hi - lo) * (R - L))); };
 
@@ -3038,6 +3134,11 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
     if (type == GraphType::QQ) {
         const st::Axis ay = st::niceAxis(_qq.x.front(), _qq.x.back(), 4);
         yLo = ay.lo; yTop = ay.hi; yStep = ay.step;
+    } else if (type == GraphType::SCATTER) {
+        double mn = INFINITY, mx = -INFINITY;
+        for (const GraphItem& it : _items) { mn = std::min(mn, it.x2); mx = std::max(mx, it.x2); }
+        const st::Axis ay = st::niceAxis(mn, mx, 4);
+        yLo = ay.lo; yTop = ay.hi; yStep = ay.step;
     } else if (type != GraphType::BOX && type != GraphType::DOT) {
         double mh = 0;
         for (const GraphItem& it : _items) mh = std::max(mh, height(it));
@@ -3050,7 +3151,7 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
     }
     auto py = [&](double v) { return axis - static_cast<int>(std::lround((v - yLo) / (yTop - yLo) * (axis - top))); };
     if (yAxis) {
-        const bool pct = _percent && type != GraphType::QQ;
+        const bool pct = _percent && type != GraphType::QQ && type != GraphType::SCATTER;
         const int steps = static_cast<int>(std::lround((yTop - yLo) / yStep));
         for (int k = 0; k <= steps; ++k) {
             double t = yLo + k * yStep;
@@ -3139,6 +3240,18 @@ void StatisticsApp::drawGraph(lv_event_t* e) {
             }
             if (_cursor >= 0) {
                 const int x = px(_items[_cursor].x2), y = py(_items[_cursor].x);
+                drawBox(layer, x - 4, y - 4, x + 4, y + 4, ACCENT_DARK, LV_RADIUS_CIRCLE, 1, 0xFFFFFF);
+            }
+            break;
+        }
+        case GraphType::SCATTER: {
+            for (int i = 0; i < nItems; ++i) {   // a pair given several times is a little larger
+                const int x = px(_items[i].x), y = py(_items[i].x2);
+                const int r = _items[i].w > 1 ? 3 : 2;
+                drawBox(layer, x - r, y - r, x + r, y + r, DOT_FILL, LV_RADIUS_CIRCLE);
+            }
+            if (_cursor >= 0) {
+                const int x = px(_items[_cursor].x), y = py(_items[_cursor].x2);
                 drawBox(layer, x - 4, y - 4, x + 4, y + 4, ACCENT_DARK, LV_RADIUS_CIRCLE, 1, 0xFFFFFF);
             }
             break;
@@ -3476,6 +3589,11 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         detail = buf;
         return v == _valuesList + 1 && f == _freqList + 1;
     }
+    if (what == "pair") {   // pair LIST (0 = none)
+        int want = -1; in >> want;
+        detail = std::to_string(_pairList + 1);
+        return want == _pairList + 1;
+    }
     if (what == "mode") {   // mode values|classes|summary
         std::string want; in >> want;
         detail = _mode == Mode::VALUES ? "values" : _mode == Mode::CLASSES ? "classes" : "summary";
@@ -3526,7 +3644,7 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "graph") {   // graph hist|box|dot|stem|ogive|qq|bar|pie|none (what is drawn)
         ensureGraph();
         std::string want; in >> want;
-        static const char* const names[] = {"hist", "box", "dot", "stem", "ogive", "qq", "bar", "pie"};
+        static const char* const names[] = {"hist", "box", "dot", "stem", "ogive", "qq", "scatter", "bar", "pie"};
         detail = _graphStatus != GraphStatus::OK ? "none" : names[static_cast<int>(_shownType)];
         return want == detail;
     }
@@ -3534,7 +3652,7 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         ensureGraph();
         std::string want; in >> want;
         static const char* const names[] = {"ok",        "no-data",        "summary-only",   "too-many-bins",
-                                            "all-below", "too-many-lines", "too-many-values"};
+                                            "all-below", "too-many-lines", "too-many-values", "no-pairs"};
         detail = names[static_cast<int>(_graphStatus)];
         return want == detail;
     }
@@ -3556,9 +3674,9 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
         if (k < 1 || k > static_cast<int>(_items.size())) { detail = "no such item"; return false; }
         const GraphItem& it = _items[k - 1];
         // a box part's or dot's value, a Q-Q point's z, otherwise a count
-        const double v = _shownType == GraphType::BOX || _shownType == GraphType::DOT ? it.x
-                         : _shownType == GraphType::QQ                                ? it.x2
-                                                                                      : it.w;
+        const double v = _shownType == GraphType::BOX || _shownType == GraphType::DOT       ? it.x
+                         : _shownType == GraphType::QQ || _shownType == GraphType::SCATTER ? it.x2
+                                                                                           : it.w;
         std::snprintf(buf, sizeof(buf), "%.12g", v);
         detail = buf;
         return near(v, w);

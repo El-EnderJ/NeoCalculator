@@ -226,4 +226,81 @@ Homogeneity homogeneity(const Weighted* const* groups, const size_t* sizes, int 
     return h;
 }
 
+namespace {
+// Weighted Pearson r of (x, y) with weights w (copies).
+double pearson(const double* x, const double* y, const double* w, size_t n, double& mx, double& my, double& sxy,
+               double& total) {
+    total = mx = my = 0;
+    for (size_t i = 0; i < n; ++i) { total += w[i]; mx += w[i] * x[i]; my += w[i] * y[i]; }
+    mx /= total;
+    my /= total;
+    double xx = 0, yy = 0;
+    sxy = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const double dx = x[i] - mx, dy = y[i] - my;
+        xx += w[i] * dx * dx;
+        yy += w[i] * dy * dy;
+        sxy += w[i] * dx * dy;
+    }
+    return xx > 0 && yy > 0 ? std::max(-1.0, std::min(1.0, sxy / std::sqrt(xx * yy))) : NAN;
+}
+
+// p of "no correlation" from r by t = r √((n − 2) / (1 − r²)), two-sided.
+double corrP(double r, double n) {
+    if (std::isnan(r) || n < 3) return NAN;
+    if (std::fabs(r) >= 1.0) return 0.0;
+    const double t = r * std::sqrt((n - 2) / (1 - r * r));
+    return std::min(1.0, 2.0 * tSf(std::fabs(t), n - 2));
+}
+
+// Average ranks (1-based) of v with weights w: equal values share the mean of
+// the ranks their copies would take.
+void ranks(const double* v, const double* w, size_t n, double* out) {
+    std::vector<size_t, cas::PSRAMAllocator<size_t>> idx(n);
+    for (size_t i = 0; i < n; ++i) idx[i] = i;
+    std::stable_sort(idx.begin(), idx.end(), [&](size_t a, size_t b) { return v[a] < v[b]; });
+    double before = 0;   // copies ranked so far
+    for (size_t i = 0; i < n;) {
+        size_t j = i;
+        double copies = 0;
+        while (j < n && v[idx[j]] == v[idx[i]]) copies += w[idx[j++]];
+        const double rank = before + (copies + 1) / 2;
+        for (size_t k = i; k < j; ++k) out[idx[k]] = rank;
+        before += copies;
+        i = j;
+    }
+}
+}  // namespace
+
+Correlation correlate(const Pair* pairs, size_t count) {
+    Correlation c;
+    DVec x, y, w;
+    for (size_t i = 0; i < count; ++i) {
+        if (!(pairs[i].w > 0)) continue;
+        x.push_back(pairs[i].x);
+        y.push_back(pairs[i].y);
+        w.push_back(pairs[i].w);
+    }
+    const size_t m = x.size();
+    if (m == 0) return c;
+    double total = 0, sxy = 0;
+    c.r = pearson(x.data(), y.data(), w.data(), m, c.meanX, c.meanY, sxy, total);
+    c.n = total;
+    if (total < 2) { c.r = NAN; return c; }
+    c.ok = true;
+    c.sxy = sxy / (total - 1);
+    c.sigmaXY = sxy / total;
+    if (std::isnan(c.r)) return c;
+    c.rOk = true;
+    c.r2 = c.r * c.r;
+    c.pR = corrP(c.r, total);
+    DVec rx(m), ry(m);
+    ranks(x.data(), w.data(), m, rx.data());
+    ranks(y.data(), w.data(), m, ry.data());
+    double a, b, s, t;
+    c.rho = pearson(rx.data(), ry.data(), w.data(), m, a, b, s, t);
+    c.pRho = corrP(c.rho, total);
+    return c;
+}
+
 }  // namespace numos::stats

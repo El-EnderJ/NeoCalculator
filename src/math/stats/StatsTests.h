@@ -47,4 +47,23 @@ struct Homogeneity {
 // groups[i]: the values of group i (any order, frequencies whole).
 Homogeneity homogeneity(const Weighted* const* groups, const size_t* sizes, int k);
 
+// ── Two variables ───────────────────────────────────────────────────────────
+// Pearson's r with r² and the p-value of r = 0 (t with n − 2 df), Spearman's
+// ρ (r of the ranks, ties sharing their average rank) with the same t
+// approximation as scipy.stats.spearmanr, and the covariances s_xy (n − 1)
+// and σ_xy (n). Frequencies count as copies of the pair.
+struct Pair {
+    double x, y, w;
+};
+struct Correlation {
+    bool ok = false;        // at least 2 pairs (covariances)
+    double n = 0;
+    double meanX = 0, meanY = 0;
+    double sxy = NAN, sigmaXY = NAN;
+    bool rOk = false;       // neither variable constant
+    double r = NAN, r2 = NAN, pR = NAN;       // pR needs n ≥ 3
+    double rho = NAN, pRho = NAN;
+};
+Correlation correlate(const Pair* pairs, size_t count);
+
 }  // namespace numos::stats

@@ -637,6 +637,49 @@ void testChecks() {
     const size_t nf[] = {A.size(), flat.size()};
     h = st::homogeneity(gf, nf, 2);
     check(h.ok && !h.bartlettOk, "constant group: Levene only");
+
+    // Correlation: scipy.stats.pearsonr / spearmanr, numpy.cov.
+    struct CCase { const char* name; std::vector<st::Pair> p; double n, r, pR, rho, pRho, sxy, sig; };
+    auto pairs = [](std::initializer_list<double> xs, std::initializer_list<double> ys) {
+        std::vector<st::Pair> v;
+        auto a = xs.begin();
+        for (double yv : ys) v.push_back({*a++, yv, 1});
+        return v;
+    };
+    const CCase cc[] = {
+        {"5 pairs", pairs({1, 2, 3, 4, 5}, {2, 5, 10, 17, 26}), 5, 0.981104910252, 0.00310901310869, 1, 0, 15, 12},
+        {"9 pairs ties", pairs({2, 4, 4, 4, 5, 5, 7, 9, 12.5}, {3, 1, 4, 1, 5, 9, 2, 6, 5}), 9, 0.308070458511,
+         0.419944567977, 0.545109563534, 0.129063822298, 2.5625, 2.27777777778},
+        {"falling", pairs({10, 20, 30, 40, 50, 60}, {60, 52, 41, 40, 22, 10}), 6, -0.979476703786, 0.000627486266716, -1,
+         0, -341, -284.166666667},
+        {"frequencies", {{1, 2, 2}, {2, 1, 1}, {3, 4, 1}, {4, 3, 3}}, 7, 0.636396103068, 0.124374291514, 0.647058823529,
+         0.116208738447, 0.857142857143, 0.734693877551},
+        {"ties both", pairs({1, 2, 2, 3, 4, 4, 4, 5}, {1, 3, 2, 2, 5, 4, 4, 6}), 8, 0.914257827408, 0.00147627935778,
+         0.925626545314, 0.000971960210153, 2.08928571429, 1.828125},
+    };
+    for (const CCase& k : cc) {
+        const st::Correlation c = st::correlate(k.p.data(), k.p.size());
+        char name[80];
+        std::snprintf(name, sizeof name, "correlation %s: n, r, rho", k.name);
+        check(c.ok && c.rOk && c.n == k.n, name);
+        std::snprintf(name, sizeof name, "Pearson r %s", k.name);
+        value(name, c.r, k.r, 1e-10);
+        std::snprintf(name, sizeof name, "Pearson p %s", k.name);
+        value(name, c.pR, k.pR, 1e-8);
+        std::snprintf(name, sizeof name, "Spearman rho %s", k.name);
+        value(name, c.rho, k.rho, 1e-10);
+        std::snprintf(name, sizeof name, "Spearman p %s", k.name);
+        if (k.pRho == 0) check(c.pRho < 1e-10, name);
+        else value(name, c.pRho, k.pRho, 1e-8);
+        std::snprintf(name, sizeof name, "covariances %s", k.name);
+        check(near(c.sxy, k.sxy, 1e-10) && near(c.sigmaXY, k.sig, 1e-10), name);
+    }
+    std::vector<st::Pair> level = pairs({1, 2, 3}, {4, 4, 4});
+    st::Correlation c = st::correlate(level.data(), level.size());
+    check(c.ok && !c.rOk && c.sxy == 0, "constant y: covariance 0, no r");
+    std::vector<st::Pair> two = pairs({1, 2}, {3, 5});
+    c = st::correlate(two.data(), two.size());
+    check(c.rOk && near(c.r, 1) && std::isnan(c.pR), "two pairs: r = 1, no p");
 }
 
 int main() {

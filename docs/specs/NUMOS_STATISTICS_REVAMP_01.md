@@ -277,5 +277,25 @@ p, D and p including n = 3, 5, 11, 12, 30, frequencies, equal values, the
 constant group). Emulator flow `statistics_tests_flow` (30 asserts, with a
 new `stats-note` assertion for the Stats tab's notes).
 
-Next (3C): a second list paired with the values — Pearson r, r², Spearman ρ,
-covariances s_xy and σ_xy — and a scatter plot.
+## 12. Phase 3C results: two variables
+
+The dataset overlay gets a fifth row in the values mode, "Paired with": any
+numeric list of the same store (L1…L20), none by default. A pair is a row
+where both lists hold a value and neither is excluded; its weight is the
+frequency when a frequency list is set.
+
+| Where | Contents |
+|---|---|
+| Stats tab, "Two variables" | pairs, Pearson r, r², p (t with n − 2 df; 0 when abs(r) = 1, none below 3 pairs), Spearman ρ (average ranks) and its p by the same t, covariances s_xy (n − 1) and σ_xy (n). A note points to Regression, which fits models to the same lists. With fewer than 2 pairs, or a list that does not vary, r and ρ are not shown and a note says why. |
+| Graph tab, "Scatter plot" | listed only when a list is paired; the pairs sorted by x then y, nice axes on both, trace with ←→ through every pair ("L1 = x · L2 = y", with "×w" for frequencies), info line "n = … · r = …", header "x L1 · y L2". |
+
+Engine: `correlate()` in `src/math/stats/StatsTests` (weighted Pearson in
+two passes, Spearman on average ranks with weights), 32 more host checks
+against scipy.stats pearsonr/spearmanr and numpy cov (257 in all, including
+constant lists and two pairs).
+
+Checks: emulator flow `statistics_corr_flow` (36 asserts: overlay, every
+value, scatter items and trace, then the same lists in Regression giving 9
+points and the same r²; a constant paired list in Spanish and English, whose
+note must fit one line). Every earlier Statistics and Regression flow still
+passes and the 24 phase 2A–3B screenshots are pixel-identical.

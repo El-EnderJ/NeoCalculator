@@ -137,6 +137,7 @@ private:
     int _valuesList = 0;                // L1
     int _freqList = -1;                 // none
     int _groupList = -1;                // none, else a text list
+    int _pairList = -1;                 // none, else a numeric list paired with the values
     int _group = -1;                    // -1 every group, else a label of _groupList
     int _lowerList = 0, _upperList = 1, _classFreqList = 2;
     double _given[3] = {NAN, NAN, NAN}; // x̄, s, n
@@ -149,6 +150,7 @@ private:
     numos::stats::GroupedSummary _grouped;
     numos::stats::Normality _normal;     // of the values shown (VALUES mode)
     numos::stats::Homogeneity _homog;    // across the groups, when all of them are shown
+    numos::stats::Correlation _corr;     // values against the paired list
     SumStatus _sumStatus = SumStatus::EMPTY;
     int  _skipped = 0, _excluded = 0, _badRow = -1;
     uint32_t _sumRevision = 0;
@@ -162,14 +164,15 @@ private:
     template <typename T> using PsVec = std::vector<T, cas::PSRAMAllocator<T>>;
     PsVec<numos::stats::Weighted> _data;
     PsVec<numos::stats::ClassData> _classes;
+    PsVec<numos::stats::Pair> _pairs;    // (value, paired value, frequency), sorted by value
 
     // ── Graph tab ────────────────────────────────────────────────────────
     // In the order of the graph list; the first six need numbers, the last two a text list.
-    enum class GraphType : uint8_t { HISTOGRAM, BOX, DOT, STEM, OGIVE, QQ, BAR, PIE };
-    static constexpr int NUM_GRAPH_TYPES = 8;
+    enum class GraphType : uint8_t { HISTOGRAM, BOX, DOT, STEM, OGIVE, QQ, SCATTER, BAR, PIE };
+    static constexpr int NUM_GRAPH_TYPES = 9;
     static constexpr int MAX_BOXES = 4;
     enum class GraphStatus : uint8_t { OK, NO_DATA, SUMMARY_ONLY, TOO_MANY_BINS, ALL_BELOW, TOO_MANY_LINES,
-                                       TOO_MANY_VALUES };
+                                       TOO_MANY_VALUES, NO_PAIRS };
     GraphType _graphType = GraphType::HISTOGRAM;
     double _binWidth = NAN, _binStart = NAN;   // NaN: automatic
     bool   _percent = false;                   // histogram / bar heights in %
@@ -222,6 +225,8 @@ private:
     void summarizeValues();
     void summarizeClassRows();
     int  groupList() const;             // _groupList when it is usable, else -1
+    int  pairList() const;              // _pairList when it is usable, else -1
+    int  datasetRows() const { return _mode == Mode::VALUES ? 5 : 4; }
     void changeDatasetField(int dir);
     void commitField();
     struct Line;

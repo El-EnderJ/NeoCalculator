@@ -231,6 +231,12 @@ jobs:
           echo "OK: ${n} Statistics/Regression flows passed (assert-only, NO golden image)."
           python scripts/test-regression-revamp.py --bin "$BIN" --out out/regression-revamp/ci
 
+      # FILMING-PREP-01: defects found by running the 2026-12-17 filming script
+      # through the physical keypad (Grapher x² key, intersection readout,
+      # editing hint, focused Add row; Probability direct digit entry).
+      - name: Filming-script regressions
+        run: python scripts/test-filming-regressions.py --bin .pio/build/emulator_pc/program --out out/filming-regressions
+
       - name: Upload Statistics and Regression flow logs
         if: always()
         uses: actions/upload-artifact@v4

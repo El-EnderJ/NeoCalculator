@@ -1381,6 +1381,35 @@ void StatisticsApp::drawLineRow(lv_layer_t* layer, const Line& l, int X, int y) 
         drawHLine(layer, X + 14 + w, X + 306, y + 10, GRID);
         return;
     }
+    if (l.kind == Line::CELLS_HEAD || l.kind == Line::CELLS) {
+        // A count table row: the cell's name, then three right-aligned columns
+        // (observed, expected, contribution) ending at these x.
+        static constexpr int COL_R[3] = {196, 251, 306};
+        static constexpr int COL_W = 52;
+        const bool head = l.kind == Line::CELLS_HEAD;
+        const lv_font_t* f = head ? prose(10) : label;
+        const int fh = lv_font_get_line_height(f);
+        const int fy = y + (LINE_H - fh) / 2;
+        const std::string name = fitHead(l.label, f, COL_R[0] - COL_W - 14);
+        drawText(layer, name.c_str(), f, head ? MUTED : TEXT, LV_TEXT_ALIGN_LEFT, X + 8, fy, X + COL_R[0] - COL_W - 4,
+                 fy + fh);
+        size_t from = 0;
+        for (int c = 0; c < 3; ++c) {
+            const size_t tab = l.value.find('\t', from);
+            const std::string cell = l.value.substr(from, tab == std::string::npos ? std::string::npos : tab - from);
+            from = tab == std::string::npos ? l.value.size() : tab + 1;
+            if (cell.empty()) continue;
+            std::string text = cell;
+            if (!head) {
+                const double v = std::strtod(cell.c_str(), nullptr);
+                text = fitNumber(v, 6, f, COL_W);
+            }
+            drawText(layer, text.c_str(), f, head ? MUTED : (c == 0 ? TEXT : MUTED), LV_TEXT_ALIGN_RIGHT,
+                     X + COL_R[c] - COL_W, fy, X + COL_R[c], fy + fh);
+        }
+        if (head) drawHLine(layer, X + 8, X + 306, y + LINE_H - 1, GRID);
+        return;
+    }
     if (l.kind != Line::VALUE) {
         drawText(layer, l.label.c_str(), label, l.kind == Line::WARNING ? WARN_TEXT : MUTED, LV_TEXT_ALIGN_LEFT,
                  X + 8, ly, X + 306, ly + 2 * labelLh);

@@ -18,7 +18,10 @@
 // Welch), paired data, one or two proportions, a variance (χ²) and two
 // variances (F). The numbers come from the shared lists or are typed; the
 // result shows the sampling distribution with the p-value shaded and the
-// critical values dashed. Engine: src/math/stats/StatsInference.
+// critical values dashed. Phase 4B adds the count tests: χ² goodness of fit,
+// χ² independence and homogeneity of a two-way table (from two text lists,
+// count lists or a typed 2 × 2) and Fisher's exact test, with the observed
+// and expected count of every cell. Engine: src/math/stats/StatsInference.
 
 #include "StatisticsApp.h"
 #include "StatisticsUi.h"
@@ -42,8 +45,10 @@ namespace {
 
 enum TStr : int {
     T_NAME_Z1, T_NAME_T1, T_NAME_Z2, T_NAME_T2, T_NAME_PAIRED, T_NAME_PROP1, T_NAME_PROP2, T_NAME_VAR1, T_NAME_VAR2,
+    T_NAME_GOF, T_NAME_INDEP, T_NAME_HOMOG, T_NAME_FISHER,
     T_DESC_Z1, T_DESC_T1, T_DESC_Z2, T_DESC_T2, T_DESC_PAIRED, T_DESC_PROP1, T_DESC_PROP2, T_DESC_VAR1, T_DESC_VAR2,
-    T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_LIST_TITLE, T_INPUTS_TITLE,
+    T_DESC_GOF, T_DESC_INDEP, T_DESC_HOMOG, T_DESC_FISHER,
+    T_HEAD_MEANS, T_HEAD_PROPS, T_HEAD_VARS, T_HEAD_COUNTS, T_LIST_TITLE, T_INPUTS_TITLE,
     T_F_DATA, T_LISTS, T_SUMMARY, T_F_SAMPLE, T_F_FREQ, T_F_MEAN, T_F_SD, T_F_N, T_F_SIGMA, T_F_X, T_F_H0, T_F_H1,
     T_F_VARIANCES, T_UNEQUAL, T_EQUAL, T_F_ALPHA, T_NONE, T_EXPLAIN_PAIRED, T_EXPLAIN_PROP,
     T_STATISTIC, T_DF, T_DF_SYM, T_P, T_REJECT, T_KEEP, T_INTERVAL, T_BOUND_LOW, T_BOUND_HIGH, T_LOWER, T_UPPER,
@@ -53,6 +58,13 @@ enum TStr : int {
     T_E_TEXT_LIST, T_E_FEW, T_E_FEW_N, T_E_BAD_FREQ, T_E_NEED_NUMBERS, T_E_NO_SPREAD, T_E_BAD_COUNTS, T_E_BAD_P0,
     T_E_BAD_SIGMA, T_E_BAD_ALPHA, T_E_NO_PAIRS, T_E_NO_RESULT,
     T_HINT_TESTS, T_HINT_LIST, T_HINT_INPUTS, T_HINT_INPUTS_NUMBER,
+    // Count tests (phase 4B).
+    T_F_OBS, T_F_EXPECTED, T_EQUAL_COUNTS, T_F_NAMES, T_F_TABLE, T_TEXT_LISTS, T_COUNT_LISTS, T_TYPED, T_F_ROWS,
+    T_F_COLS, T_F_FIRST_COL, T_F_LAST_COL, T_CELL_RC, T_ROW_N, T_ROW_LIST, T_EXPLAIN_GOF, T_EXPLAIN_GOF_TEXT,
+    T_EXPLAIN_TEXT, T_EXPLAIN_COUNTS, T_EXPLAIN_TYPED, T_H0_GOF, T_H0_INDEP, T_H0_HOMOG, T_ODDS_RATIO,
+    T_TOTAL, T_CATS_HEAD, T_TABLE_HEAD, T_CELL, T_SMALL_E_ONE, T_SMALL_E_MANY, T_TRY_FISHER, T_MORE_CELLS,
+    T_E_NEED_LABELS, T_E_SAME_LIST, T_E_BLANK_CELL, T_E_BAD_COUNT, T_E_BAD_EXPECTED, T_E_FEW_CATS, T_E_SMALL_TABLE,
+    T_E_EMPTY_LINE, T_E_NOT_2X2, T_E_TOO_BIG, T_E_BAD_CELLS, T_HINT_TESTS_COUNTS,
     T_COUNT
 };
 
@@ -67,6 +79,10 @@ const TText TT[T_COUNT] = {
     {"2-proportion z", "z de 2 proporciones"},
     {"\xCF\x87\xC2\xB2 variance", "\xCF\x87\xC2\xB2 de varianza"},
     {"2-sample F", "F de 2 varianzas"},
+    {"\xCF\x87\xC2\xB2 goodness of fit", "\xCF\x87\xC2\xB2 de bondad de ajuste"},
+    {"\xCF\x87\xC2\xB2 independence", "\xCF\x87\xC2\xB2 de independencia"},
+    {"\xCF\x87\xC2\xB2 homogeneity", "\xCF\x87\xC2\xB2 de homogeneidad"},
+    {"Fisher exact", "Exacta de Fisher"},
     {"a mean, \xCF\x83 known", "una media, \xCF\x83 conocida"},
     {"a mean", "una media"},
     {"two means, \xCF\x83 known", "dos medias, \xCF\x83 conocidas"},
@@ -76,9 +92,14 @@ const TText TT[T_COUNT] = {
     {"two proportions", "dos proporciones"},
     {"a variance", "una varianza"},
     {"two variances", "dos varianzas"},
+    {"counts vs expected", "recuentos vs. esperados"},
+    {"two-way table", "tabla de doble entrada"},
+    {"same shares in groups", "mismo reparto por grupos"},
+    {"2 \xC3\x97 2 table", "tabla 2 \xC3\x97 2"},
     {"Means", "Medias"},
     {"Proportions", "Proporciones"},
     {"Variances", "Varianzas"},
+    {"Counts", "Recuentos"},
     {"Test", "Prueba"},
     {"%s  \xC2\xB7  inputs", "%s  \xC2\xB7  datos"},
     {"Data", "Datos"},
@@ -147,6 +168,50 @@ const TText TT[T_COUNT] = {
     {"\xE2\x86\x91\xE2\x86\x93 Choose   EXE Inputs   BACK Close", "\xE2\x86\x91\xE2\x86\x93 Elegir   EXE Datos   BACK Cerrar"},
     {"\xE2\x86\x91\xE2\x86\x93 Field   \xE2\x86\x90\xE2\x86\x92 Change   EXE Done", "\xE2\x86\x91\xE2\x86\x93 Campo   \xE2\x86\x90\xE2\x86\x92 Cambiar   EXE Listo"},
     {"\xE2\x86\x91\xE2\x86\x93 Field   0-9 Type   AC Clear   EXE Done", "\xE2\x86\x91\xE2\x86\x93 Campo   0-9 Escribir   AC Borrar   EXE Listo"},
+    {"Observed", "Observados"},
+    {"Expected", "Esperados"},
+    {"equal", "iguales"},
+    {"Names", "Nombres"},
+    {"Table from", "Tabla desde"},
+    {"Text lists", "Listas de texto"},
+    {"Count lists", "Listas de recuentos"},
+    {"Typed 2 \xC3\x97 2", "2 \xC3\x97 2 escrita"},
+    {"Rows", "Filas"},
+    {"Columns", "Columnas"},
+    {"First column", "Primera columna"},
+    {"Last column", "\xC3\x9Altima columna"},
+    {"Row %d \xC2\xB7 column %d", "Fila %d \xC2\xB7 columna %d"},
+    {"Row %d", "Fila %d"},
+    {"Row %d \xC2\xB7 %s", "Fila %d \xC2\xB7 %s"},
+    {"One count per row; expected: equal, or a list (scaled to the total).", "Un recuento por fila; esperados: iguales, o una lista (escalada al total)."},
+    {"The labels of a text list are counted; expected: row k for label k.", "Se cuentan las etiquetas de una lista de texto; esperado: fila k para la etiqueta k."},
+    {"One row per observation, with a label in each list.", "Una fila por observaci\xC3\xB3n, con una etiqueta en cada lista."},
+    {"Each list is a column of counts, each row a row of the table.", "Cada lista es una columna de recuentos y cada fila, una fila de la tabla."},
+    {"A 2 \xC3\x97 2 table of whole counts.", "Una tabla 2 \xC3\x97 2 de recuentos enteros."},
+    {"H\xE2\x82\x80: the data fit the expected counts.", "H\xE2\x82\x80: los datos se ajustan a lo esperado."},
+    {"H\xE2\x82\x80: rows and columns are independent.", "H\xE2\x82\x80: filas y columnas son independientes."},
+    {"H\xE2\x82\x80: every row has the same distribution.", "H\xE2\x82\x80: las filas tienen el mismo reparto."},
+    {"Odds ratio", "Raz\xC3\xB3n de odds"},
+    {"Total", "Total"},
+    {"Categories  \xC2\xB7  %d", "Categor\xC3\xAD" "as  \xC2\xB7  %d"},
+    {"Table  \xC2\xB7  %d \xC3\x97 %d", "Tabla  \xC2\xB7  %d \xC3\x97 %d"},
+    {"Cell", "Celda"},
+    {"1 expected count is below 5.", "1 recuento esperado es menor que 5."},
+    {"%d expected counts are below 5.", "%d recuentos esperados son menores que 5."},
+    {"Small counts in a 2 \xC3\x97 2 table: try Fisher exact.", "Recuentos peque\xC3\xB1os en 2 \xC3\x97 2: prueba la exacta de Fisher."},
+    {"%d more cells not shown.", "%d celdas m\xC3\xA1s sin mostrar."},
+    {"%s holds numbers, not labels.", "%s contiene n\xC3\xBAmeros, no etiquetas."},
+    {"Rows and columns need two different lists.", "Filas y columnas necesitan dos listas distintas."},
+    {"Row %d of %s is blank.", "La fila %d de %s est\xC3\xA1 vac\xC3\xAD" "a."},
+    {"Row %d of %s: not a whole count.", "Fila %d de %s: no es un recuento entero."},
+    {"Row %d of %s: expected must be above 0.", "Fila %d de %s: el esperado debe ser mayor que 0."},
+    {"At least 2 categories are needed.", "Hacen falta al menos 2 categor\xC3\xAD" "as."},
+    {"The table needs 2 rows and 2 columns at least.", "La tabla necesita al menos 2 filas y 2 columnas."},
+    {"A row or column of the table is all zeros.", "Una fila o columna de la tabla es todo ceros."},
+    {"Fisher needs a 2 \xC3\x97 2 table (this is %d \xC3\x97 %d).", "Fisher necesita una tabla 2 \xC3\x97 2 (esta es %d \xC3\x97 %d)."},
+    {"Too many cells (400 at most).", "Demasiadas celdas (400 como m\xC3\xA1ximo)."},
+    {"Counts must be whole numbers, 0 or more.", "Los recuentos deben ser enteros, 0 o m\xC3\xA1s."},
+    {"\xE2\x86\x91\xE2\x86\x93 Scroll   EXE Tests   TOOLS Inputs", "\xE2\x86\x91\xE2\x86\x93 Desplazar   EXE Pruebas   TOOLS Datos"},
 };
 
 const char* tt(TStr s) { return spanish() ? TT[s].es : TT[s].en; }
@@ -166,6 +231,12 @@ std::string ttf(TStr s, int n, const std::string& a) {
     return buf;
 }
 
+std::string ttf2(TStr s, int a, int b) {
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), tt(s), a, b);
+    return buf;
+}
+
 #define SUB1 "\xE2\x82\x81"
 #define SUB2 "\xE2\x82\x82"
 #define ARROWS(v) ("\xE2\x97\x82  " + std::string(v) + "  \xE2\x96\xB8")
@@ -173,20 +244,29 @@ std::string ttf(TStr s, int n, const std::string& a) {
 // Why a test cannot run (StatisticsApp::_testError).
 enum TestError : int {
     E_NONE, E_TEXT_LIST, E_FEW, E_FEW_N, E_BAD_FREQ, E_NEED_NUMBERS, E_NO_SPREAD, E_BAD_COUNTS, E_BAD_P0,
-    E_BAD_SIGMA, E_BAD_ALPHA, E_NO_PAIRS, E_NO_RESULT
+    E_BAD_SIGMA, E_BAD_ALPHA, E_NO_PAIRS, E_NO_RESULT,
+    E_NEED_LABELS, E_SAME_LIST, E_BLANK_CELL, E_BAD_COUNT, E_BAD_EXPECTED, E_FEW_CATS, E_SMALL_TABLE, E_EMPTY_LINE,
+    E_NOT_2X2, E_TOO_BIG, E_BAD_CELLS
 };
 const char* const ERROR_KEYS[] = {"none",      "text",       "few",    "few",       "bad-frequency", "need-numbers",
                                   "no-spread", "bad-counts", "bad-p0", "bad-sigma", "bad-alpha",     "no-pairs",
-                                  "no-result"};
+                                  "no-result",  "need-labels", "same-list", "blank-cell", "bad-count",
+                                  "bad-expected", "few-categories", "small-table", "empty-line", "not-2x2",
+                                  "too-big",    "bad-cells"};
 
-// By StatisticsApp::TestKind (Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2).
-const char* const TEST_KEYS[] = {"z1", "t1", "z2", "t2", "paired", "prop1", "prop2", "var1", "var2"};
-const char* const STAT_SYMBOLS[] = {"z", "t", "z", "t", "t", "z", "z", "\xCF\x87\xC2\xB2", "F"};
+// By StatisticsApp::TestKind (Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2,
+// GOF, INDEP, HOMOG, FISHER).
+const char* const TEST_KEYS[] = {"z1",    "t1",   "z2",  "t2",    "paired", "prop1", "prop2",
+                                 "var1",  "var2", "gof", "indep", "homog",  "fisher"};
+const char* const STAT_SYMBOLS[] = {"z", "t", "z", "t", "t", "z", "z", "\xCF\x87\xC2\xB2", "F",
+                                    "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "\xCF\x87\xC2\xB2", "OR"};
 // What the interval is for.
 const char* const PARAMS[] = {"\xCE\xBC", "\xCE\xBC", "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" SUB1 " \xE2\x88\x92 \xCE\xBC" SUB2, "\xCE\xBC" "d", "p",
-                              "p" SUB1 " \xE2\x88\x92 p" SUB2, "\xCF\x83\xC2\xB2", "\xCF\x83" SUB1 "\xC2\xB2/\xCF\x83" SUB2 "\xC2\xB2"};
+                              "p" SUB1 " \xE2\x88\x92 p" SUB2, "\xCF\x83\xC2\xB2", "\xCF\x83" SUB1 "\xC2\xB2/\xCF\x83" SUB2 "\xC2\xB2",
+                              "", "", "", ""};
 // The parameter in H0 / H1: one sample against a number, two samples against each other.
-const char* const H_ONE[] = {"\xCE\xBC", "\xCE\xBC", nullptr, nullptr, "\xCE\xBC" "d", "p", nullptr, "\xCF\x83", nullptr};
+const char* const H_ONE[] = {"\xCE\xBC", "\xCE\xBC", nullptr, nullptr, "\xCE\xBC" "d", "p", nullptr, "\xCF\x83", nullptr,
+                             nullptr, nullptr, nullptr, "OR"};
 const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"\xCE\xBC" SUB1, "\xCE\xBC" SUB2},
@@ -195,12 +275,18 @@ const char* const H_TWO[][2] = {{"", ""},
                                 {"", ""},
                                 {"p" SUB1, "p" SUB2},
                                 {"", ""},
-                                {"\xCF\x83" SUB1, "\xCF\x83" SUB2}};
+                                {"\xCF\x83" SUB1, "\xCF\x83" SUB2},
+                                {"", ""},
+                                {"", ""},
+                                {"", ""},
+                                {"", ""}};
 
 // By StatisticsApp::TestField.
 const char* const FIELD_KEYS[] = {"source", "list1",   "freq1",  "list2",  "freq2",  "mean1",  "sd1",  "n1",
                                   "mean2",  "sd2",     "n2",     "sigma1", "sigma2", "x1",     "trials1",
-                                  "x2",     "trials2", "mu0",    "p0",     "sigma0", "pooled", "tail", "alpha"};
+                                  "x2",     "trials2", "mu0",    "p0",     "sigma0", "pooled", "tail", "alpha",
+                                  "obs",    "expected", "cats",  "table",  "rowvar", "colvar", "tfreq", "from",
+                                  "to",     "a",       "b",      "c",      "d"};
 
 // "μ ≠ 5", "μ₁ = μ₂": H0 (alternative false) or H1 for tail 0 (≠), 1 (<), 2 (>).
 std::string hypothesis(int test, int tail, double value, bool alternative) {
@@ -214,7 +300,8 @@ std::string pText(double p) { return p < 1e-10 ? std::string("< 1e-10") : fmt(p,
 // The test list: headings and tests, in this order.
 struct PickRow { int heading; int test; };
 const PickRow PICK_ROWS[] = {{T_HEAD_MEANS, -1}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 3}, {-1, 4},
-                             {T_HEAD_PROPS, -1}, {-1, 5}, {-1, 6}, {T_HEAD_VARS, -1}, {-1, 7}, {-1, 8}};
+                             {T_HEAD_PROPS, -1}, {-1, 5}, {-1, 6}, {T_HEAD_VARS, -1}, {-1, 7}, {-1, 8},
+                             {T_HEAD_COUNTS, -1}, {-1, 9}, {-1, 10}, {-1, 11}, {-1, 12}};
 constexpr int NUM_PICK_ROWS = sizeof(PICK_ROWS) / sizeof(PICK_ROWS[0]);
 constexpr int PICK_PITCH = ITEM_H + 1;
 constexpr int PICK_VISIBLE = (CONTENT_H - ITEM_Y0) / PICK_PITCH;     // 7
@@ -244,6 +331,10 @@ constexpr int RESULTS_H = CONTENT_H - STATS_HEAD_H - 1;
 constexpr uint32_t SHADE = 0xFFCC80;
 constexpr uint32_t CURVE_INK = 0xB33F00;
 
+// Count tables: at most this many cells, and this many cell lines shown.
+constexpr int MAX_CELLS = 400;
+constexpr int MAX_CELL_LINES = 30;
+
 // The first item (0 the curve, k the result line k − 1) from which the rest fits.
 int resultsMaxTop(int lines, bool curve) {
     const int items = lines + (curve ? 1 : 0);
@@ -263,7 +354,9 @@ int resultsMaxTop(int lines, bool curve) {
 // Inputs
 // ════════════════════════════════════════════════════════════════════════════
 
-bool StatisticsApp::testNumberField(TestField f) { return (f >= TF_MEAN1 && f <= TF_SIGMA0) || f == TF_ALPHA; }
+bool StatisticsApp::testNumberField(TestField f) {
+    return (f >= TF_MEAN1 && f <= TF_SIGMA0) || f == TF_ALPHA || (f >= TF_CA && f <= TF_CD);
+}
 
 double StatisticsApp::testDefault(TestField f) {
     switch (f) {
@@ -284,6 +377,12 @@ bool StatisticsApp::testTwoSamples() const {
     }
 }
 
+bool StatisticsApp::testCounts() const {
+    return _test == TestKind::GOF || _test == TestKind::INDEP || _test == TestKind::HOMOG || _test == TestKind::FISHER;
+}
+
+bool StatisticsApp::testCurve() const { return _testError == E_NONE && _test != TestKind::FISHER; }
+
 bool StatisticsApp::testUsesLists() const {
     if (_test == TestKind::PAIRED) return true;
     if (_test == TestKind::PROP1 || _test == TestKind::PROP2) return false;
@@ -299,6 +398,18 @@ int StatisticsApp::testFields(TestField* out) const {
         case TestKind::PAIRED: add(TF_LIST1); add(TF_LIST2); add(TF_MU0); break;
         case TestKind::PROP1: add(TF_X1); add(TF_TRIALS1); add(TF_P0); break;
         case TestKind::PROP2: add(TF_X1); add(TF_TRIALS1); add(TF_X2); add(TF_TRIALS2); break;
+        case TestKind::GOF:
+            add(TF_OBS); add(TF_EXPECTED);
+            if (ListStore::instance().kind(_gofObs) != ListKind::Categorical) add(TF_CATS);
+            add(TF_ALPHA);
+            return n;
+        case TestKind::INDEP: case TestKind::HOMOG: case TestKind::FISHER:
+            add(TF_TABLE);
+            if (_tableSource == 0) { add(TF_ROWVAR); add(TF_COLVAR); add(TF_TFREQ); }
+            else if (_tableSource == 1) { add(TF_FROM); add(TF_TO); }
+            else { add(TF_CA); add(TF_CB); add(TF_CC); add(TF_CD); }
+            if (_test != TestKind::FISHER) { add(TF_ALPHA); return n; }
+            break;
         default: {
             add(TF_SOURCE);
             if (!_testSummary) {
@@ -391,6 +502,20 @@ void StatisticsApp::ensureTests() {
             }
         }
         _testList[1] = second;
+        // Count tests: the first numeric lists and the first text lists.
+        int texts[2] = {-1, -1}, nums[2] = {-1, -1};
+        for (int l = 0; l < ListStore::kMaxLists; ++l) {
+            int* slot = numeric(l) ? nums : texts;
+            if (slot[0] < 0) slot[0] = l;
+            else if (slot[1] < 0 && s.rows(l) > 0) slot[1] = l;
+        }
+        _gofObs = first;
+        _gofCats = -1;
+        _rowVar = texts[0] >= 0 ? texts[0] : 0;
+        _colVar = texts[1] >= 0 ? texts[1] : (_rowVar + 1) % ListStore::kMaxLists;
+        _tableSource = texts[0] >= 0 && texts[1] >= 0 ? 0 : 1;
+        _tableFrom = first;
+        _tableTo = second;
     }
     if (!_testDirty && _testRevision == s.revision()) return;
     _testDirty = false;
@@ -399,6 +524,7 @@ void StatisticsApp::ensureTests() {
     _sample[0] = _sample[1] = TestSample();
     _testError = E_NONE;
     _testErrorRow = _testErrorList = -1;
+    if (testCounts()) { ensureCountTest(); return; }
     auto fail = [&](int e, int list = -1) { _testError = e; _testErrorList = list; };
     auto num = [&](TestField f) { return _testNum[f]; };
     const bool two = testTwoSamples();
@@ -516,12 +642,197 @@ void StatisticsApp::ensureTests() {
     if (!_inf.ok) fail(E_NO_RESULT);
 }
 
+// The count tests: build the table (or the categories), then the engine.
+void StatisticsApp::ensureCountTest() {
+    const ListStore& s = ListStore::instance();
+    auto numeric = [&](int l) { return s.kind(l) == ListKind::Numeric; };
+    auto text = [&](int l) { return s.kind(l) == ListKind::Categorical; };
+    auto fail = [&](int e, int list = -1, int row = -1) {
+        _testError = e;
+        _testErrorList = list;
+        _testErrorRow = row;
+    };
+    auto whole = [](double v) { return v >= 0.0 && v == std::floor(v) && v <= 1e9; };
+    _cellObs.clear();
+    _cellExp.clear();
+    _cellContrib.clear();
+    _rowIds.clear();
+    _colIds.clear();
+    _tableRows = _tableCols = 0;
+    TestSample& tot = _sample[0];
+    const double alpha = _testNum[TF_ALPHA];
+    if (!std::isfinite(alpha)) { fail(E_NEED_NUMBERS); return; }
+    if (!(alpha > 0.0 && alpha < 1.0)) { fail(E_BAD_ALPHA); return; }
+
+    // ── Goodness of fit ──────────────────────────────────────────────────
+    if (_test == TestKind::GOF) {
+        const int obs = _gofObs, exp = _gofExp;
+        if (exp >= 0 && !numeric(exp)) { fail(E_TEXT_LIST, exp); return; }
+        PsVec<double> weights;
+        if (text(obs)) {   // a list of labels: count them
+            const int k = s.labelCount(obs);
+            _cellObs.assign(k, 0.0);
+            for (int r = 0; r < s.rows(obs); ++r) {
+                if (!s.has(obs, r)) { ++tot.skipped; continue; }
+                if (s.muted(obs, r)) { ++tot.excluded; continue; }
+                const int li = static_cast<int>(s.value(obs, r));
+                if (li >= 0 && li < k) _cellObs[li] += 1.0;
+            }
+            for (int i = 0; i < k; ++i) _rowIds.push_back(static_cast<int16_t>(i));
+            if (exp >= 0 && k >= 2) {
+                for (int i = 0; i < k; ++i) {
+                    const double v = s.has(exp, i) ? s.value(exp, i) : NAN;
+                    if (!(v > 0.0) || !std::isfinite(v)) { fail(E_BAD_EXPECTED, exp, i); return; }
+                    weights.push_back(v);
+                }
+            }
+        } else {
+            const int rows = std::max(s.rows(obs), exp >= 0 ? s.rows(exp) : 0);
+            for (int r = 0; r < rows; ++r) {
+                if (!s.has(obs, r) || (exp >= 0 && !s.has(exp, r))) { ++tot.skipped; continue; }
+                if (s.muted(obs, r) || (exp >= 0 && s.muted(exp, r))) { ++tot.excluded; continue; }
+                const double o = s.value(obs, r);
+                if (!whole(o)) { fail(E_BAD_COUNT, obs, r); return; }
+                if (exp >= 0) {
+                    const double e = s.value(exp, r);
+                    if (!(e > 0.0) || !std::isfinite(e)) { fail(E_BAD_EXPECTED, exp, r); return; }
+                    weights.push_back(e);
+                }
+                if (static_cast<int>(_cellObs.size()) >= MAX_CELLS) { fail(E_TOO_BIG); return; }
+                _cellObs.push_back(o);
+                _rowIds.push_back(static_cast<int16_t>(r));
+            }
+        }
+        const int k = static_cast<int>(_cellObs.size());
+        if (k < 2) { fail(E_FEW_CATS); return; }
+        for (double o : _cellObs) tot.n += o;
+        _tableRows = k;
+        _tableCols = 1;
+        _cellExp.assign(k, NAN);
+        _cellContrib.assign(k, NAN);
+        _inf = st::chi2Fit(_cellObs.data(), weights.empty() ? nullptr : weights.data(), k, alpha, _cellExp.data(),
+                           _cellContrib.data());
+        if (!_inf.ok) fail(E_NO_RESULT);
+        return;
+    }
+
+    // ── A two-way table ──────────────────────────────────────────────────
+    if (_tableSource == 2) {   // typed 2 × 2
+        const TestField f[4] = {TF_CA, TF_CB, TF_CC, TF_CD};
+        for (TestField k : f) if (!std::isfinite(_testNum[k])) { fail(E_NEED_NUMBERS); return; }
+        for (TestField k : f) if (!whole(_testNum[k])) { fail(E_BAD_CELLS); return; }
+        for (TestField k : f) _cellObs.push_back(_testNum[k]);
+        _rowIds = {0, 1};
+        _colIds = {0, 1};
+    } else if (_tableSource == 0) {   // two text lists, one observation per row
+        const int rv = _rowVar, cv = _colVar, fq = _tableFreq;
+        if (!text(rv)) { fail(E_NEED_LABELS, rv); return; }
+        if (!text(cv)) { fail(E_NEED_LABELS, cv); return; }
+        if (rv == cv) { fail(E_SAME_LIST); return; }
+        if (fq >= 0 && !numeric(fq)) { fail(E_TEXT_LIST, fq); return; }
+        const int R = s.labelCount(rv), C = s.labelCount(cv);
+        PsVec<double> full(static_cast<size_t>(R) * C, 0.0);
+        const int rows = std::max({s.rows(rv), s.rows(cv), fq >= 0 ? s.rows(fq) : 0});
+        for (int r = 0; r < rows; ++r) {
+            if (!s.has(rv, r) || !s.has(cv, r) || (fq >= 0 && !s.has(fq, r))) { ++tot.skipped; continue; }
+            if (s.muted(rv, r) || s.muted(cv, r) || (fq >= 0 && s.muted(fq, r))) { ++tot.excluded; continue; }
+            const double w = fq >= 0 ? s.value(fq, r) : 1.0;
+            if (!whole(w)) { fail(E_BAD_FREQ, fq, r); return; }
+            const int ri = static_cast<int>(s.value(rv, r)), ci = static_cast<int>(s.value(cv, r));
+            if (ri < 0 || ri >= R || ci < 0 || ci >= C) continue;
+            full[static_cast<size_t>(ri) * C + ci] += w;
+        }
+        // Labels nobody has are left out of the table.
+        for (int i = 0; i < R; ++i) {
+            double t = 0;
+            for (int j = 0; j < C; ++j) t += full[static_cast<size_t>(i) * C + j];
+            if (t > 0) _rowIds.push_back(static_cast<int16_t>(i));
+        }
+        for (int j = 0; j < C; ++j) {
+            double t = 0;
+            for (int i = 0; i < R; ++i) t += full[static_cast<size_t>(i) * C + j];
+            if (t > 0) _colIds.push_back(static_cast<int16_t>(j));
+        }
+        for (int16_t i : _rowIds)
+            for (int16_t j : _colIds) _cellObs.push_back(full[static_cast<size_t>(i) * C + j]);
+    } else {   // count lists: one list per column
+        const int lo = std::min(_tableFrom, _tableTo), hi = std::max(_tableFrom, _tableTo);
+        for (int l = lo; l <= hi; ++l) if (!numeric(l)) { fail(E_TEXT_LIST, l); return; }
+        const int C = hi - lo + 1;
+        if (C < 2) { fail(E_SMALL_TABLE); return; }
+        int rows = 0;
+        for (int l = lo; l <= hi; ++l) rows = std::max(rows, s.rows(l));
+        for (int r = 0; r < rows; ++r) {
+            int blank = -1, filled = 0;
+            bool muted = false;
+            for (int l = lo; l <= hi; ++l) {
+                if (!s.has(l, r)) { if (blank < 0) blank = l; continue; }
+                ++filled;
+                muted = muted || s.muted(l, r);
+            }
+            if (filled == 0) { ++tot.skipped; continue; }
+            if (blank >= 0) { fail(E_BLANK_CELL, blank, r); return; }
+            if (muted) { ++tot.excluded; continue; }
+            for (int l = lo; l <= hi; ++l)
+                if (!whole(s.value(l, r))) { fail(E_BAD_COUNT, l, r); return; }
+            if (static_cast<int>(_cellObs.size()) + C > MAX_CELLS) { fail(E_TOO_BIG); return; }
+            for (int l = lo; l <= hi; ++l) _cellObs.push_back(s.value(l, r));
+            _rowIds.push_back(static_cast<int16_t>(r));
+        }
+        for (int l = lo; l <= hi; ++l) _colIds.push_back(static_cast<int16_t>(l));
+    }
+    const int R = static_cast<int>(_rowIds.size()), C = static_cast<int>(_colIds.size());
+    _tableRows = R;
+    _tableCols = C;
+    for (double o : _cellObs) tot.n += o;
+    if (R < 2 || C < 2) { fail(E_SMALL_TABLE); return; }
+    // Expected counts R_i·C_j/N (shown for Fisher too).
+    std::vector<double> rowSum(R, 0.0), colSum(C, 0.0);
+    for (int i = 0; i < R; ++i)
+        for (int j = 0; j < C; ++j) {
+            rowSum[i] += _cellObs[i * C + j];
+            colSum[j] += _cellObs[i * C + j];
+        }
+    _cellExp.assign(R * C, NAN);
+    _cellContrib.assign(R * C, NAN);
+    if (_test == TestKind::FISHER) {
+        if (R != 2 || C != 2) { fail(E_NOT_2X2); _testErrorRow = R; _testErrorCols = C; return; }
+        if (tot.n > 0)
+            for (int i = 0; i < 4; ++i) _cellExp[i] = rowSum[i / 2] * colSum[i % 2] / tot.n;
+        _inf = st::fisherExact(_cellObs[0], _cellObs[1], _cellObs[2], _cellObs[3], _testTail, alpha);
+    } else {
+        for (double v : rowSum) if (!(v > 0)) { fail(E_EMPTY_LINE); return; }
+        for (double v : colSum) if (!(v > 0)) { fail(E_EMPTY_LINE); return; }
+        _inf = st::chi2Table(_cellObs.data(), R, C, alpha, _cellExp.data(), _cellContrib.data());
+    }
+    if (!_inf.ok) fail(E_NO_RESULT);
+}
+
+// "Group A · Yes", "Row 3 · L2", "Row 1 · column 2": the name of cell i.
+std::string StatisticsApp::cellLabel(int i) const {
+    const ListStore& s = ListStore::instance();
+    if (_test == TestKind::GOF) {
+        const int id = _rowIds[i];
+        if (s.kind(_gofObs) == ListKind::Categorical) return s.label(_gofObs, id);
+        if (_gofCats >= 0 && s.kind(_gofCats) == ListKind::Categorical && s.has(_gofCats, id))
+            return s.label(_gofCats, static_cast<int>(s.value(_gofCats, id)));
+        return ttf(T_ROW_N, id + 1, "");
+    }
+    const int ri = _rowIds[i / _tableCols], ci = _colIds[i % _tableCols];
+    switch (_tableSource) {
+        case 0: return std::string(s.label(_rowVar, ri)) + " \xC2\xB7 " + s.label(_colVar, ci);
+        case 1: return ttf(T_ROW_LIST, ri + 1, s.name(ci));
+        default: return ttf2(T_CELL_RC, ri + 1, ci + 1);
+    }
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Result lines
 // ════════════════════════════════════════════════════════════════════════════
 
 int StatisticsApp::buildTestLines(Line* out, int max) {
     ensureTests();
+    if (testCounts()) return buildCountLines(out, max);
     const ListStore& s = ListStore::instance();
     int n = 0;
     auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
@@ -655,6 +966,130 @@ int StatisticsApp::buildTestLines(Line* out, int max) {
     return n;
 }
 
+// The count tests: H0, the statistic (χ²) or the odds ratio (Fisher), p, the
+// decision, warnings about small expected counts, then one line per cell.
+int StatisticsApp::buildCountLines(Line* out, int max) {
+    const ListStore& s = ListStore::instance();
+    int n = 0;
+    auto add = [&](const Line& l) { if (n < max) out[n++] = l; };
+    auto note = [&](const std::string& t, Line::Kind k) { Line l; l.kind = k; l.label = t; add(l); };
+    auto value = [&](const char* key, const std::string& label, const std::string& symbol, double v) {
+        Line l;
+        l.key = key;
+        l.label = label;
+        l.symbol = symbol;
+        l.number = v;
+        add(l);
+    };
+    const bool fisher = _test == TestKind::FISHER;
+    // Rows left out of the table, named by the lists they come from.
+    auto leftOut = [&]() {
+        const int k = _sample[0].skipped + _sample[0].excluded;
+        if (k == 0) return;
+        std::string name;
+        if (_test == TestKind::GOF) name = s.name(_gofObs);
+        else if (_tableSource == 0) name = std::string(s.name(_rowVar)) + ", " + s.name(_colVar);
+        else if (_tableSource == 1)
+            name = std::string(s.name(std::min(_tableFrom, _tableTo))) + "\xE2\x80\x93" + s.name(std::max(_tableFrom, _tableTo));
+        else return;
+        note(k == 1 ? ttf(T_LEFT_OUT_ONE, name) : ttf(T_LEFT_OUT_MANY, name, k), Line::NOTE);
+    };
+
+    if (_testError != E_NONE) {
+        const std::string list = _testErrorList >= 0 ? std::string(s.name(_testErrorList)) : std::string();
+        const int row = _testErrorRow + 1;
+        switch (_testError) {
+            case E_TEXT_LIST: note(ttf(T_E_TEXT_LIST, list), Line::WARNING); break;
+            case E_BAD_FREQ: note(ttf(T_E_BAD_FREQ, row, list), Line::WARNING); break;
+            case E_NEED_NUMBERS: note(tt(T_E_NEED_NUMBERS), Line::NOTE); break;
+            case E_BAD_ALPHA: note(tt(T_E_BAD_ALPHA), Line::WARNING); break;
+            case E_NEED_LABELS: note(ttf(T_E_NEED_LABELS, list), Line::WARNING); break;
+            case E_SAME_LIST: note(tt(T_E_SAME_LIST), Line::WARNING); break;
+            case E_BLANK_CELL: note(ttf(T_E_BLANK_CELL, row, list), Line::WARNING); break;
+            case E_BAD_COUNT: note(ttf(T_E_BAD_COUNT, row, list), Line::WARNING); break;
+            case E_BAD_EXPECTED: note(ttf(T_E_BAD_EXPECTED, row, list), Line::WARNING); break;
+            case E_FEW_CATS: note(tt(T_E_FEW_CATS), Line::WARNING); break;
+            case E_SMALL_TABLE: note(tt(T_E_SMALL_TABLE), Line::WARNING); break;
+            case E_EMPTY_LINE: note(tt(T_E_EMPTY_LINE), Line::WARNING); break;
+            case E_NOT_2X2: note(ttf2(T_E_NOT_2X2, _testErrorRow, _testErrorCols), Line::WARNING); break;
+            case E_TOO_BIG: note(tt(T_E_TOO_BIG), Line::WARNING); break;
+            case E_BAD_CELLS: note(tt(T_E_BAD_CELLS), Line::WARNING); break;
+            default: note(tt(T_E_NO_RESULT), Line::WARNING); break;
+        }
+        leftOut();
+        return n;
+    }
+
+    const st::Inference& r = _inf;
+    const int test = static_cast<int>(_test);
+    if (fisher) {
+        const int tail = static_cast<int>(_testTail);
+        note("H\xE2\x82\x80: " + hypothesis(test, tail, 1.0, false) + "     H\xE2\x82\x81: " + hypothesis(test, tail, 1.0, true),
+             Line::NOTE);
+        Line l;
+        l.key = "or";
+        l.label = tt(T_ODDS_RATIO);
+        l.symbol = "OR";
+        l.number = r.estimate;
+        if (std::isinf(r.estimate)) l.value = "\xE2\x88\x9E";
+        else if (std::isnan(r.estimate)) l.value = "\xE2\x80\x94";
+        add(l);
+    } else {
+        note(tt(_test == TestKind::GOF ? T_H0_GOF : _test == TestKind::INDEP ? T_H0_INDEP : T_H0_HOMOG), Line::NOTE);
+        value("stat", tt(T_STATISTIC), STAT_SYMBOLS[test], r.stat);
+        value("df", tt(T_DF), tt(T_DF_SYM), r.df1);
+    }
+    {
+        Line l;
+        l.key = "p";
+        l.label = tt(T_P);
+        l.symbol = "p";
+        l.number = r.p;
+        if (r.p < 1e-10) l.value = "< 1e-10";
+        add(l);
+    }
+    const double alpha = _testNum[TF_ALPHA];
+    note(ttf(r.p < alpha ? T_REJECT : T_KEEP, fmt(alpha, 6)), Line::NOTE);
+    const int cells = static_cast<int>(_cellObs.size());
+    if (!fisher) {   // the χ² approximation wants expected counts of 5 or more
+        int small = 0;
+        for (double e : _cellExp) if (e < 5.0) ++small;
+        if (small == 1) note(tt(T_SMALL_E_ONE), Line::WARNING);
+        else if (small > 1) note(ttf(T_SMALL_E_MANY, small, ""), Line::WARNING);
+        if (small > 0 && _tableRows == 2 && _tableCols == 2) note(tt(T_TRY_FISHER), Line::NOTE);
+    }
+
+    // The cells: observed, expected and (χ²) the contribution.
+    {
+        Line h;
+        h.kind = Line::HEADING;
+        h.label = _test == TestKind::GOF ? ttf(T_CATS_HEAD, cells, "") : ttf2(T_TABLE_HEAD, _tableRows, _tableCols);
+        add(h);
+    }
+    value("total", tt(T_TOTAL), "n", _sample[0].n);
+    {
+        Line h;
+        h.kind = Line::CELLS_HEAD;
+        h.label = tt(T_CELL);
+        h.value = fisher ? std::string("O\tE\t") : std::string("O\tE\t(O\xE2\x88\x92" "E)\xC2\xB2/E");
+        add(h);
+    }
+    char buf[96];
+    const int shown = std::min(cells, MAX_CELL_LINES);
+    for (int i = 0; i < shown; ++i) {
+        Line l;
+        l.kind = Line::CELLS;
+        l.label = cellLabel(i);
+        if (fisher) std::snprintf(buf, sizeof(buf), "%.17g\t%.17g\t", _cellObs[i], _cellExp[i]);
+        else std::snprintf(buf, sizeof(buf), "%.17g\t%.17g\t%.17g", _cellObs[i], _cellExp[i], _cellContrib[i]);
+        l.value = buf;
+        add(l);
+    }
+    if (cells > shown) note(ttf(T_MORE_CELLS, cells - shown, ""), Line::NOTE);
+    leftOut();
+    return n;
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Drawing
 // ════════════════════════════════════════════════════════════════════════════
@@ -684,7 +1119,7 @@ void StatisticsApp::drawTests(lv_event_t* e) {
 
     Line lines[MAX_LINES];
     const int count = buildTestLines(lines, MAX_LINES);
-    const bool curve = _testError == E_NONE;
+    const bool curve = testCurve();
     _resultsTop = std::max(0, std::min(_resultsTop, resultsMaxTop(count, curve)));
     int y = Y + STATS_HEAD_H + 1;
     const int bottom = Y + CONTENT_H;
@@ -755,7 +1190,7 @@ void StatisticsApp::drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H)
     // The p-value: v ≤ cutLo or v ≥ cutHi. Two-sided χ² and F: the statistic's
     // tail and the opposite tail of the same probability.
     double cutLo = -INFINITY, cutHi = INFINITY;
-    switch (_testTail) {
+    switch (testCounts() ? st::Tail::GREATER : _testTail) {
         case st::Tail::GREATER: cutHi = x; break;
         case st::Tail::LESS: cutLo = x; break;
         case st::Tail::TWO:
@@ -908,14 +1343,41 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
             case TF_SIGMA0: label = ttf(T_F_H0, "\xCF\x83"); break;
             case TF_POOLED: label = tt(T_F_VARIANCES); value = ARROWS(tt(_testPooled ? T_EQUAL : T_UNEQUAL)); break;
             case TF_TAIL: {
-                const double h0 = _test == TestKind::PROP1 ? _testNum[TF_P0]
-                                : _test == TestKind::VAR1  ? _testNum[TF_SIGMA0]
-                                                           : _testNum[TF_MU0];
+                const double h0 = _test == TestKind::PROP1    ? _testNum[TF_P0]
+                                : _test == TestKind::VAR1     ? _testNum[TF_SIGMA0]
+                                : _test == TestKind::FISHER   ? 1.0
+                                                              : _testNum[TF_MU0];
                 label = tt(T_F_H1);
                 value = ARROWS(hypothesis(test, static_cast<int>(_testTail), h0, true));
                 break;
             }
             case TF_ALPHA: label = tt(T_F_ALPHA); break;
+            case TF_OBS: label = tt(T_F_OBS); value = ARROWS(s.name(_gofObs)); break;
+            case TF_EXPECTED:
+                label = tt(T_F_EXPECTED);
+                value = ARROWS(_gofExp < 0 ? std::string(tt(T_EQUAL_COUNTS)) : std::string(s.name(_gofExp)));
+                break;
+            case TF_CATS:
+                label = tt(T_F_NAMES);
+                value = ARROWS(_gofCats < 0 ? std::string(tt(T_NONE)) : std::string(s.name(_gofCats)));
+                break;
+            case TF_TABLE:
+                label = tt(T_F_TABLE);
+                value = ARROWS(tt(_tableSource == 0 ? T_TEXT_LISTS : _tableSource == 1 ? T_COUNT_LISTS : T_TYPED));
+                break;
+            case TF_ROWVAR: label = tt(T_F_ROWS); value = ARROWS(s.name(_rowVar)); break;
+            case TF_COLVAR: label = tt(T_F_COLS); value = ARROWS(s.name(_colVar)); break;
+            case TF_TFREQ:
+                label = ttf(T_F_FREQ, "");
+                value = ARROWS(_tableFreq < 0 ? std::string(tt(T_NONE)) : std::string(s.name(_tableFreq)));
+                break;
+            case TF_FROM: label = tt(T_F_FIRST_COL); value = ARROWS(s.name(_tableFrom)); break;
+            case TF_TO: label = tt(T_F_LAST_COL); value = ARROWS(s.name(_tableTo)); break;
+            case TF_CA: case TF_CB: case TF_CC: case TF_CD: {
+                const int k = f - TF_CA;
+                label = ttf2(T_CELL_RC, k / 2 + 1, k % 2 + 1);
+                break;
+            }
             default: break;
         }
         if (testNumberField(f)) {
@@ -934,6 +1396,10 @@ void StatisticsApp::drawTestInputs(lv_layer_t* layer, int X, int Y) {
     std::string explain;
     if (_test == TestKind::PAIRED) explain = ttf(T_EXPLAIN_PAIRED, s.name(_testList[0]), s.name(_testList[1]));
     else if (_test == TestKind::PROP1 || _test == TestKind::PROP2) explain = tt(T_EXPLAIN_PROP);
+    else if (_test == TestKind::GOF)
+        explain = tt(s.kind(_gofObs) == ListKind::Categorical ? T_EXPLAIN_GOF_TEXT : T_EXPLAIN_GOF);
+    else if (testCounts())
+        explain = tt(_tableSource == 0 ? T_EXPLAIN_TEXT : _tableSource == 1 ? T_EXPLAIN_COUNTS : T_EXPLAIN_TYPED);
     if (!explain.empty() && ey + 2 * lv_font_get_line_height(prose(12)) <= Y + CONTENT_H)
         drawText(layer, explain.c_str(), prose(12), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, ey, X + 310, Y + CONTENT_H - 2);
     if (n > INPUTS_VISIBLE) {
@@ -956,7 +1422,7 @@ const char* StatisticsApp::testsHint() const {
         const TestField f = fields[std::min(_testFocus, n - 1)];
         return tt(testNumberField(f) ? T_HINT_INPUTS_NUMBER : T_HINT_INPUTS);
     }
-    return tt(T_HINT_TESTS);
+    return tt(testCounts() && _test != TestKind::FISHER ? T_HINT_TESTS_COUNTS : T_HINT_TESTS);
 }
 
 void StatisticsApp::keyTests(const KeyEvent& ev) {
@@ -968,11 +1434,12 @@ void StatisticsApp::keyTests(const KeyEvent& ev) {
         case KeyCode::DOWN: {
             Line lines[MAX_LINES];
             const int count = buildTestLines(lines, MAX_LINES);
-            if (_resultsTop < resultsMaxTop(count, _testError == E_NONE)) ++_resultsTop;
+            if (_resultsTop < resultsMaxTop(count, testCurve())) ++_resultsTop;
             break;
         }
         case KeyCode::LEFT: case KeyCode::RIGHT:
             if (ev.action != KeyAction::PRESS) return;
+            if (testCounts() && _test != TestKind::FISHER) return;   // χ²: right tail only
             changeTestField(TF_TAIL, ev.code == KeyCode::RIGHT ? 1 : -1);
             break;
         case KeyCode::ENTER: case KeyCode::EXE:
@@ -1028,6 +1495,7 @@ void StatisticsApp::changeTestField(TestField f, int dir) {
     const ListStore& s = ListStore::instance();
     const int n = ListStore::kMaxLists;
     auto numeric = [&](int l) { return s.kind(l) == ListKind::Numeric; };
+    auto text = [&](int l) { return s.kind(l) == ListKind::Categorical; };
     // The next list after `cur` (none = −1 when allowed) that `ok` accepts.
     auto next = [&](int cur, bool allowNone, auto ok) {
         int pos = cur + 1;   // none, L1 … L20 as 0 … 20
@@ -1051,6 +1519,15 @@ void StatisticsApp::changeTestField(TestField f, int dir) {
             break;
         }
         case TF_POOLED: _testPooled = !_testPooled; break;
+        case TF_OBS: _gofObs = next(_gofObs, false, [&](int) { return true; }); break;
+        case TF_EXPECTED: _gofExp = next(_gofExp, true, [&](int l) { return l != _gofObs && numeric(l); }); break;
+        case TF_CATS: _gofCats = next(_gofCats, true, text); break;
+        case TF_TABLE: _tableSource = static_cast<uint8_t>((_tableSource + dir + 3) % 3); break;
+        case TF_ROWVAR: _rowVar = next(_rowVar, false, text); break;
+        case TF_COLVAR: _colVar = next(_colVar, false, text); break;
+        case TF_TFREQ: _tableFreq = next(_tableFreq, true, numeric); break;
+        case TF_FROM: _tableFrom = next(_tableFrom, false, numeric); break;
+        case TF_TO: _tableTo = next(_tableTo, false, numeric); break;
         case TF_TAIL: _testTail = static_cast<st::Tail>((static_cast<int>(_testTail) + dir + 3) % 3); break;
         default: return;
     }
@@ -1128,7 +1605,7 @@ bool StatisticsApp::testsDebugCheck(const std::string& query, std::string& detai
     std::string what;
     in >> what;
     char buf[64];
-    if (what == "test") {   // test z1|t1|z2|t2|paired|prop1|prop2|var1|var2
+    if (what == "test") {   // test z1|t1|z2|t2|paired|prop1|prop2|var1|var2|gof|indep|homog|fisher
         std::string want; in >> want;
         detail = TEST_KEYS[static_cast<int>(_test)];
         result = want == detail;
@@ -1207,6 +1684,38 @@ bool StatisticsApp::testsDebugCheck(const std::string& query, std::string& detai
         detail = "absent";
         for (int i = 0; i < count; ++i)
             if (name == lines[i].key) { result = false; detail = "shown"; }
+        return true;
+    }
+    if (what == "test-cells") {   // test-cells N: cells in the table (categories for χ² fit)
+        ensureTests();
+        int want = -1; in >> want;
+        const int cells = _testError == E_NONE ? static_cast<int>(_cellObs.size()) : 0;
+        detail = std::to_string(cells) + " (" + std::to_string(_tableRows) + "x" + std::to_string(_tableCols) + ")";
+        result = want == cells;
+        return true;
+    }
+    if (what == "test-cell") {   // test-cell K o|e|c VALUE: cell K (1-based, row-major), relative 1e-9
+        ensureTests();
+        int k = 0; std::string which, want; in >> k >> which >> want;
+        const PsVec<double>& v = which == "o" ? _cellObs : which == "e" ? _cellExp : _cellContrib;
+        if (_testError != E_NONE || k < 1 || k > static_cast<int>(v.size())) { detail = "no such cell"; result = false; return true; }
+        const double x = v[k - 1];
+        std::snprintf(buf, sizeof(buf), "%.12g", x);
+        detail = buf + std::string(" ") + cellLabel(k - 1);
+        char* end = nullptr;
+        const double w = std::strtod(want.c_str(), &end);
+        result = end && *end == '\0' && std::fabs(x - w) <= 1e-9 * std::max(1.0, std::fabs(w));
+        return true;
+    }
+    if (what == "test-cell-label") {   // test-cell-label K TEXT ('_' for a space)
+        ensureTests();
+        int k = 0; in >> k;
+        std::string want; std::getline(in, want);
+        while (!want.empty() && want[0] == ' ') want.erase(0, 1);
+        std::replace(want.begin(), want.end(), '_', ' ');
+        if (_testError != E_NONE || k < 1 || k > static_cast<int>(_cellObs.size())) { detail = "no such cell"; result = false; return true; }
+        detail = cellLabel(k - 1);
+        result = detail == want;
         return true;
     }
     if (what == "test-note") {   // test-note TEXT ('_' for a space)

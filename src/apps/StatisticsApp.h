@@ -87,7 +87,9 @@ public:
 
     // One line of the Stats and Tests tabs.
     struct Line {
-        enum Kind : uint8_t { VALUE, HEADING, NOTE, WARNING };
+        // CELLS_HEAD / CELLS: a label and three right-aligned columns, `value`
+        // holding the column texts separated by tabs (a count table).
+        enum Kind : uint8_t { VALUE, HEADING, NOTE, WARNING, CELLS_HEAD, CELLS };
         Kind kind = VALUE;
         std::string label;
         std::string symbol;    // drawn after the label, muted
@@ -223,13 +225,16 @@ private:
 
     // ── Tests tab (StatisticsTestsTab.cpp) ───────────────────────────────
     // In the order of the test list.
-    enum class TestKind : uint8_t { Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2 };
-    static constexpr int NUM_TESTS = 9;
+    enum class TestKind : uint8_t { Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER };
+    static constexpr int NUM_TESTS = 13;
     // Input rows; which ones a test shows depends on the test and on _testSummary.
     enum TestField : uint8_t {
         TF_SOURCE, TF_LIST1, TF_FREQ1, TF_LIST2, TF_FREQ2, TF_MEAN1, TF_SD1, TF_N1, TF_MEAN2, TF_SD2, TF_N2,
         TF_SIGMA1, TF_SIGMA2, TF_X1, TF_TRIALS1, TF_X2, TF_TRIALS2, TF_MU0, TF_P0, TF_SIGMA0, TF_POOLED, TF_TAIL,
-        TF_ALPHA, TF_COUNT
+        TF_ALPHA,
+        // Count tests (phase 4B).
+        TF_OBS, TF_EXPECTED, TF_CATS, TF_TABLE, TF_ROWVAR, TF_COLVAR, TF_TFREQ, TF_FROM, TF_TO,
+        TF_CA, TF_CB, TF_CC, TF_CD, TF_COUNT
     };
     static constexpr int MAX_TEST_FIELDS = 12;
     struct TestSample {
@@ -255,6 +260,19 @@ private:
     int    _testError = 0;                     // 0 none, else a reason (StatisticsTestsTab.cpp)
     int    _testErrorRow = -1;                 // a bad frequency's row
     int    _testErrorList = -1;                // the list an error is about
+    int    _testErrorCols = 0;                 // a table's columns (not 2 × 2)
+    // Count tests: goodness of fit (observed list, expected list or equal,
+    // optional names) and two-way tables (from two text lists, from count
+    // lists as columns, or a typed 2 × 2).
+    int    _gofObs = 0, _gofExp = -1, _gofCats = -1;
+    int    _rowVar = 0, _colVar = 1, _tableFreq = -1;
+    int    _tableFrom = 0, _tableTo = 1;
+    uint8_t _tableSource = 0;                  // 0 text lists, 1 count lists, 2 typed 2 × 2
+    // The table behind the result, row-major: observed, expected and
+    // (O − E)²/E; row and column ids (label indices, data rows or lists).
+    PsVec<double> _cellObs, _cellExp, _cellContrib;
+    PsVec<int16_t> _rowIds, _colIds;
+    int    _tableRows = 0, _tableCols = 0;
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -322,6 +340,11 @@ private:
     bool testTwoSamples() const;
     bool testUsesLists() const;
     bool sampleFromList(int list, int freq, TestSample& out);
+    bool testCounts() const;                   // χ² goodness of fit / table, Fisher
+    bool testCurve() const;                    // the result shows a distribution
+    void ensureCountTest();
+    std::string cellLabel(int i) const;
+    int  buildCountLines(Line* out, int max);
     int  buildTestLines(Line* out, int max);
     void drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     void drawTestList(lv_layer_t* layer, int X, int Y);

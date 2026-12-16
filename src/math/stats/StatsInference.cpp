@@ -262,4 +262,91 @@ Inference fVar2(double s1, double n1, double s2, double n2, Tail tail, double al
     return r;
 }
 
+// ── Counts ───────────────────────────────────────────────────────────────────
+
+Inference chi2Fit(const double* observed, const double* weights, int k, double alpha, double* expected,
+                  double* contrib) {
+    Inference r;
+    if (k < 2 || !alphaOk(alpha)) return r;
+    double total = 0, wsum = 0;
+    for (int i = 0; i < k; ++i) {
+        if (!finite(observed[i]) || observed[i] < 0) return r;
+        const double w = weights ? weights[i] : 1.0;
+        if (!finite(w) || w <= 0) return r;
+        total += observed[i];
+        wsum += w;
+    }
+    if (!(total > 0)) return r;
+    double x = 0;
+    for (int i = 0; i < k; ++i) {
+        expected[i] = total * (weights ? weights[i] : 1.0) / wsum;
+        const double dv = observed[i] - expected[i];
+        contrib[i] = dv * dv / expected[i];
+        x += contrib[i];
+    }
+    r.dist = Dist::CHI2;
+    r.df1 = k - 1;
+    r.stat = x;
+    finishTest(r, Tail::GREATER, alpha);
+    r.ok = true;
+    return r;
+}
+
+Inference chi2Table(const double* observed, int rows, int cols, double alpha, double* expected, double* contrib) {
+    Inference r;
+    if (rows < 2 || cols < 2 || !alphaOk(alpha)) return r;
+    double total = 0;
+    for (int i = 0; i < rows * cols; ++i) {
+        if (!finite(observed[i]) || observed[i] < 0) return r;
+        total += observed[i];
+    }
+    double x = 0;
+    for (int i = 0; i < rows; ++i) {
+        double rowSum = 0;
+        for (int j = 0; j < cols; ++j) rowSum += observed[i * cols + j];
+        if (!(rowSum > 0)) return Inference{};
+        for (int j = 0; j < cols; ++j) {
+            double colSum = 0;
+            for (int m = 0; m < rows; ++m) colSum += observed[m * cols + j];
+            if (!(colSum > 0)) return Inference{};
+            const int c = i * cols + j;
+            expected[c] = rowSum * colSum / total;
+            const double dv = observed[c] - expected[c];
+            contrib[c] = dv * dv / expected[c];
+            x += contrib[c];
+        }
+    }
+    r.dist = Dist::CHI2;
+    r.df1 = static_cast<double>(rows - 1) * (cols - 1);
+    r.stat = x;
+    finishTest(r, Tail::GREATER, alpha);
+    r.ok = true;
+    return r;
+}
+
+Inference fisherExact(double a, double b, double c, double d, Tail tail, double alpha) {
+    Inference r;
+    for (double v : {a, b, c, d})
+        if (!whole(v) || v < 0) return r;
+    if (!alphaOk(alpha)) return r;
+    // X = the top-left cell, hypergeometric with the margins fixed.
+    const double n = a + b + c + d, row1 = a + b, col1 = a + c;
+    if (!(n > 0)) return r;
+    const double lo = std::max(0.0, row1 + col1 - n), hi = std::min(row1, col1);
+    auto lnChoose = [](double m, double k) { return std::lgamma(m + 1) - std::lgamma(k + 1) - std::lgamma(m - k + 1); };
+    const double lnDen = lnChoose(n, col1);
+    auto pmf = [&](double x) { return std::exp(lnChoose(row1, x) + lnChoose(n - row1, col1 - x) - lnDen); };
+    const double pObs = pmf(a);
+    double p = 0;
+    for (double x = lo; x <= hi; x += 1) {
+        const double px = pmf(x);
+        if (tail == Tail::LESS ? x <= a : tail == Tail::GREATER ? x >= a : px <= pObs * (1 + 1e-7)) p += px;
+    }
+    r.p = std::min(1.0, p);
+    r.estimate = b * c > 0 ? a * d / (b * c) : a * d > 0 ? INFINITY : NAN;
+    r.stat = r.estimate;
+    r.ok = true;
+    return r;
+}
+
 }  // namespace numos::stats

@@ -431,6 +431,11 @@ screenshot out/statistics_tests4a_var2.ppm
 
 # 1-sample t from typed numbers: mean 5.35, s 0.45, n 8, H0: mu = 5
 key exe
+# past the count tests (phase 4B) and round to the top
+key down
+key down
+key down
+key down
 key down
 key down
 assert_statistics test-pick t1

@@ -946,6 +946,211 @@ void inferenceChecks() {
     }
 }
 
+void countChecks() {
+    {
+        const double o[] = {18.0, 22.0, 30.0, 30.0};
+        double e[4], c[4];
+        const st::Inference r = st::chi2Fit(o, nullptr, 4, 0.05, e, c);
+        check(r.ok && r.df1 == 3, "fit 0: ok, df");
+        value("fit 0: chi2", r.stat, 4.32, 1e-11);
+        value("fit 0: p", r.p, 0.22891886433610517, 1e-9);
+        value("fit 0: crit", r.critHi, 7.814727903251178, 1e-9);
+        value("fit 0: E0", e[0], 25.0, 1e-12);
+        value("fit 0: contrib0", c[0], 1.96, 1e-9);
+        value("fit 0: E1", e[1], 25.0, 1e-12);
+        value("fit 0: contrib1", c[1], 0.36, 1e-9);
+        value("fit 0: E2", e[2], 25.0, 1e-12);
+        value("fit 0: contrib2", c[2], 1.0, 1e-9);
+        value("fit 0: E3", e[3], 25.0, 1e-12);
+        value("fit 0: contrib3", c[3], 1.0, 1e-9);
+    }
+    {
+        const double o[] = {18.0, 22.0, 30.0, 30.0};
+        const double w[] = {0.1, 0.2, 0.3, 0.4};
+        double e[4], c[4];
+        const st::Inference r = st::chi2Fit(o, w, 4, 0.05, e, c);
+        check(r.ok && r.df1 == 3, "fit 1: ok, df");
+        value("fit 1: chi2", r.stat, 9.100000000000001, 1e-11);
+        value("fit 1: p", r.p, 0.027990457932157074, 1e-9);
+        value("fit 1: crit", r.critHi, 7.814727903251178, 1e-9);
+        value("fit 1: E0", e[0], 10.0, 1e-12);
+        value("fit 1: contrib0", c[0], 6.4, 1e-9);
+        value("fit 1: E1", e[1], 20.0, 1e-12);
+        value("fit 1: contrib1", c[1], 0.2, 1e-9);
+        value("fit 1: E2", e[2], 30.0, 1e-12);
+        value("fit 1: contrib2", c[2], 0.0, 1e-9);
+        value("fit 1: E3", e[3], 40.0, 1e-12);
+        value("fit 1: contrib3", c[3], 2.5, 1e-9);
+    }
+    {
+        const double o[] = {5.0, 0.0, 7.0, 12.0, 3.0};
+        const double w[] = {1.0, 2.0, 2.0, 3.0, 2.0};
+        double e[5], c[5];
+        const st::Inference r = st::chi2Fit(o, w, 5, 0.05, e, c);
+        check(r.ok && r.df1 == 4, "fit 2: ok, df");
+        value("fit 2: chi2", r.stat, 10.777777777777779, 1e-11);
+        value("fit 2: p", r.p, 0.029178343132689955, 1e-9);
+        value("fit 2: crit", r.critHi, 9.487729036781158, 1e-9);
+        value("fit 2: E0", e[0], 2.7, 1e-12);
+        value("fit 2: contrib0", c[0], 1.9592592592592588, 1e-9);
+        value("fit 2: E1", e[1], 5.4, 1e-12);
+        value("fit 2: contrib1", c[1], 5.4, 1e-9);
+        value("fit 2: E2", e[2], 5.4, 1e-12);
+        value("fit 2: contrib2", c[2], 0.4740740740740738, 1e-9);
+        value("fit 2: E3", e[3], 8.1, 1e-12);
+        value("fit 2: contrib3", c[3], 1.8777777777777782, 1e-9);
+        value("fit 2: E4", e[4], 5.4, 1e-12);
+        value("fit 2: contrib4", c[4], 1.0666666666666669, 1e-9);
+    }
+    {
+        const double o[] = {50.0, 50.0};
+        double e[2], c[2];
+        const st::Inference r = st::chi2Fit(o, nullptr, 2, 0.05, e, c);
+        check(r.ok && r.df1 == 1, "fit 3: ok, df");
+        value("fit 3: chi2", r.stat, 0.0, 1e-11);
+        value("fit 3: p", r.p, 1.0, 1e-9);
+        value("fit 3: crit", r.critHi, 3.8414588206941285, 1e-9);
+        value("fit 3: E0", e[0], 50.0, 1e-12);
+        value("fit 3: contrib0", c[0], 0.0, 1e-9);
+        value("fit 3: E1", e[1], 50.0, 1e-12);
+        value("fit 3: contrib1", c[1], 0.0, 1e-9);
+    }
+    {
+        const double o[] = {12.0, 5.0, 7.0, 9.0, 3.0, 8.0};
+        double e[6], c[6];
+        const st::Inference r = st::chi2Table(o, 3, 2, 0.05, e, c);
+        check(r.ok && r.df1 == 2, "table 0: ok, df");
+        value("table 0: chi2", r.stat, 5.4050802139037435, 1e-11);
+        value("table 0: p", r.p, 0.06703502017597888, 1e-9);
+        value("table 0: E0", e[0], 8.5, 1e-12);
+        value("table 0: E1", e[1], 8.5, 1e-12);
+        value("table 0: E2", e[2], 8.0, 1e-12);
+        value("table 0: E3", e[3], 8.0, 1e-12);
+        value("table 0: E4", e[4], 5.5, 1e-12);
+        value("table 0: E5", e[5], 5.5, 1e-12);
+    }
+    {
+        const double o[] = {10.0, 20.0, 30.0, 20.0, 20.0, 20.0};
+        double e[6], c[6];
+        const st::Inference r = st::chi2Table(o, 2, 3, 0.05, e, c);
+        check(r.ok && r.df1 == 2, "table 1: ok, df");
+        value("table 1: chi2", r.stat, 5.333333333333334, 1e-11);
+        value("table 1: p", r.p, 0.0694834512228015, 1e-9);
+        value("table 1: E0", e[0], 15.0, 1e-12);
+        value("table 1: E1", e[1], 20.0, 1e-12);
+        value("table 1: E2", e[2], 25.0, 1e-12);
+        value("table 1: E3", e[3], 15.0, 1e-12);
+        value("table 1: E4", e[4], 20.0, 1e-12);
+        value("table 1: E5", e[5], 25.0, 1e-12);
+    }
+    {
+        const double o[] = {3.0, 7.0, 9.0, 2.0};
+        double e[4], c[4];
+        const st::Inference r = st::chi2Table(o, 2, 2, 0.05, e, c);
+        check(r.ok && r.df1 == 1, "table 2: ok, df");
+        value("table 2: chi2", r.stat, 5.743181818181819, 1e-11);
+        value("table 2: p", r.p, 0.016552780261048484, 1e-9);
+        value("table 2: E0", e[0], 5.714285714285714, 1e-12);
+        value("table 2: E1", e[1], 4.285714285714286, 1e-12);
+        value("table 2: E2", e[2], 6.285714285714286, 1e-12);
+        value("table 2: E3", e[3], 4.714285714285714, 1e-12);
+    }
+    {
+        const double o[] = {25.0, 15.0, 10.0, 5.0, 10.0, 20.0, 15.0, 30.0, 5.0, 5.0, 10.0, 10.0};
+        double e[12], c[12];
+        const st::Inference r = st::chi2Table(o, 3, 4, 0.05, e, c);
+        check(r.ok && r.df1 == 6, "table 3: ok, df");
+        value("table 3: chi2", r.stat, 28.550264550264547, 1e-11);
+        value("table 3: p", r.p, 7.399222760464846e-05, 1e-9);
+        value("table 3: E0", e[0], 13.75, 1e-12);
+        value("table 3: E1", e[1], 13.75, 1e-12);
+        value("table 3: E2", e[2], 12.03125, 1e-12);
+        value("table 3: E3", e[3], 15.46875, 1e-12);
+        value("table 3: E4", e[4], 18.75, 1e-12);
+        value("table 3: E5", e[5], 18.75, 1e-12);
+        value("table 3: E6", e[6], 16.40625, 1e-12);
+        value("table 3: E7", e[7], 21.09375, 1e-12);
+        value("table 3: E8", e[8], 7.5, 1e-12);
+        value("table 3: E9", e[9], 7.5, 1e-12);
+        value("table 3: E10", e[10], 6.5625, 1e-12);
+        value("table 3: E11", e[11], 8.4375, 1e-12);
+    }
+    { const st::Inference r = st::fisherExact(3, 7, 9, 2, st::Tail::TWO, 0.05);
+      value("fisher 0 two-sided: p", r.p, 0.02997312285237981, 1e-9);
+      value("fisher 0 two-sided: OR", r.estimate, 0.09523809523809523, 1e-12); }
+    { const st::Inference r = st::fisherExact(3, 7, 9, 2, st::Tail::LESS, 0.05);
+      value("fisher 0 less: p", r.p, 0.024172422005239336, 1e-9);
+      value("fisher 0 less: OR", r.estimate, 0.09523809523809523, 1e-12); }
+    { const st::Inference r = st::fisherExact(3, 7, 9, 2, st::Tail::GREATER, 0.05);
+      value("fisher 0 greater: p", r.p, 0.9982819038546593, 1e-9);
+      value("fisher 0 greater: OR", r.estimate, 0.09523809523809523, 1e-12); }
+    { const st::Inference r = st::fisherExact(8, 2, 1, 5, st::Tail::TWO, 0.05);
+      value("fisher 1 two-sided: p", r.p, 0.034965034965034975, 1e-9);
+      value("fisher 1 two-sided: OR", r.estimate, 20.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(8, 2, 1, 5, st::Tail::LESS, 0.05);
+      value("fisher 1 less: p", r.p, 0.9991258741258742, 1e-9);
+      value("fisher 1 less: OR", r.estimate, 20.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(8, 2, 1, 5, st::Tail::GREATER, 0.05);
+      value("fisher 1 greater: p", r.p, 0.024475524475524483, 1e-9);
+      value("fisher 1 greater: OR", r.estimate, 20.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(10, 10, 10, 10, st::Tail::TWO, 0.05);
+      value("fisher 2 two-sided: p", r.p, 1.0, 1e-9);
+      value("fisher 2 two-sided: OR", r.estimate, 1.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(10, 10, 10, 10, st::Tail::LESS, 0.05);
+      value("fisher 2 less: p", r.p, 0.6238144327180455, 1e-9);
+      value("fisher 2 less: OR", r.estimate, 1.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(10, 10, 10, 10, st::Tail::GREATER, 0.05);
+      value("fisher 2 greater: p", r.p, 0.6238144327180455, 1e-9);
+      value("fisher 2 greater: OR", r.estimate, 1.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(0, 5, 6, 0, st::Tail::TWO, 0.05);
+      value("fisher 3 two-sided: p", r.p, 0.0021645021645021645, 1e-9);
+      value("fisher 3 two-sided: OR", r.estimate, 0.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(0, 5, 6, 0, st::Tail::LESS, 0.05);
+      value("fisher 3 less: p", r.p, 0.0021645021645021645, 1e-9);
+      value("fisher 3 less: OR", r.estimate, 0.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(0, 5, 6, 0, st::Tail::GREATER, 0.05);
+      value("fisher 3 greater: p", r.p, 1.0, 1e-9);
+      value("fisher 3 greater: OR", r.estimate, 0.0, 1e-12); }
+    { const st::Inference r = st::fisherExact(12, 30, 25, 18, st::Tail::TWO, 0.05);
+      value("fisher 4 two-sided: p", r.p, 0.008542952119004818, 1e-9);
+      value("fisher 4 two-sided: OR", r.estimate, 0.288, 1e-12); }
+    { const st::Inference r = st::fisherExact(12, 30, 25, 18, st::Tail::LESS, 0.05);
+      value("fisher 4 less: p", r.p, 0.005457587428898143, 1e-9);
+      value("fisher 4 less: OR", r.estimate, 0.288, 1e-12); }
+    { const st::Inference r = st::fisherExact(12, 30, 25, 18, st::Tail::GREATER, 0.05);
+      value("fisher 4 greater: p", r.p, 0.9986226356818232, 1e-9);
+      value("fisher 4 greater: OR", r.estimate, 0.288, 1e-12); }
+    { const st::Inference r = st::fisherExact(1, 0, 0, 1, st::Tail::TWO, 0.05);
+      value("fisher 5 two-sided: p", r.p, 1.0, 1e-9);
+      check(std::isinf(r.estimate), "fisher 5 two-sided: OR infinite"); }
+    { const st::Inference r = st::fisherExact(1, 0, 0, 1, st::Tail::LESS, 0.05);
+      value("fisher 5 less: p", r.p, 1.0, 1e-9);
+      check(std::isinf(r.estimate), "fisher 5 less: OR infinite"); }
+    { const st::Inference r = st::fisherExact(1, 0, 0, 1, st::Tail::GREATER, 0.05);
+      value("fisher 5 greater: p", r.p, 0.5, 1e-9);
+      check(std::isinf(r.estimate), "fisher 5 greater: OR infinite"); }
+    {
+        // Invalid inputs.
+        const double neg[] = {3, -1, 4};
+        const double zero[] = {0, 0, 0};
+        const double frac[] = {1.5, 2, 3};
+        const double w0[] = {1, 0, 1};
+        double e[6], c[6];
+        check(!st::chi2Fit(neg, nullptr, 3, 0.05, e, c).ok, "fit: negative count rejected");
+        check(!st::chi2Fit(zero, nullptr, 3, 0.05, e, c).ok, "fit: zero total rejected");
+        check(!st::chi2Fit(frac, w0, 3, 0.05, e, c).ok, "fit: zero expected rejected");
+        check(!st::chi2Fit(frac, nullptr, 1, 0.05, e, c).ok, "fit: one category rejected");
+        const double emptyRow[] = {0, 0, 3, 4};
+        check(!st::chi2Table(emptyRow, 2, 2, 0.05, e, c).ok, "table: empty row rejected");
+        const double negT[] = {1, -2, 3, 4};
+        check(!st::chi2Table(negT, 2, 2, 0.05, e, c).ok, "table: negative cell rejected");
+        check(!st::chi2Table(negT, 1, 4, 0.05, e, c).ok, "table: one row rejected");
+        check(!st::fisherExact(0, 0, 0, 0, st::Tail::TWO, 0.05).ok, "fisher: empty table rejected");
+        check(!st::fisherExact(-1, 2, 3, 4, st::Tail::TWO, 0.05).ok, "fisher: negative cell rejected");
+        check(!st::fisherExact(1.5, 2, 3, 4, st::Tail::TWO, 0.05).ok, "fisher: fractional cell rejected");
+    }
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -957,6 +1162,7 @@ int main() {
     stemQQChecks();
     testChecks();
     inferenceChecks();
+    countChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

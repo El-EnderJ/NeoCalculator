@@ -338,5 +338,44 @@ alternative, intervals, critical values, invalid inputs). Emulator flow
 `statistics_tests4a_flow` (133 asserts: all nine tests from lists and typed
 numbers, the three alternatives, α, every error, Spanish).
 
-Next (4B): χ² goodness of fit, independence and homogeneity, Fisher's exact
-test; (4C) one- and two-way ANOVA with Tukey and Bonferroni.
+Phase 4B (section 14) added the count tests;
+(4C) one- and two-way ANOVA with Tukey and Bonferroni.
+
+## 14. Phase 4B results: count tests
+
+A fourth group in the test list, "Counts" / "Recuentos":
+
+| Test | Table from | Result |
+|---|---|---|
+| χ² goodness of fit | observed: a numeric list (one count per row) or a text list (its labels are counted); expected: equal, or a numeric list scaled to the total (for a text list, row k for label k); optional names from a text list | χ², df = k − 1, p, decision |
+| χ² independence, χ² homogeneity | two text lists (one observation per row, optional frequencies), count lists (one list per column, the lists from First to Last column), or a typed 2 × 2 | χ², df = (r − 1)(c − 1), p, decision |
+| Fisher exact | the same three sources; the table must be 2 × 2 | odds ratio, p, decision |
+
+Conventions:
+
+- χ² tests are right-tailed (no H₁ row; ←→ do nothing). No continuity
+  correction (scipy `chi2_contingency(correction=False)`). Independence and
+  homogeneity compute the same statistic; they differ in H₀ and in how the
+  exam names them.
+- Fisher's two-sided p sums the tables no more likely than the observed one
+  (relative tolerance 1e-7, as scipy); < and > are the hypergeometric tails.
+  The odds ratio is ad/bc (∞ when bc = 0 < ad, undefined for 0/0). No curve.
+- From text lists, labels that no row uses are left out of the table. From
+  count lists, a row that is blank in every list is skipped, one blank cell is
+  an error; a row with an excluded cell is left out. At most 400 cells.
+- Counts must be whole numbers, 0 or more; expected values above 0.
+
+Result: after the decision, a warning when expected counts are below 5 (and,
+for a 2 × 2 table, a pointer to Fisher), then the table: total n and one line
+per cell (the first 30) with observed O, expected E and (O − E)²/E in three
+right-aligned columns ("A · T", "Row 3 · L6", "Row 1 · column 2").
+
+Checks: 132 more host checks against scipy (579 in all: `chisquare` with
+equal and scaled expected counts, `chi2_contingency` on four tables, every
+expected count, `fisher_exact` on six tables with the three alternatives,
+invalid inputs). Emulator flow `statistics_tests4b_flow` (140 asserts: the
+three goodness-of-fit sources, a 3 × 2 table from text lists and from count
+lists, homogeneity, Fisher typed with its three alternatives, every new error,
+Spanish). `statistics_tests4a_flow` walks past the new tests in the list.
+
+Next (4C): one- and two-way ANOVA with Tukey and Bonferroni.

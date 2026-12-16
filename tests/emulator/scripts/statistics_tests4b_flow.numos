@@ -1,0 +1,479 @@
+# statistics_tests4b_flow.numos — STATISTICS-REVAMP-01 phase 4B: the count tests.
+# Values from scipy.stats: chisquare (expected scaled to the total),
+# chi2_contingency(correction=False) and fisher_exact.
+#   L1 = 18 22 30 30          observed counts
+#   L2 = 1 2 3 4              expected weights
+#   L4, L5 = 12 observations as labels: (A,A)x3 (A,T) (B,A) (B,T)x3 (C,A)x2 (C,T)x2
+#   L6 = 12 7 3, L7 = 5 9 8   a 3 x 2 table as count columns
+
+log "statistics_tests4b_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+key 1
+key 8
+key exe
+key 2
+key 2
+key exe
+key 3
+key 0
+key exe
+key 3
+key 0
+key exe
+key right
+key 1
+key exe
+key 2
+key exe
+key 3
+key exe
+key 4
+key exe
+key right
+assert_statistics focus 3 1
+key right
+assert_statistics focus 4 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key right
+assert_statistics focus 5 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key right
+assert_statistics focus 6 1
+key 1
+key 2
+key exe
+key 7
+key exe
+key 3
+key exe
+key right
+assert_statistics focus 7 1
+key 5
+key exe
+key 9
+key exe
+key 8
+key exe
+assert_statistics kind 4 text
+assert_statistics kind 5 text
+assert_statistics rows 4 12
+assert_statistics rows 5 12
+assert_statistics rows 6 3
+assert_statistics rows 7 3
+
+# Goodness of fit: L1 against equal counts
+key shift
+key 4
+wait 20
+assert_statistics tab tests
+assert_statistics test t1
+key exe
+assert_statistics overlay test-list
+key up
+key up
+key up
+key up
+key up
+assert_statistics test-pick gof
+wait 5
+screenshot out/statistics_tests4b_list.ppm
+key exe
+assert_statistics overlay test-inputs
+assert_statistics test gof
+assert_statistics test-fields 4
+assert_statistics test-field obs
+wait 5
+screenshot out/statistics_tests4b_gof_inputs.ppm
+key exe
+assert_statistics overlay none
+assert_statistics test-error none
+assert_statistics result stat 4.32
+assert_statistics result df 3
+assert_statistics result p 0.22891886433610517
+assert_statistics result total 100
+assert_statistics test-cells 4
+assert_statistics test-cell 1 o 18
+assert_statistics test-cell 1 e 25
+assert_statistics test-cell 1 c 1.96
+assert_statistics test-cell 4 c 1
+assert_statistics test-cell-label 1 Row_1
+assert_statistics no-result lo
+assert_statistics no-result or
+assert_statistics test-note H₀:_the_data_fit_the_expected_counts.
+assert_statistics test-note At_α_=_0.05:_H₀_is_not_rejected.
+wait 5
+screenshot out/statistics_tests4b_gof.ppm
+
+# LEFT / RIGHT do nothing: chi-square is right-tailed
+key right
+assert_statistics tail two
+assert_statistics result p 0.22891886433610517
+
+# Expected from L2 (weights 1 2 3 4, scaled to the total)
+key tools
+key down
+assert_statistics test-field expected
+key right
+key exe
+assert_statistics result stat 9.1
+assert_statistics result p 0.027990457932157074
+assert_statistics test-cell 1 e 10
+assert_statistics test-cell 4 e 40
+assert_statistics test-cell 1 c 6.4
+assert_statistics test-note At_α_=_0.05:_reject_H₀.
+
+# Names from L5 (rows 1-4: A A A T)
+key tools
+key down
+key down
+assert_statistics test-field cats
+key right
+key right
+key exe
+assert_statistics test-cell-label 1 A
+assert_statistics test-cell-label 4 T
+wait 5
+screenshot out/statistics_tests4b_gof_weights.ppm
+key down
+key down
+key down
+key down
+key down
+assert_statistics results-top 5
+wait 5
+screenshot out/statistics_tests4b_gof_cells.ppm
+key up
+key up
+key up
+key up
+key up
+assert_statistics results-top 0
+
+# Observed from the text list L4: its labels A B C are counted (4 each)
+key tools
+key right
+key right
+key right
+assert_statistics test-fields 3
+key exe
+assert_statistics test-cells 3
+assert_statistics test-cell-label 1 A
+assert_statistics test-cell-label 3 C
+assert_statistics test-cell 2 o 4
+assert_statistics test-cell 1 e 2
+assert_statistics result stat 2.6666666666666665
+assert_statistics result p 0.26359713811572677
+assert_statistics test-note 2_expected_counts_are_below_5.
+wait 5
+screenshot out/statistics_tests4b_gof_text.ppm
+key tools
+key down
+key left
+key left
+key exe
+assert_statistics result stat 0
+assert_statistics result p 1
+
+# Independence from the text lists L4 x L5
+key exe
+key down
+assert_statistics test-pick indep
+key exe
+assert_statistics test indep
+assert_statistics test-fields 5
+assert_statistics test-field table
+wait 5
+screenshot out/statistics_tests4b_indep_inputs.ppm
+key exe
+assert_statistics result stat 2
+assert_statistics result df 2
+assert_statistics result p 0.36787944117144245
+assert_statistics result total 12
+assert_statistics test-cells 6
+assert_statistics test-cell 1 o 3
+assert_statistics test-cell 1 e 2
+assert_statistics test-cell 1 c 0.5
+assert_statistics test-cell 6 c 0
+assert_statistics test-cell-label 1 A_·_A
+assert_statistics test-cell-label 2 A_·_T
+assert_statistics test-cell-label 6 C_·_T
+assert_statistics test-note H₀:_rows_and_columns_are_independent.
+assert_statistics test-note 6_expected_counts_are_below_5.
+wait 5
+screenshot out/statistics_tests4b_indep.ppm
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+assert_statistics results-top 8
+wait 5
+screenshot out/statistics_tests4b_indep_cells.ppm
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+assert_statistics results-top 0
+
+# Spanish
+set_locale es-ES
+wait 5
+assert_statistics test-note H₀:_filas_y_columnas_son_independientes.
+assert_statistics test-note 6_recuentos_esperados_son_menores_que_5.
+wait 5
+screenshot out/statistics_tests4b_indep_es.ppm
+key tools
+wait 5
+screenshot out/statistics_tests4b_indep_inputs_es.ppm
+key exe
+set_locale en-US
+wait 5
+
+# Rows and columns from the same list
+key tools
+key down
+key down
+assert_statistics test-field colvar
+key left
+key exe
+assert_statistics test-error same-list
+assert_statistics test-note Rows_and_columns_need_two_different_lists.
+key tools
+key down
+key down
+key right
+key exe
+assert_statistics test-error none
+
+# Count lists: L1 and L2 as columns (4 x 2)
+key tools
+key right
+assert_statistics test-fields 4
+key exe
+assert_statistics result stat 0.6476264189886481
+assert_statistics result df 3
+assert_statistics result p 0.88544795820039
+assert_statistics test-cells 8
+assert_statistics test-cell-label 1 Row_1_·_L1
+assert_statistics test-cell 1 e 17.272727272727273
+
+# L6 and L7 (3 x 2)
+key tools
+key down
+assert_statistics test-field from
+key right
+key right
+key right
+key down
+assert_statistics test-field to
+key right
+key right
+key right
+key exe
+assert_statistics result stat 5.4050802139037435
+assert_statistics result p 0.06703502017597888
+assert_statistics test-cells 6
+assert_statistics test-cell 5 e 5.5
+assert_statistics test-cell 1 c 1.4411764705882353
+assert_statistics test-cell-label 5 Row_3_·_L6
+wait 5
+screenshot out/statistics_tests4b_counts.ppm
+
+# L6 to L8: L8 is blank
+key tools
+key down
+key down
+key right
+key exe
+assert_statistics test-error blank-cell
+assert_statistics test-note Row_1_of_L8_is_blank.
+wait 5
+screenshot out/statistics_tests4b_blank.ppm
+key tools
+key down
+key down
+key left
+key exe
+assert_statistics test-error none
+
+# Homogeneity: the same table, another H0
+key exe
+key down
+assert_statistics test-pick homog
+key exe
+assert_statistics test homog
+assert_statistics test-fields 4
+key exe
+assert_statistics result stat 5.4050802139037435
+assert_statistics test-note H₀:_every_row_has_the_same_distribution.
+wait 5
+screenshot out/statistics_tests4b_homog.ppm
+
+# Fisher: a 3 x 2 table is refused
+key exe
+key down
+assert_statistics test-pick fisher
+key exe
+assert_statistics test fisher
+assert_statistics test-fields 5
+key exe
+assert_statistics test-error not-2x2
+assert_statistics test-note Fisher_needs_a_2_×_2_table_(this_is_3_×_2).
+
+# Typed 2 x 2: [[3, 7], [9, 2]]
+key tools
+key right
+assert_statistics test-fields 7
+key down
+assert_statistics test-field a
+key 3
+key exe
+key down
+key 7
+key exe
+key down
+key 9
+key exe
+key down
+key 2
+key exe
+wait 5
+screenshot out/statistics_tests4b_fisher_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics result or 0.09523809523809523
+assert_statistics result p 0.02997312285237981
+assert_statistics no-result stat
+assert_statistics test-cells 4
+assert_statistics test-cell 1 e 5.714285714285714
+assert_statistics test-cell-label 2 Row_1_·_column_2
+assert_statistics test-note H₀:_OR_=_1_____H₁:_OR_≠_1
+wait 5
+screenshot out/statistics_tests4b_fisher.ppm
+key right
+assert_statistics tail less
+assert_statistics result p 0.024172422005239336
+key right
+assert_statistics tail greater
+assert_statistics result p 0.9982819038546593
+key right
+assert_statistics tail two
+
+# Bad typed counts
+key tools
+key down
+key 2
+key dot
+key 5
+key exe
+key exe
+assert_statistics test-error bad-cells
+key tools
+key down
+key ac
+key exe
+assert_statistics test-error need-numbers
+key tools
+key down
+key 3
+key exe
+key exe
+assert_statistics test-error none
+
+# Independence of the typed 2 x 2: small expected counts point to Fisher
+key exe
+key up
+key up
+assert_statistics test-pick indep
+key exe
+assert_statistics test-fields 6
+key exe
+assert_statistics result stat 5.743181818181819
+assert_statistics result p 0.016552780261048484
+assert_statistics result df 1
+assert_statistics test-note 2_expected_counts_are_below_5.
+assert_statistics test-note Small_counts_in_a_2_×_2_table:_try_Fisher_exact.
+wait 5
+screenshot out/statistics_tests4b_indep_typed.ppm
+
+log "statistics_tests4b_flow: done"

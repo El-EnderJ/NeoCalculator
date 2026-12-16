@@ -57,4 +57,20 @@ Inference zProp2(double x1, double n1, double x2, double n2, Tail tail, double a
 Inference chi2Var(double s, double n, double sigma0, Tail tail, double alpha);
 Inference fVar2(double s1, double n1, double s2, double n2, Tail tail, double alpha);
 
+// Counts (phase 4B). χ² tests are right-tailed: `tail` does not apply.
+// Goodness of fit: k observed counts against expected weights, scaled to the
+// observed total (nullptr: equal shares). Fills expected[k] and contrib[k]
+// ((O − E)²/E); df = k − 1. Needs k ≥ 2, counts ≥ 0 with a total above 0,
+// weights above 0.
+Inference chi2Fit(const double* observed, const double* weights, int k, double alpha, double* expected,
+                  double* contrib);
+// Independence / homogeneity of a rows × cols table (row-major), without a
+// continuity correction (scipy.stats.chi2_contingency with correction=False).
+// Needs 2 rows and 2 columns or more, every row and column total above 0.
+Inference chi2Table(const double* observed, int rows, int cols, double alpha, double* expected, double* contrib);
+// Fisher's exact test of [[a, b], [c, d]] (whole counts). estimate is the
+// sample odds ratio ad/bc; LESS: P(X ≤ a), GREATER: P(X ≥ a), TWO: the sum of
+// the tables no more likely than this one (relative tolerance 1e-7).
+Inference fisherExact(double a, double b, double c, double d, Tail tail, double alpha);
+
 }  // namespace numos::stats

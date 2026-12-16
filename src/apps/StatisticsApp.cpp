@@ -16,6 +16,7 @@
 // StatisticsApp.cpp — see StatisticsApp.h and docs/specs/NUMOS_STATISTICS_REVAMP_01.md.
 
 #include "StatisticsApp.h"
+#include "StatisticsUi.h"
 #include "../ui/TutorFonts.h"
 #include "../fonts/StixMathFont.h"
 #include "../data/ListStore.h"
@@ -34,239 +35,10 @@
 using numos::data::ListKind;
 using numos::data::ListStore;
 namespace st = numos::stats;
-
-// ════════════════════════════════════════════════════════════════════════════
-// Look, geometry and small draw helpers
-// ════════════════════════════════════════════════════════════════════════════
+using namespace numos::statsui;
 
 namespace {
-constexpr uint32_t ACCENT      = 0xE65100;   // MainMenu Statistics deep orange
-constexpr uint32_t ACCENT_DARK = 0xB33F00;
-constexpr uint32_t FOCUS_FILL  = 0xFFF3E0;
-constexpr uint32_t TYPING_FILL = 0xFFE0B2;
-constexpr uint32_t TEXT        = 0x333333;
-constexpr uint32_t MUTED       = 0x757575;
-constexpr uint32_t FAINT       = 0xBDBDBD;
-constexpr uint32_t RULE        = 0xD6D6D6;   // header rule and column lines
-constexpr uint32_t GRID        = 0xEDEDED;   // row lines
-constexpr uint32_t ZEBRA       = 0xF6F6F6;
-constexpr uint32_t WARN_TEXT   = 0xA15C00;
 
-constexpr int SCREEN_W = 320;
-constexpr int TAB_Y = 26, TAB_H = 22, TAB_W = 80;
-constexpr int CONTENT_Y = 52, CONTENT_H = 168;
-constexpr int FOOTER_Y = 224;
-
-// Data table (panel coordinates). Every line sits on a whole pixel and every
-// cell's text is laid out inside its own box with padding, so nothing in one
-// cell can spill into the next.
-constexpr int IDX_W = 30;                         // row numbers: x 0..29
-constexpr int COL_X0 = 31, COL_W = 70;            // lists: lines at 31, 101, 171, 241, 311
-constexpr int HEAD_H = 18;                        // header: y 0..17, rule at 17
-constexpr int ROW_Y0 = 18, ROW_H = 19;            // rows: 18..150
-constexpr int TABLE_BOTTOM = ROW_Y0 + 7 * ROW_H;  // 151: the detail line starts here
-constexpr int SCROLL_X = 314;
-
-// Stats tab
-constexpr int STATS_HEAD_H = 22;
-constexpr int LINE_H = 17;
-constexpr int LINES_VISIBLE = (CONTENT_H - STATS_HEAD_H - 2) / LINE_H;
-constexpr int MAX_LINES = 56;
-
-// Overlays
-constexpr int ITEM_H = 20, ITEM_Y0 = 20;
-
-// Graph tab (panel coordinates): head 0..20, plot 28..134 (x axis at 134),
-// x labels 137..149, the info line 151..167.
-constexpr int G_HEAD_H = 21;
-constexpr int G_TOP = 30, G_AXIS = 134, G_LABEL_Y = 137, G_INFO_Y = 151;
-constexpr int G_LEFT_Y = 36;     // with y-axis labels
-constexpr int G_LEFT = 14;       // without
-constexpr int G_LEFT_GROUPS = 54;
-constexpr int G_RIGHT = 306;
-constexpr int DOT_R = 3, DOT_PITCH = 7;
-constexpr uint32_t BAR_FILL  = 0xFFE0B2;
-constexpr uint32_t BAR_PICK  = 0xFFB74D;
-constexpr uint32_t BOX_FILL  = 0xFFF3E0;
-constexpr uint32_t DOT_FILL  = 0xFB8C00;
-constexpr uint32_t AXIS_INK  = 0x8A8A8A;
-
-#define MINUS "\xE2\x88\x92"
-#define SUP2  "\xC2\xB2"
-
-// LVGL's Montserrat lacks "−", Greek and the subscripts; the Spanish subset
-// adds á…ñ, and only what both lack falls back to STIX Two Math (as Regression).
-const lv_font_t* prose(int px) {
-    static lv_font_t es10, es12, es14, ui10, ui12, ui14;
-    static bool ready = false;
-    if (!ready) {
-        es10 = montserrat_es_10; es10.fallback = &stix_math_8;
-        es12 = montserrat_es_12; es12.fallback = &stix_math_12;
-        es14 = montserrat_es_14; es14.fallback = &stix_math_12;
-        ui10 = lv_font_montserrat_10; ui10.fallback = &es10;
-        ui12 = lv_font_montserrat_12; ui12.fallback = &es12;
-        ui14 = lv_font_montserrat_14; ui14.fallback = &es14;
-        ready = true;
-    }
-    return px >= 14 ? &ui14 : px >= 12 ? &ui12 : &ui10;
-}
-
-void setHidden(lv_obj_t* obj, bool hidden) {
-    if (!obj) return;
-    if (hidden) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
-}
-
-void drawText(lv_layer_t* layer, const char* value, const lv_font_t* font, uint32_t color,
-              lv_text_align_t align, int x1, int y1, int x2, int y2) {
-    lv_draw_label_dsc_t d;
-    lv_draw_label_dsc_init(&d);
-    d.font = font;
-    d.color = lv_color_hex(color);
-    d.align = align;
-    d.text = value;
-    d.text_local = 1;
-    lv_area_t a = {x1, y1, x2, y2};
-    lv_draw_label(layer, &d, &a);
-}
-
-int textWidth(const char* value, const lv_font_t* font) {
-    lv_point_t size;
-    lv_text_get_size(&size, value, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    return size.x;
-}
-
-void drawBox(lv_layer_t* layer, int x1, int y1, int x2, int y2, uint32_t fill, int radius,
-             int border = 0, uint32_t borderColor = 0) {
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.radius = radius;
-    d.bg_color = lv_color_hex(fill);
-    d.bg_opa = LV_OPA_COVER;
-    if (border > 0) {
-        d.border_width = border;
-        d.border_color = lv_color_hex(borderColor);
-        d.border_opa = LV_OPA_COVER;
-    }
-    lv_area_t a = {x1, y1, x2, y2};
-    lv_draw_rect(layer, &d, &a);
-}
-
-// 1-pixel rules as filled rectangles: exact pixels, no anti-aliased line ends.
-void drawHLine(lv_layer_t* layer, int x1, int x2, int y, uint32_t color) { drawBox(layer, x1, y, x2, y, color, 0); }
-void drawVLine(lv_layer_t* layer, int x, int y1, int y2, uint32_t color) { drawBox(layer, x, y1, x, y2, color, 0); }
-
-void drawLine(lv_layer_t* layer, int x1, int y1, int x2, int y2, uint32_t color, int width) {
-    lv_draw_line_dsc_t d;
-    lv_draw_line_dsc_init(&d);
-    d.color = lv_color_hex(color);
-    d.width = width;
-    d.round_start = 1;
-    d.round_end = 1;
-    d.p1 = {static_cast<lv_value_precise_t>(x1), static_cast<lv_value_precise_t>(y1)};
-    d.p2 = {static_cast<lv_value_precise_t>(x2), static_cast<lv_value_precise_t>(y2)};
-    lv_draw_line(layer, &d);
-}
-
-void drawTriangle(lv_layer_t* layer, int ax, int ay, int bx, int by, int cx, int cy, uint32_t color) {
-    lv_draw_triangle_dsc_t d;
-    lv_draw_triangle_dsc_init(&d);
-    d.color = lv_color_hex(color);
-    d.opa = LV_OPA_COVER;
-    d.p[0] = {static_cast<lv_value_precise_t>(ax), static_cast<lv_value_precise_t>(ay)};
-    d.p[1] = {static_cast<lv_value_precise_t>(bx), static_cast<lv_value_precise_t>(by)};
-    d.p[2] = {static_cast<lv_value_precise_t>(cx), static_cast<lv_value_precise_t>(cy)};
-    lv_draw_triangle(layer, &d);
-}
-
-lv_obj_t* drawnObject(lv_obj_t* parent, int x, int y, int w, int h, lv_event_cb_t cb, void* app) {
-    auto* obj = lv_obj_create(parent);
-    lv_obj_remove_style_all(obj);   // no theme styles: nothing to allocate
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_size(obj, w, h);
-    lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(obj, cb, LV_EVENT_DRAW_MAIN_END, app);
-    return obj;
-}
-
-std::string withMinus(const char* s) {
-    std::string out;
-    for (const char* p = s; *p; ++p) {
-        if (*p == '-') out += MINUS;
-        else out += *p;
-    }
-    return out;
-}
-
-// Integers below 10^10 in full, everything else to `digits` significant
-// digits; never "-0"; exponents as e−7 (the Regression display rule).
-std::string fmt(double v, int digits) {
-    if (std::isnan(v)) return "\xE2\x80\x94";   // —
-    if (std::isinf(v)) return v < 0 ? MINUS "\xE2\x88\x9E" : "\xE2\x88\x9E";
-    if (v == 0.0) v = 0.0;
-    char probe[40];
-    std::snprintf(probe, sizeof(probe), "%.12g", v);
-    v = std::strtod(probe, nullptr);
-    const double mag = std::fabs(v);
-    const int intDigits = mag >= 1.0 ? static_cast<int>(std::floor(std::log10(mag))) + 1 : 0;
-    char buf[40];
-    if (mag < 1e10 && v == std::floor(v)) std::snprintf(buf, sizeof(buf), "%.0f", v);
-    else if (intDigits > digits && intDigits <= 10) std::snprintf(buf, sizeof(buf), "%.*g", intDigits, v);
-    else std::snprintf(buf, sizeof(buf), "%.*g", digits, v);
-    if (char* e = std::strchr(buf, 'e')) {
-        const int exp = std::atoi(e + 1);
-        std::snprintf(e, sizeof(buf) - (e - buf), "e%d", exp);
-    }
-    return withMinus(buf);
-}
-
-// The longest form of `v` (from `digits` down to 3 significant digits) that fits.
-std::string fitNumber(double v, int digits, const lv_font_t* font, int maxW) {
-    for (int d = digits; d >= 3; --d) {
-        std::string s = fmt(v, d);
-        if (textWidth(s.c_str(), font) <= maxW) return s;
-    }
-    return fmt(v, 3);
-}
-
-// Drops leading characters (UTF-8 aware) behind an ellipsis until it fits.
-std::string fitTail(std::string s, const lv_font_t* font, int maxW) {
-    bool cut = false;
-    while (!s.empty() && textWidth((cut ? "\xE2\x80\xA6" + s : s).c_str(), font) > maxW) {
-        size_t n = 1;
-        while (n < s.size() && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) ++n;
-        s.erase(0, n);
-        cut = true;
-    }
-    return cut ? "\xE2\x80\xA6" + s : s;
-}
-
-std::string entryText(const char* buf, int len) {
-    std::string out;
-    for (int k = 0; k < len; ++k) {
-        if (buf[k] == '-') out += MINUS;
-        else if (buf[k] == 'e') out += "E";
-        else out += buf[k];
-    }
-    return out;
-}
-
-bool isExe(const KeyEvent& ev) { return ev.code == KeyCode::ENTER || ev.code == KeyCode::EXE; }
-
-// The entry as a number: a trailing "e" or "e−" counts as ×10⁰.
-bool parseEntry(const char* buf, double& value, bool& empty) {
-    char tmp[32];
-    std::snprintf(tmp, sizeof(tmp), "%s", buf);
-    size_t n = std::strlen(tmp);
-    while (n > 0 && (tmp[n - 1] == 'e' || (tmp[n - 1] == '-' && n >= 2 && tmp[n - 2] == 'e'))) tmp[--n] = '\0';
-    empty = n == 0 || std::strcmp(tmp, "-") == 0;
-    if (empty) return true;
-    char* end = nullptr;
-    value = std::strtod(tmp, &end);
-    if (value == 0.0) value = 0.0;
-    return end && end != tmp && *end == '\0' && std::isfinite(value);
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 // Strings (English, Spanish). One row per text; '%d' / '%s' where noted.
@@ -311,7 +83,7 @@ enum Str : int {
     S_GROUP_NORMALITY, S_GROUP_HOMOG, S_SHAPIRO, S_LILLIEFORS, S_LEVENE, S_BARTLETT, S_P_VALUE, S_NORMAL_OK,
     S_NORMAL_NO, S_NORMAL_NEED, S_SPREAD_OK, S_SPREAD_NO, S_BARTLETT_NOTE,
     S_FIELD_PAIRED, S_GROUP_TWO, S_PAIRS, S_PEARSON, S_R2, S_SPEARMAN, S_COV, S_COV_POP, S_CORR_NEED,
-    S_PAIR_NOTE, S_GRAPH_SCATTER, S_DESC_SCATTER, S_GRAPH_NO_PAIRS,
+    S_PAIR_NOTE, S_GRAPH_SCATTER, S_DESC_SCATTER, S_GRAPH_NO_PAIRS, S_TAB_TESTS,
     S_COUNT_STR
 };
 
@@ -563,9 +335,9 @@ const Text TEXTS[S_COUNT_STR] = {
     {"Scatter plot", "Dispersi\xC3\xB3n"},
     {"the pairs as points", "los pares como puntos"},
     {"No row has a value in both lists.", "Ninguna fila tiene valor en ambas listas."},
+    {"Tests", "Pruebas"},
 };
 
-bool spanish() { return numos::i18n::isSpanish(numos::i18n::productLocale); }
 const char* tr(Str s) { return spanish() ? TEXTS[s].es : TEXTS[s].en; }
 
 std::string trf(Str s, int n) {
@@ -604,17 +376,6 @@ char letterOf(const KeyEvent& ev) {
     return 0;
 }
 
-// Keeps the start of `s`, ending in "…" when it does not fit (labels).
-std::string fitHead(std::string s, const lv_font_t* font, int maxW) {
-    if (textWidth(s.c_str(), font) <= maxW) return s;
-    while (!s.empty()) {
-        size_t n = s.size() - 1;
-        while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
-        s.erase(n);
-        if (textWidth((s + "\xE2\x80\xA6").c_str(), font) <= maxW) break;
-    }
-    return s + "\xE2\x80\xA6";
-}
 
 #define DRAW_CB(fn, method) \
     void fn(lv_event_t* e) { \
@@ -625,6 +386,7 @@ DRAW_CB(tableDrawCb, drawTable)
 DRAW_CB(statsDrawCb, drawStats)
 DRAW_CB(overlayDrawCb, drawOverlay)
 DRAW_CB(graphDrawCb, drawGraph)
+DRAW_CB(testsDrawCb, drawTests)
 #undef DRAW_CB
 
 constexpr uint32_t SAVE_IDLE_MS = 2000;
@@ -656,18 +418,6 @@ double storeLookup(void* ctx, int list, int row) {
     return s->has(list, row) ? s->value(list, row) : NAN;
 }
 }  // namespace
-
-// One line of the Stats tab.
-struct StatisticsApp::Line {
-    enum Kind : uint8_t { VALUE, HEADING, NOTE, WARNING };
-    Kind kind = VALUE;
-    std::string label;
-    std::string symbol;    // drawn after the label, muted
-    bool bar = false;      // symbol gets an overline (x̄)
-    std::string value;     // text instead of `number` (modes)
-    std::string key;       // emulator assertion name
-    double number = NAN;
-};
 
 // One item of the formula editor: what one key press added. Numbers and list
 // names grow character by character; a function key adds "f(" in one item.
@@ -702,6 +452,7 @@ void StatisticsApp::begin() {
     _table = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, tableDrawCb, this);
     _stats = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, statsDrawCb, this);
     _graph = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, graphDrawCb, this);
+    _tests = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, testsDrawCb, this);
     _overlay = drawnObject(_screen, 0, CONTENT_Y, SCREEN_W, CONTENT_H, overlayDrawCb, this);
     setHidden(_overlay, true);
 
@@ -727,7 +478,7 @@ void StatisticsApp::end() {
     if (_saveTimer) { lv_timer_delete(_saveTimer); _saveTimer = nullptr; }
     _statusBar.destroy();
     lv_obj_delete(_screen);
-    _screen = _tabStrip = _table = _stats = _graph = _overlay = _footer = nullptr;
+    _screen = _tabStrip = _table = _stats = _graph = _tests = _overlay = _footer = nullptr;
     _cursor = -1;
     _typing = _typingText = _tabsFocused = _onHeader = false;
     _note.clear();
@@ -769,14 +520,16 @@ void StatisticsApp::setNote(const std::string& text, bool warn) {
 // ════════════════════════════════════════════════════════════════════════════
 
 void StatisticsApp::showTab(Tab t) {
-    if (t != _tab) { _statsTop = 0; _cursor = -1; }
+    if (t != _tab) { _statsTop = 0; _cursor = -1; _resultsTop = 0; }
     _tab = t;
     const bool overlay = _overlayKind != Overlay::NONE;
     setHidden(_table, t != Tab::DATA || overlay);
     setHidden(_stats, t != Tab::STATS || overlay);
     setHidden(_graph, t != Tab::GRAPH || overlay);
+    setHidden(_tests, t != Tab::TESTS || overlay);
     if (t == Tab::DATA) scrollIntoView();
     else if (t == Tab::GRAPH) ensureGraph();
+    else if (t == Tab::TESTS) ensureTests();
     else ensureSummary();
     invalidateAll();
     refreshFooter();
@@ -787,6 +540,7 @@ void StatisticsApp::invalidateAll() {
     if (_table) lv_obj_invalidate(_table);
     if (_stats) lv_obj_invalidate(_stats);
     if (_graph) lv_obj_invalidate(_graph);
+    if (_tests) lv_obj_invalidate(_tests);
     if (_overlay) lv_obj_invalidate(_overlay);
 }
 
@@ -795,7 +549,7 @@ void StatisticsApp::drawTabs(lv_event_t* e) {
     if (!layer || !_tabStrip) return;
     lv_area_t a;
     lv_obj_get_coords(_tabStrip, &a);
-    const Str names[NUM_TABS] = {S_TAB_DATA, S_TAB_STATS, S_TAB_GRAPH};
+    const Str names[NUM_TABS] = {S_TAB_DATA, S_TAB_STATS, S_TAB_GRAPH, S_TAB_TESTS};
     for (int i = 0; i < NUM_TABS; ++i) {
         const bool active = i == static_cast<int>(_tab);
         const int x1 = a.x1 + 2 + i * TAB_W, x2 = x1 + TAB_W - 5;
@@ -809,6 +563,11 @@ void StatisticsApp::drawTabs(lv_event_t* e) {
 
 void StatisticsApp::refreshFooter() {
     if (!_footer) return;
+    if (_overlayKind == Overlay::TEST_LIST || _overlayKind == Overlay::TEST_INPUTS ||
+        (_overlayKind == Overlay::NONE && !_tabsFocused && _tab == Tab::TESTS)) {
+        lv_label_set_text(_footer, testsHint());
+        return;
+    }
     Str hint = S_HINT_DATA;
     switch (_overlayKind) {
         case Overlay::MENU: case Overlay::LIST_MENU: hint = S_HINT_MENU; break;
@@ -826,6 +585,7 @@ void StatisticsApp::refreshFooter() {
             hint = o == OPT_WIDTH || o == OPT_START ? S_HINT_OPTIONS_NUMBER : S_HINT_OPTIONS;
             break;
         }
+        case Overlay::TEST_LIST: case Overlay::TEST_INPUTS: break;   // above
         case Overlay::NONE:
             if (_tabsFocused) hint = S_HINT_TABS;
             else if (_tab == Tab::GRAPH) hint = _cursor >= 0 ? S_HINT_GRAPH_TRACE : S_HINT_GRAPH;
@@ -1598,34 +1358,7 @@ void StatisticsApp::drawStats(lv_event_t* e) {
     for (int i = 0; i < LINES_VISIBLE; ++i) {
         const int k = _statsTop + i;
         if (k >= count2) break;
-        const Line& l = lines[k];
-        const int y = Y + STATS_HEAD_H + 1 + i * LINE_H;
-        const int ly = y + (LINE_H - labelLh) / 2;
-        if (l.kind == Line::HEADING) {
-            const lv_font_t* f = prose(10);
-            const int w = textWidth(l.label.c_str(), f);
-            drawText(layer, l.label.c_str(), f, ACCENT, LV_TEXT_ALIGN_LEFT, X + 8, y + 4, X + 12 + w, y + LINE_H);
-            drawHLine(layer, X + 14 + w, X + 306, y + 10, GRID);
-            continue;
-        }
-        if (l.kind != Line::VALUE) {
-            drawText(layer, l.label.c_str(), label, l.kind == Line::WARNING ? WARN_TEXT : MUTED, LV_TEXT_ALIGN_LEFT,
-                     X + 8, ly, X + 306, ly + 2 * labelLh);
-            continue;
-        }
-        const int lw = textWidth(l.label.c_str(), label);
-        drawText(layer, l.label.c_str(), label, TEXT, LV_TEXT_ALIGN_LEFT, X + 8, ly, X + 8 + lw, ly + labelLh);
-        int sx = X + 8 + lw + 6;
-        if (!l.symbol.empty()) {
-            const int sw = textWidth(l.symbol.c_str(), label);
-            drawText(layer, l.symbol.c_str(), label, MUTED, LV_TEXT_ALIGN_LEFT, sx, ly, sx + sw, ly + labelLh);
-            if (l.bar) drawHLine(layer, sx, sx + sw - 1, ly + 2, MUTED);   // x̄
-            sx += sw + 6;
-        }
-        const int valueLeft = std::max(sx, X + 150);
-        const std::string v = l.value.empty() ? fitNumber(l.number, 10, num, X + 306 - valueLeft) : l.value;
-        const int vy = y + (LINE_H - numLh) / 2;
-        drawText(layer, v.c_str(), num, TEXT, LV_TEXT_ALIGN_RIGHT, valueLeft, vy, X + 306, vy + numLh);
+        drawLineRow(layer, lines[k], X, Y + STATS_HEAD_H + 1 + i * LINE_H);
     }
     if (count2 > LINES_VISIBLE) {
         const int track = LINES_VISIBLE * LINE_H - 2;
@@ -1633,6 +1366,39 @@ void StatisticsApp::drawStats(lv_event_t* e) {
         const int y = Y + STATS_HEAD_H + 1 + (track - h) * _statsTop / std::max(1, count2 - LINES_VISIBLE);
         drawBox(layer, X + SCROLL_X, y, X + SCROLL_X + 2, y + h - 1, FAINT, 1);
     }
+}
+
+// One result line at y: a heading, a note, or label · symbol · value.
+void StatisticsApp::drawLineRow(lv_layer_t* layer, const Line& l, int X, int y) {
+    const lv_font_t* label = prose(12);
+    const lv_font_t* num = prose(14);
+    const int labelLh = lv_font_get_line_height(label), numLh = lv_font_get_line_height(num);
+    const int ly = y + (LINE_H - labelLh) / 2;
+    if (l.kind == Line::HEADING) {
+        const lv_font_t* f = prose(10);
+        const int w = textWidth(l.label.c_str(), f);
+        drawText(layer, l.label.c_str(), f, ACCENT, LV_TEXT_ALIGN_LEFT, X + 8, y + 4, X + 12 + w, y + LINE_H);
+        drawHLine(layer, X + 14 + w, X + 306, y + 10, GRID);
+        return;
+    }
+    if (l.kind != Line::VALUE) {
+        drawText(layer, l.label.c_str(), label, l.kind == Line::WARNING ? WARN_TEXT : MUTED, LV_TEXT_ALIGN_LEFT,
+                 X + 8, ly, X + 306, ly + 2 * labelLh);
+        return;
+    }
+    const int lw = textWidth(l.label.c_str(), label);
+    drawText(layer, l.label.c_str(), label, TEXT, LV_TEXT_ALIGN_LEFT, X + 8, ly, X + 8 + lw, ly + labelLh);
+    int sx = X + 8 + lw + 6;
+    if (!l.symbol.empty()) {
+        const int sw = textWidth(l.symbol.c_str(), label);
+        drawText(layer, l.symbol.c_str(), label, MUTED, LV_TEXT_ALIGN_LEFT, sx, ly, sx + sw, ly + labelLh);
+        if (l.bar) drawHLine(layer, sx, sx + sw - 1, ly + 2, MUTED);   // x̄
+        sx += sw + 6;
+    }
+    const int valueLeft = std::max(sx, X + 150);
+    const std::string v = l.value.empty() ? fitNumber(l.number, 10, num, X + 306 - valueLeft) : l.value;
+    const int vy = y + (LINE_H - numLh) / 2;
+    drawText(layer, v.c_str(), num, TEXT, LV_TEXT_ALIGN_RIGHT, valueLeft, vy, X + 306, vy + numLh);
 }
 
 void StatisticsApp::keyStats(const KeyEvent& ev) {
@@ -1682,6 +1448,7 @@ void StatisticsApp::openOverlay(Overlay kind) {
     setHidden(_table, true);
     setHidden(_stats, true);
     setHidden(_graph, true);
+    setHidden(_tests, true);
     invalidateAll();
     refreshFooter();
 }
@@ -1857,6 +1624,8 @@ void StatisticsApp::drawOverlay(lv_event_t* e) {
             break;
         }
         case Overlay::RENAME: case Overlay::FORMULA: drawEditor(layer, X, Y); break;
+        case Overlay::TEST_LIST: drawTestList(layer, X, Y); break;
+        case Overlay::TEST_INPUTS: drawTestInputs(layer, X, Y); break;
         case Overlay::GRAPH_TYPES: {
             drawText(layer, tr(S_GRAPH_TYPES_TITLE), prose(10), MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 4, X + 300, Y + 17);
             const Str* names = GRAPH_NAMES;
@@ -2005,6 +1774,8 @@ void StatisticsApp::keyOverlay(const KeyEvent& ev) {
         }
         case Overlay::RENAME: keyRename(ev); return;
         case Overlay::FORMULA: keyFormula(ev); return;
+        case Overlay::TEST_LIST: keyTestList(ev); return;
+        case Overlay::TEST_INPUTS: keyTestInputs(ev); return;
         case Overlay::CONFIRM_CLEAR_ALL:
             if (!press || !isExe(ev)) return;
             for (int l = 0; l < ListStore::kMaxLists; ++l) s.clearList(l);
@@ -2440,12 +2211,13 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
     }
     if (_overlayKind != Overlay::NONE) { keyOverlay(ev); return; }
     if (ev.action == KeyAction::PRESS) {
-        // SHIFT+1 / SHIFT+2 (soft keys F1, F2) open a tab directly, even
+        // SHIFT+1 … SHIFT+4 (soft keys F1 … F4) open a tab directly, even
         // mid-entry (the entry is kept, as with EXE); GRAPH cycles the tabs.
         int target = -1;
         if (ev.code == KeyCode::F1) target = 0;
         else if (ev.code == KeyCode::F2) target = 1;
         else if (ev.code == KeyCode::F3) target = 2;
+        else if (ev.code == KeyCode::F4) target = 3;
         else if (ev.code == KeyCode::GRAPH && !_typing) target = (static_cast<int>(_tab) + 1) % NUM_TABS;
         if (target >= 0) {
             commitTyping();
@@ -2463,6 +2235,7 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
                 openOverlay(Overlay::MENU);
             }
             else if (_tab == Tab::GRAPH) { ensureGraph(); _optionFocus = 0; _fieldTyping = false; openOverlay(Overlay::GRAPH_OPTIONS); }
+            else if (_tab == Tab::TESTS) openTestInputs();
             else { _datasetFocus = 0; openOverlay(Overlay::DATASET); }
             return;
         }
@@ -2471,6 +2244,7 @@ void StatisticsApp::handleKey(const KeyEvent& ev) {
     if (_tab == Tab::DATA && _onHeader) keyHeader(ev);
     else if (_tab == Tab::DATA) keyData(ev);
     else if (_tab == Tab::GRAPH) keyGraph(ev);
+    else if (_tab == Tab::TESTS) keyTests(ev);
     else keyStats(ev);
 }
 
@@ -2505,7 +2279,16 @@ bool StatisticsApp::navigateBack() {
             }
             closeOverlay();
             return true;
-        case Overlay::MENU: case Overlay::LIST_MENU: case Overlay::GRAPH_TYPES:
+        case Overlay::MENU: case Overlay::LIST_MENU: case Overlay::GRAPH_TYPES: case Overlay::TEST_LIST:
+            closeOverlay();
+            return true;
+        case Overlay::TEST_INPUTS:
+            if (_fieldTyping) {   // drop the entry, keep the panel
+                _fieldTyping = false;
+                if (_overlay) lv_obj_invalidate(_overlay);
+                refreshFooter();
+                return true;
+            }
             closeOverlay();
             return true;
         case Overlay::GRAPH_OPTIONS:
@@ -3492,8 +3275,13 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     auto expectInt = [&](int actual) { int n = -99; in >> n; detail = std::to_string(actual); return n == actual; };
     if (what == "tab") {
         std::string want; in >> want;
-        detail = _tab == Tab::DATA ? "data" : _tab == Tab::STATS ? "stats" : "graph";
+        static const char* const tabs[] = {"data", "stats", "graph", "tests"};
+        detail = tabs[static_cast<int>(_tab)];
         return want == detail;
+    }
+    {
+        bool result = false;
+        if (testsDebugCheck(query, detail, result)) return result;
     }
     if (what == "cell") {   // cell LIST ROW VALUE|empty, both 1-based as on screen
         int l = 0, r = 0; std::string want; in >> l >> r >> want;
@@ -3579,7 +3367,8 @@ bool StatisticsApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "overlay") {
         std::string want; in >> want;
         static const char* const names[] = {"none",    "menu",    "list-menu",   "confirm-clear-all", "dataset",
-                                            "rename",  "formula", "graph-types", "graph-options"};
+                                            "rename",  "formula", "graph-types", "graph-options",
+                                            "test-list", "test-inputs"};
         detail = names[static_cast<int>(_overlayKind)];
         return want == detail;
     }

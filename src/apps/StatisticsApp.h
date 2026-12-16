@@ -35,6 +35,10 @@
  *           whiskers; one box per group, up to 4), dot plot, and a bar chart
  *           for a text list. ←→ trace the bins, box parts, dots or bars; EXE
  *           picks the graph, TOOLS its options.
+ *   Tests — confidence intervals and hypothesis tests (StatisticsTestsTab.cpp):
+ *           EXE picks the test, TOOLS its inputs (lists or typed numbers),
+ *           ←→ the alternative; the result shows the sampling distribution
+ *           with the p-value shaded and the critical values dashed.
  *
  * TOOLS opens the cell menu (Data) or the dataset (Stats). UP from a list
  * name focuses the tab strip; SHIFT+1 / SHIFT+2 open the tabs directly. BACK
@@ -53,6 +57,7 @@
 #include "../math/stats/ListFormula.h"
 #include "../math/stats/StatsPlots.h"
 #include "../math/stats/StatsTests.h"
+#include "../math/stats/StatsInference.h"
 #include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
@@ -78,12 +83,26 @@ public:
     void drawStats(lv_event_t* e);
     void drawOverlay(lv_event_t* e);
     void drawGraph(lv_event_t* e);
+    void drawTests(lv_event_t* e);
+
+    // One line of the Stats and Tests tabs.
+    struct Line {
+        enum Kind : uint8_t { VALUE, HEADING, NOTE, WARNING };
+        Kind kind = VALUE;
+        std::string label;
+        std::string symbol;    // drawn after the label, muted
+        bool bar = false;      // symbol gets an overline (x̄)
+        std::string value;     // text instead of `number` (modes)
+        std::string key;       // emulator assertion name
+        double number = NAN;
+    };
 
 private:
-    enum class Tab : uint8_t { DATA = 0, STATS = 1, GRAPH = 2 };
-    static constexpr int NUM_TABS = 3;
+    enum class Tab : uint8_t { DATA = 0, STATS = 1, GRAPH = 2, TESTS = 3 };
+    static constexpr int NUM_TABS = 4;
     enum class Overlay : uint8_t {
-        NONE, MENU, LIST_MENU, CONFIRM_CLEAR_ALL, DATASET, RENAME, FORMULA, GRAPH_TYPES, GRAPH_OPTIONS
+        NONE, MENU, LIST_MENU, CONFIRM_CLEAR_ALL, DATASET, RENAME, FORMULA, GRAPH_TYPES, GRAPH_OPTIONS,
+        TEST_LIST, TEST_INPUTS
     };
 
     static constexpr int VISIBLE_COLS = 4;
@@ -99,6 +118,7 @@ private:
     lv_obj_t*     _table = nullptr;     // Data tab
     lv_obj_t*     _stats = nullptr;     // Stats tab
     lv_obj_t*     _graph = nullptr;     // Graph tab
+    lv_obj_t*     _tests = nullptr;     // Tests tab
     lv_obj_t*     _overlay = nullptr;
     lv_obj_t*     _footer = nullptr;
     lv_timer_t*   _saveTimer = nullptr;
@@ -201,6 +221,41 @@ private:
     numos::stats::QQPlot _qq;
     int    _listTop = 0;                       // first stem line / pie legend row on screen
 
+    // ── Tests tab (StatisticsTestsTab.cpp) ───────────────────────────────
+    // In the order of the test list.
+    enum class TestKind : uint8_t { Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2 };
+    static constexpr int NUM_TESTS = 9;
+    // Input rows; which ones a test shows depends on the test and on _testSummary.
+    enum TestField : uint8_t {
+        TF_SOURCE, TF_LIST1, TF_FREQ1, TF_LIST2, TF_FREQ2, TF_MEAN1, TF_SD1, TF_N1, TF_MEAN2, TF_SD2, TF_N2,
+        TF_SIGMA1, TF_SIGMA2, TF_X1, TF_TRIALS1, TF_X2, TF_TRIALS2, TF_MU0, TF_P0, TF_SIGMA0, TF_POOLED, TF_TAIL,
+        TF_ALPHA, TF_COUNT
+    };
+    static constexpr int MAX_TEST_FIELDS = 12;
+    struct TestSample {
+        double n = 0, mean = NAN, s = NAN;
+        int skipped = 0, excluded = 0;
+    };
+    TestKind _test = TestKind::T1;
+    bool   _testsReady = false;                // lists chosen once, from the dataset
+    bool   _testSummary = false;               // numbers typed instead of lists
+    int    _testList[2] = {0, 1};              // the samples (paired: the two lists)
+    int    _testFreq[2] = {-1, -1};
+    double _testNum[TF_COUNT] = {};            // typed numbers, by field
+    bool   _testPooled = false;
+    numos::stats::Tail _testTail = numos::stats::Tail::TWO;
+    int    _testFocus = 0, _testTop = 0;       // inputs overlay
+    int    _testPick = 0, _testPickTop = 0;    // test list overlay
+    int    _resultsTop = 0;                    // 0: the curve on top, k: from result line k − 1
+    // Result cache, rebuilt when an input or the lists change.
+    bool   _testDirty = true;
+    uint32_t _testRevision = 0;
+    numos::stats::Inference _inf;
+    TestSample _sample[2];
+    int    _testError = 0;                     // 0 none, else a reason (StatisticsTestsTab.cpp)
+    int    _testErrorRow = -1;                 // a bad frequency's row
+    int    _testErrorList = -1;                // the list an error is about
+
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
     void refreshFooter();
@@ -229,7 +284,6 @@ private:
     int  datasetRows() const { return _mode == Mode::VALUES ? 5 : 4; }
     void changeDatasetField(int dir);
     void commitField();
-    struct Line;
     int  buildLines(Line* out, int max);
 
     // ── Overlays ─────────────────────────────────────────────────────────
@@ -259,6 +313,30 @@ private:
     void commitGraphField();
     void drawStemPlot(lv_layer_t* layer, int X, int Y);
     void drawPieChart(lv_layer_t* layer, int X, int Y);
+
+    // ── Tests (StatisticsTestsTab.cpp) ───────────────────────────────────
+    void ensureTests();
+    static bool testNumberField(TestField f);
+    static double testDefault(TestField f);
+    int  testFields(TestField* out) const;     // the input rows of the current test
+    bool testTwoSamples() const;
+    bool testUsesLists() const;
+    bool sampleFromList(int list, int freq, TestSample& out);
+    int  buildTestLines(Line* out, int max);
+    void drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H);
+    void drawTestList(lv_layer_t* layer, int X, int Y);
+    void drawTestInputs(lv_layer_t* layer, int X, int Y);
+    void keyTests(const KeyEvent& ev);
+    void keyTestList(const KeyEvent& ev);
+    void keyTestInputs(const KeyEvent& ev);
+    void openTestList();
+    void openTestInputs();
+    void changeTestField(TestField f, int dir);
+    void commitTestField();
+    const char* testsHint() const;
+    std::string testName(TestKind k) const;
+    bool testsDebugCheck(const std::string& query, std::string& detail, bool& result);
+    void drawLineRow(lv_layer_t* layer, const Line& l, int X, int y);
 
     // ── Keys ─────────────────────────────────────────────────────────────
     void keyTabs(const KeyEvent& ev);

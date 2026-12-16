@@ -299,3 +299,44 @@ value, scatter items and trace, then the same lists in Regression giving 9
 points and the same r²; a constant paired list in Spanish and English, whose
 note must fit one line). Every earlier Statistics and Regression flow still
 passes and the 24 phase 2A–3B screenshots are pixel-identical.
+
+## 13. Phase 4A results: the Tests tab
+
+A fourth tab (SHIFT+4, "Tests" / "Pruebas") holds confidence intervals and
+hypothesis tests. Code: `src/apps/StatisticsTestsTab.cpp` (the tab's members of
+StatisticsApp), engine `src/math/stats/StatsInference`; the draw helpers both
+files use moved verbatim to `src/apps/StatisticsUi.h/.cpp` (every earlier
+screenshot is pixel-identical outside the tab strip, which gained the tab).
+
+| Group | Tests | Inputs |
+|---|---|---|
+| Means | 1-sample z, 1-sample t, 2-sample z, 2-sample t (Welch or pooled), paired t | lists (with optional frequencies) or typed x̄, s, n; σ for z; H₀ μ (paired: μd, d = L1 − L2 on rows with both values) |
+| Proportions | 1-proportion z, 2-proportion z | x and n typed; H₀ p₀ (one sample) |
+| Variances | χ² variance, 2-sample F | lists or typed s, n; H₀ σ (χ²) |
+
+Every test also takes H₁ (≠, <, >; also ←→ on the result) and α (default
+0.05). Conventions:
+
+- The interval matches the alternative (two-sided for ≠, a lower bound for >,
+  an upper bound for <), as scipy's `confidence_interval()` for the same
+  alternative, so it always agrees with the test.
+- One proportion: the test's standard error uses p₀, the interval the sample
+  proportion (Wald). Two proportions: the test pools, the interval does not.
+- χ² and F two-sided p: twice the smaller tail. The χ² interval is for σ² and
+  also shown for σ; the F interval is for σ₁²/σ₂².
+
+Screens: EXE opens the test list (grouped, scrollable), choosing a test opens
+its inputs (TOOLS reopens them). The result has the test and p in its head,
+then the statistic's distribution under H₀ with the p-value shaded, the
+critical values at α dashed and the statistic as a solid line (an arrow at the
+edge when it is off the axis), then H₀/H₁, statistic, df, p, the decision at α,
+the interval (estimate, SE, margin, bounds) and the sample(s) used, with the
+rows left out. A missing or impossible input gives one line saying why.
+
+Checks: 190 more host checks against scipy (447 in all: every test, every
+alternative, intervals, critical values, invalid inputs). Emulator flow
+`statistics_tests4a_flow` (133 asserts: all nine tests from lists and typed
+numbers, the three alternatives, α, every error, Spanish).
+
+Next (4B): χ² goodness of fit, independence and homogeneity, Fisher's exact
+test; (4C) one- and two-way ANOVA with Tukey and Bonferroni.

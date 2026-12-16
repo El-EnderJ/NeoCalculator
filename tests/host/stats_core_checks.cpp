@@ -12,6 +12,7 @@
 #include "math/stats/StatsTests.h"
 #include "math/stats/StatsInference.h"
 #include "math/stats/StatsAnova.h"
+#include "math/stats/StatsNonParam.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1434,6 +1435,365 @@ void anovaChecks() {
     }
 }
 
+// Phase 5A: the non-parametric tests against scipy.stats (binomtest,
+// wilcoxon, mannwhitneyu, kruskal), generated with their default settings.
+void nonParamChecks() {
+    {
+        const double d[] = {1.2, -0.4, 3.1, 2.2, 0.0, 0.7, -1.5, 2.8, 0.9, 1.1};
+        { const st::RankResult r = st::signTest(d, 10, st::Tail::TWO);
+          check(r.ok && r.n == 9 && r.zeros == 1 && r.stat == 7 && r.stat2 == 2 && r.method == st::RankMethod::EXACT, "sign 0 TWO: counts");
+          value("sign 0 TWO: p", r.p, 0.1796875, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 10, st::Tail::LESS);
+          check(r.ok && r.n == 9 && r.zeros == 1 && r.stat == 7 && r.stat2 == 2 && r.method == st::RankMethod::EXACT, "sign 0 LESS: counts");
+          value("sign 0 LESS: p", r.p, 0.98046875, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 10, st::Tail::GREATER);
+          check(r.ok && r.n == 9 && r.zeros == 1 && r.stat == 7 && r.stat2 == 2 && r.method == st::RankMethod::EXACT, "sign 0 GREATER: counts");
+          value("sign 0 GREATER: p", r.p, 0.08984375, 1e-10); }
+    }
+    {
+        const double d[] = {-1.0, -2.0, -3.0, 1.0};
+        { const st::RankResult r = st::signTest(d, 4, st::Tail::TWO);
+          check(r.ok && r.n == 4 && r.zeros == 0 && r.stat == 1 && r.stat2 == 3 && r.method == st::RankMethod::EXACT, "sign 1 TWO: counts");
+          value("sign 1 TWO: p", r.p, 0.625, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 4, st::Tail::LESS);
+          check(r.ok && r.n == 4 && r.zeros == 0 && r.stat == 1 && r.stat2 == 3 && r.method == st::RankMethod::EXACT, "sign 1 LESS: counts");
+          value("sign 1 LESS: p", r.p, 0.3125, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 4, st::Tail::GREATER);
+          check(r.ok && r.n == 4 && r.zeros == 0 && r.stat == 1 && r.stat2 == 3 && r.method == st::RankMethod::EXACT, "sign 1 GREATER: counts");
+          value("sign 1 GREATER: p", r.p, 0.9375, 1e-10); }
+    }
+    {
+        const double d[] = {0.5, -0.5, 1.0, -1.0, 2.0, -2.0};
+        { const st::RankResult r = st::signTest(d, 6, st::Tail::TWO);
+          check(r.ok && r.n == 6 && r.zeros == 0 && r.stat == 3 && r.stat2 == 3 && r.method == st::RankMethod::EXACT, "sign 2 TWO: counts");
+          value("sign 2 TWO: p", r.p, 1.0, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 6, st::Tail::LESS);
+          check(r.ok && r.n == 6 && r.zeros == 0 && r.stat == 3 && r.stat2 == 3 && r.method == st::RankMethod::EXACT, "sign 2 LESS: counts");
+          value("sign 2 LESS: p", r.p, 0.65625, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 6, st::Tail::GREATER);
+          check(r.ok && r.n == 6 && r.zeros == 0 && r.stat == 3 && r.stat2 == 3 && r.method == st::RankMethod::EXACT, "sign 2 GREATER: counts");
+          value("sign 2 GREATER: p", r.p, 0.65625, 1e-10); }
+    }
+    {
+        const double d[] = {-0.5, -1.02, 0.05, 0.72, 1.44, 0.41, -0.25, -0.48, 1.05, 1.93, 0.57, -0.93, -0.66, 1.9, 0.5, -1.43, 0.22, -0.86, -0.33, -0.19, -0.41, 0.85, 0.24, -0.29, 0.71, 1.13, -1.34, 0.04, -0.68, 0.13, -0.99, 0.32, 0.26, -0.0, -0.75, -0.1, -0.79, -1.06, 0.52, -0.81, 1.47, 1.02, -1.7, 0.57, -0.8, 0.33, 0.34, -1.69, 0.07, 0.04, 1.26, -0.88, 1.04, -0.8, -0.03, -0.54, 1.75, 0.87, 2.73, 0.94, 1.14, 1.14, -0.31, 0.23, 1.65, -0.1, 0.49, 0.28, 0.91, -0.06, 0.15, 0.54, 0.4, -0.56, 1.2, -1.0, -0.9, -0.98, 1.27, -0.06, -0.67, -0.84, 0.72, -0.75, -0.97, 0.91, -0.9, -0.02, 0.29, -0.15, 0.25, 1.64, -0.22, -0.96, -1.54, 0.1, -0.05, 0.57, -0.16, -0.18, -0.42, -0.22, 0.46, -0.08, 0.4, 2.2, 0.78, -1.28, 2.03, 0.65, -0.64, 1.21, 0.32, -0.32, -0.33, -0.69, 0.35, 1.37, -0.03, 0.72, 2.18, -0.91, 0.56, -0.01, -0.76, -0.73, 0.28, 0.73, -0.23, 0.35, 1.02, 0.6, 1.17, 0.76, 0.79, 2.13, 0.92, 0.43, 1.01, -0.62, -0.04, 1.09, 0.93, 1.85, 0.31, -1.16, 2.25, 1.39, -0.76, 1.68, 0.33, -1.51, -0.12, -0.21, 1.89, -0.49, 0.05, 0.02, -0.08, -0.61, 0.52, 1.38, 0.92, -0.63, -0.85, 0.42, -0.41, -0.33, -1.38, 2.25, 1.22, -0.67, 1.21, 1.64, -2.09, -0.25, -0.09, 0.95, 0.18, 0.07, 0.24, 2.15, 2.46, -0.22, -0.63, 2.99, -0.68, -0.27, 0.34, 0.78, 1.33, 0.69, -0.57, 0.81, 0.55, 2.18, 0.29, -1.04, -0.75, 1.75};
+        { const st::RankResult r = st::signTest(d, 200, st::Tail::TWO);
+          check(r.ok && r.n == 199 && r.zeros == 1 && r.stat == 111 && r.stat2 == 88 && r.method == st::RankMethod::EXACT, "sign 3 TWO: counts");
+          value("sign 3 TWO: p", r.p, 0.11864782596955128, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 200, st::Tail::LESS);
+          check(r.ok && r.n == 199 && r.zeros == 1 && r.stat == 111 && r.stat2 == 88 && r.method == st::RankMethod::EXACT, "sign 3 LESS: counts");
+          value("sign 3 LESS: p", r.p, 0.9556848745469184, 1e-10); }
+        { const st::RankResult r = st::signTest(d, 200, st::Tail::GREATER);
+          check(r.ok && r.n == 199 && r.zeros == 1 && r.stat == 111 && r.stat2 == 88 && r.method == st::RankMethod::EXACT, "sign 3 GREATER: counts");
+          value("sign 3 GREATER: p", r.p, 0.05932391298477564, 1e-10); }
+    }
+    {
+        const double d[] = {1.83, 0.5, 1.62, 2.48, 1.68, 1.88, 1.55, 3.06, 1.3, -0.4};
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 10, st::Tail::TWO);
+          check(r.ok && r.n == 10 && r.zeros == 0 && r.method == st::RankMethod::EXACT && r.ties == false, "wilcoxon 0 TWO: n, method");
+          value("wilcoxon 0 TWO: W+", r.stat, 54.0); value("wilcoxon 0 TWO: W-", r.stat2, 1.0);
+          value("wilcoxon 0 TWO: p", r.p, 0.00390625, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 0 TWO: no z");
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 10, st::Tail::LESS);
+          check(r.ok && r.n == 10 && r.zeros == 0 && r.method == st::RankMethod::EXACT && r.ties == false, "wilcoxon 0 LESS: n, method");
+          value("wilcoxon 0 LESS: W+", r.stat, 54.0); value("wilcoxon 0 LESS: W-", r.stat2, 1.0);
+          value("wilcoxon 0 LESS: p", r.p, 0.9990234375, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 0 LESS: no z");
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 10, st::Tail::GREATER);
+          check(r.ok && r.n == 10 && r.zeros == 0 && r.method == st::RankMethod::EXACT && r.ties == false, "wilcoxon 0 GREATER: n, method");
+          value("wilcoxon 0 GREATER: W+", r.stat, 54.0); value("wilcoxon 0 GREATER: W-", r.stat2, 1.0);
+          value("wilcoxon 0 GREATER: p", r.p, 0.001953125, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 0 GREATER: no z");
+        }
+    }
+    {
+        const double d[] = {2.0, -1.0, 3.0, 3.0, -2.0, 4.0, 1.0, 0.0, 5.0, -1.0, 2.0};
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 11, st::Tail::TWO);
+          check(r.ok && r.n == 10 && r.zeros == 1 && r.method == st::RankMethod::PERMUTATION && r.ties == true, "wilcoxon 1 TWO: n, method");
+          value("wilcoxon 1 TWO: W+", r.stat, 46.0); value("wilcoxon 1 TWO: W-", r.stat2, 9.0);
+          value("wilcoxon 1 TWO: p", r.p, 0.0625, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 1 TWO: no z");
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 11, st::Tail::LESS);
+          check(r.ok && r.n == 10 && r.zeros == 1 && r.method == st::RankMethod::PERMUTATION && r.ties == true, "wilcoxon 1 LESS: n, method");
+          value("wilcoxon 1 LESS: W+", r.stat, 46.0); value("wilcoxon 1 LESS: W-", r.stat2, 9.0);
+          value("wilcoxon 1 LESS: p", r.p, 0.978515625, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 1 LESS: no z");
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 11, st::Tail::GREATER);
+          check(r.ok && r.n == 10 && r.zeros == 1 && r.method == st::RankMethod::PERMUTATION && r.ties == true, "wilcoxon 1 GREATER: n, method");
+          value("wilcoxon 1 GREATER: W+", r.stat, 46.0); value("wilcoxon 1 GREATER: W-", r.stat2, 9.0);
+          value("wilcoxon 1 GREATER: p", r.p, 0.03125, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 1 GREATER: no z");
+        }
+    }
+    {
+        const double d[] = {0.1, -0.3, 0.2, 0.4, -0.2, 0.5, 0.3, 0.25, -0.15, 0.35, 0.45, 0.05, -0.05};
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 13, st::Tail::TWO);
+          check(r.ok && r.n == 13 && r.zeros == 0 && r.method == st::RankMethod::PERMUTATION && r.ties == true, "wilcoxon 2 TWO: n, method");
+          value("wilcoxon 2 TWO: W+", r.stat, 71.5); value("wilcoxon 2 TWO: W-", r.stat2, 19.5);
+          value("wilcoxon 2 TWO: p", r.p, 0.0712890625, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 2 TWO: no z");
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 13, st::Tail::LESS);
+          check(r.ok && r.n == 13 && r.zeros == 0 && r.method == st::RankMethod::PERMUTATION && r.ties == true, "wilcoxon 2 LESS: n, method");
+          value("wilcoxon 2 LESS: W+", r.stat, 71.5); value("wilcoxon 2 LESS: W-", r.stat2, 19.5);
+          value("wilcoxon 2 LESS: p", r.p, 0.96826171875, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 2 LESS: no z");
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 13, st::Tail::GREATER);
+          check(r.ok && r.n == 13 && r.zeros == 0 && r.method == st::RankMethod::PERMUTATION && r.ties == true, "wilcoxon 2 GREATER: n, method");
+          value("wilcoxon 2 GREATER: W+", r.stat, 71.5); value("wilcoxon 2 GREATER: W-", r.stat2, 19.5);
+          value("wilcoxon 2 GREATER: p", r.p, 0.03564453125, 1e-9);
+          check(std::isnan(r.z), "wilcoxon 2 GREATER: no z");
+        }
+    }
+    {
+        const double d[] = {1.0, 2.0, 2.0, -1.0, 3.0, 0.0, 4.0, 4.0, -2.0, 5.0, 1.0, 2.0, 6.0, -3.0, 2.0, 3.0, 1.0, 0.0, 2.0, 4.0};
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 20, st::Tail::TWO);
+          check(r.ok && r.n == 18 && r.zeros == 2 && r.method == st::RankMethod::NORMAL && r.ties == true, "wilcoxon 3 TWO: n, method");
+          value("wilcoxon 3 TWO: W+", r.stat, 149.0); value("wilcoxon 3 TWO: W-", r.stat2, 22.0);
+          value("wilcoxon 3 TWO: p", r.p, 0.005386092350221678, 1e-9);
+          value("wilcoxon 3 TWO: z", r.z, 2.782987245246173, 1e-10);
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 20, st::Tail::LESS);
+          check(r.ok && r.n == 18 && r.zeros == 2 && r.method == st::RankMethod::NORMAL && r.ties == true, "wilcoxon 3 LESS: n, method");
+          value("wilcoxon 3 LESS: W+", r.stat, 149.0); value("wilcoxon 3 LESS: W-", r.stat2, 22.0);
+          value("wilcoxon 3 LESS: p", r.p, 0.9973069538248892, 1e-9);
+          value("wilcoxon 3 LESS: z", r.z, 2.782987245246173, 1e-10);
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 20, st::Tail::GREATER);
+          check(r.ok && r.n == 18 && r.zeros == 2 && r.method == st::RankMethod::NORMAL && r.ties == true, "wilcoxon 3 GREATER: n, method");
+          value("wilcoxon 3 GREATER: W+", r.stat, 149.0); value("wilcoxon 3 GREATER: W-", r.stat2, 22.0);
+          value("wilcoxon 3 GREATER: p", r.p, 0.002693046175110839, 1e-9);
+          value("wilcoxon 3 GREATER: z", r.z, 2.782987245246173, 1e-10);
+        }
+    }
+    {
+        const double d[] = {-0.3401, -1.9045, -0.3807, 0.2, 1.3888, -0.8145, 0.8667, 0.9953, -0.4994, 0.0124, 1.9695, 1.9205, 1.0555, 0.5319, 1.3383, 0.0593, 0.1049, -0.6604, 0.2056, 0.118, 2.9736, 0.0072, 1.4708, 1.5205, 0.0135, 1.3694, -1.9768, 0.2949, 1.0573, -2.1979, -0.9592, 1.2561, -0.057, -0.8982, -0.1736, -0.3426, 0.9244, 0.6539, -0.0802, -0.4653, 0.1461, 1.5252, 0.549, 0.8389, 0.0493, -1.0918, -0.5108, 0.8512, 0.3032, -0.7038, -1.4179, 0.3107, -0.1395, -0.1505, -0.1294, 0.4839, 0.4944, 1.1621, 1.1284, 1.5321};
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 60, st::Tail::TWO);
+          check(r.ok && r.n == 60 && r.zeros == 0 && r.method == st::RankMethod::NORMAL && r.ties == false, "wilcoxon 4 TWO: n, method");
+          value("wilcoxon 4 TWO: W+", r.stat, 1194.0); value("wilcoxon 4 TWO: W-", r.stat2, 636.0);
+          value("wilcoxon 4 TWO: p", r.p, 0.03998660684882879, 1e-9);
+          value("wilcoxon 4 TWO: z", r.z, 2.053887237453796, 1e-10);
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 60, st::Tail::LESS);
+          check(r.ok && r.n == 60 && r.zeros == 0 && r.method == st::RankMethod::NORMAL && r.ties == false, "wilcoxon 4 LESS: n, method");
+          value("wilcoxon 4 LESS: W+", r.stat, 1194.0); value("wilcoxon 4 LESS: W-", r.stat2, 636.0);
+          value("wilcoxon 4 LESS: p", r.p, 0.9800066965755856, 1e-9);
+          value("wilcoxon 4 LESS: z", r.z, 2.053887237453796, 1e-10);
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 60, st::Tail::GREATER);
+          check(r.ok && r.n == 60 && r.zeros == 0 && r.method == st::RankMethod::NORMAL && r.ties == false, "wilcoxon 4 GREATER: n, method");
+          value("wilcoxon 4 GREATER: W+", r.stat, 1194.0); value("wilcoxon 4 GREATER: W-", r.stat2, 636.0);
+          value("wilcoxon 4 GREATER: p", r.p, 0.019993303424414396, 1e-9);
+          value("wilcoxon 4 GREATER: z", r.z, 2.053887237453796, 1e-10);
+        }
+    }
+    {
+        const double d[] = {3.0, -1.0, 4.0, -1.0, 5.0, -9.0, 2.0, 6.0, -5.0, 3.0, 5.0, -8.0, 9.0, 7.0};
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 14, st::Tail::TWO);
+          check(r.ok && r.n == 14 && r.zeros == 0 && r.method == st::RankMethod::NORMAL && r.ties == true, "wilcoxon 5 TWO: n, method");
+          value("wilcoxon 5 TWO: W+", r.stat, 68.5); value("wilcoxon 5 TWO: W-", r.stat2, 36.5);
+          value("wilcoxon 5 TWO: p", r.p, 0.3143386248471337, 1e-9);
+          value("wilcoxon 5 TWO: z", r.z, 1.0061599695526564, 1e-10);
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 14, st::Tail::LESS);
+          check(r.ok && r.n == 14 && r.zeros == 0 && r.method == st::RankMethod::NORMAL && r.ties == true, "wilcoxon 5 LESS: n, method");
+          value("wilcoxon 5 LESS: W+", r.stat, 68.5); value("wilcoxon 5 LESS: W-", r.stat2, 36.5);
+          value("wilcoxon 5 LESS: p", r.p, 0.8428306875764331, 1e-9);
+          value("wilcoxon 5 LESS: z", r.z, 1.0061599695526564, 1e-10);
+        }
+        { const st::RankResult r = st::wilcoxonSignedRank(d, 14, st::Tail::GREATER);
+          check(r.ok && r.n == 14 && r.zeros == 0 && r.method == st::RankMethod::NORMAL && r.ties == true, "wilcoxon 5 GREATER: n, method");
+          value("wilcoxon 5 GREATER: W+", r.stat, 68.5); value("wilcoxon 5 GREATER: W-", r.stat2, 36.5);
+          value("wilcoxon 5 GREATER: p", r.p, 0.15716931242356685, 1e-9);
+          value("wilcoxon 5 GREATER: z", r.z, 1.0061599695526564, 1e-10);
+        }
+    }
+    {
+        const double x[] = {19.0, 22.0, 16.0, 29.0, 24.0};
+        const double y[] = {20.0, 11.0, 17.0, 12.0};
+        { const st::RankResult r = st::mannWhitney(x, 5, y, 4, st::Tail::TWO);
+          check(r.ok && r.n == 9 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 0 TWO: method");
+          value("mwu 0 TWO: U1", r.stat, 17.0); value("mwu 0 TWO: U2", r.stat2, 3.0);
+          value("mwu 0 TWO: p", r.p, 0.1111111111111111, 1e-9);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 5, y, 4, st::Tail::LESS);
+          check(r.ok && r.n == 9 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 0 LESS: method");
+          value("mwu 0 LESS: U1", r.stat, 17.0); value("mwu 0 LESS: U2", r.stat2, 3.0);
+          value("mwu 0 LESS: p", r.p, 0.9682539682539683, 1e-9);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 5, y, 4, st::Tail::GREATER);
+          check(r.ok && r.n == 9 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 0 GREATER: method");
+          value("mwu 0 GREATER: U1", r.stat, 17.0); value("mwu 0 GREATER: U2", r.stat2, 3.0);
+          value("mwu 0 GREATER: p", r.p, 0.05555555555555555, 1e-9);
+        }
+    }
+    {
+        const double x[] = {1.1, 2.3, 3.5, 4.2, 5.0, 6.1, 7.7, 8.4};
+        const double y[] = {2.0, 3.1, 4.4, 5.5, 6.6, 7.0, 8.8, 9.9, 10.1, 11.5, 12.0};
+        { const st::RankResult r = st::mannWhitney(x, 8, y, 11, st::Tail::TWO);
+          check(r.ok && r.n == 19 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 1 TWO: method");
+          value("mwu 1 TWO: U1", r.stat, 24.0); value("mwu 1 TWO: U2", r.stat2, 64.0);
+          value("mwu 1 TWO: p", r.p, 0.10865020772141516, 1e-9);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 8, y, 11, st::Tail::LESS);
+          check(r.ok && r.n == 19 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 1 LESS: method");
+          value("mwu 1 LESS: U1", r.stat, 24.0); value("mwu 1 LESS: U2", r.stat2, 64.0);
+          value("mwu 1 LESS: p", r.p, 0.05432510386070758, 1e-9);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 8, y, 11, st::Tail::GREATER);
+          check(r.ok && r.n == 19 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 1 GREATER: method");
+          value("mwu 1 GREATER: U1", r.stat, 24.0); value("mwu 1 GREATER: U2", r.stat2, 64.0);
+          value("mwu 1 GREATER: p", r.p, 0.9545791325977084, 1e-9);
+        }
+    }
+    {
+        const double x[] = {3.0, 4.0, 2.0, 6.0, 2.0, 5.0};
+        const double y[] = {9.0, 7.0, 5.0, 10.0, 6.0, 8.0};
+        { const st::RankResult r = st::mannWhitney(x, 6, y, 6, st::Tail::TWO);
+          check(r.ok && r.n == 12 && r.method == st::RankMethod::NORMAL && r.ties == true, "mwu 2 TWO: method");
+          value("mwu 2 TWO: U1", r.stat, 2.0); value("mwu 2 TWO: U2", r.stat2, 34.0);
+          value("mwu 2 TWO: p", r.p, 0.012591911490379705, 1e-9);
+          value("mwu 2 TWO: z agrees with p", std::min(1.0, 2 * st::normalSf(std::fabs(r.z))), r.p, 1e-12);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 6, y, 6, st::Tail::LESS);
+          check(r.ok && r.n == 12 && r.method == st::RankMethod::NORMAL && r.ties == true, "mwu 2 LESS: method");
+          value("mwu 2 LESS: U1", r.stat, 2.0); value("mwu 2 LESS: U2", r.stat2, 34.0);
+          value("mwu 2 LESS: p", r.p, 0.006295955745189852, 1e-9);
+          value("mwu 2 LESS: z agrees with p", st::normalCdf(r.z), r.p, 1e-12);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 6, y, 6, st::Tail::GREATER);
+          check(r.ok && r.n == 12 && r.method == st::RankMethod::NORMAL && r.ties == true, "mwu 2 GREATER: method");
+          value("mwu 2 GREATER: U1", r.stat, 2.0); value("mwu 2 GREATER: U2", r.stat2, 34.0);
+          value("mwu 2 GREATER: p", r.p, 0.9960472777460493, 1e-9);
+          value("mwu 2 GREATER: z agrees with p", st::normalSf(r.z), r.p, 1e-12);
+        }
+    }
+    {
+        const double x[] = {0.806, -0.336, -0.054, 0.494, -0.31, 0.549, 1.154, -0.801, -1.77, 1.194, 0.018, 0.709, -1.332, 1.733, 0.739, -0.126, -0.352, 0.114, -0.167, -0.279, -1.12, 1.263, -0.04, 0.075, 0.093};
+        const double y[] = {-1.858, 1.027, 0.171, 0.211, 0.57, -0.472, 1.343, -0.196, -0.404, -0.362, 0.659, 1.246, -0.095, -1.01, 1.562, -0.565, 1.695, 0.446, -0.198, -0.14, 0.962, 1.389, 0.302, 1.447, 2.587, 0.292, -0.649, -0.554, -0.89, -0.14};
+        { const st::RankResult r = st::mannWhitney(x, 25, y, 30, st::Tail::TWO);
+          check(r.ok && r.n == 55 && r.method == st::RankMethod::NORMAL && r.ties == true, "mwu 3 TWO: method");
+          value("mwu 3 TWO: U1", r.stat, 350.0); value("mwu 3 TWO: U2", r.stat2, 400.0);
+          value("mwu 3 TWO: p", r.p, 0.678776666102509, 1e-9);
+          value("mwu 3 TWO: z agrees with p", std::min(1.0, 2 * st::normalSf(std::fabs(r.z))), r.p, 1e-12);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 25, y, 30, st::Tail::LESS);
+          check(r.ok && r.n == 55 && r.method == st::RankMethod::NORMAL && r.ties == true, "mwu 3 LESS: method");
+          value("mwu 3 LESS: U1", r.stat, 350.0); value("mwu 3 LESS: U2", r.stat2, 400.0);
+          value("mwu 3 LESS: p", r.p, 0.3393883330512545, 1e-9);
+          value("mwu 3 LESS: z agrees with p", st::normalCdf(r.z), r.p, 1e-12);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 25, y, 30, st::Tail::GREATER);
+          check(r.ok && r.n == 55 && r.method == st::RankMethod::NORMAL && r.ties == true, "mwu 3 GREATER: method");
+          value("mwu 3 GREATER: U1", r.stat, 350.0); value("mwu 3 GREATER: U2", r.stat2, 400.0);
+          value("mwu 3 GREATER: p", r.p, 0.6667790644205926, 1e-9);
+          value("mwu 3 GREATER: z agrees with p", st::normalSf(r.z), r.p, 1e-12);
+        }
+    }
+    {
+        const double x[] = {5.5};
+        const double y[] = {1.0, 2.0, 3.0};
+        { const st::RankResult r = st::mannWhitney(x, 1, y, 3, st::Tail::TWO);
+          check(r.ok && r.n == 4 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 4 TWO: method");
+          value("mwu 4 TWO: U1", r.stat, 3.0); value("mwu 4 TWO: U2", r.stat2, 0.0);
+          value("mwu 4 TWO: p", r.p, 0.5, 1e-9);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 1, y, 3, st::Tail::LESS);
+          check(r.ok && r.n == 4 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 4 LESS: method");
+          value("mwu 4 LESS: U1", r.stat, 3.0); value("mwu 4 LESS: U2", r.stat2, 0.0);
+          value("mwu 4 LESS: p", r.p, 1.0, 1e-9);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 1, y, 3, st::Tail::GREATER);
+          check(r.ok && r.n == 4 && r.method == st::RankMethod::EXACT && r.ties == false, "mwu 4 GREATER: method");
+          value("mwu 4 GREATER: U1", r.stat, 3.0); value("mwu 4 GREATER: U2", r.stat2, 0.0);
+          value("mwu 4 GREATER: p", r.p, 0.25, 1e-9);
+        }
+    }
+    {
+        const double x[] = {-0.72378, -1.3251, 0.53018, -2.61134, -1.3208, 2.01525, 1.0378, 0.52279};
+        const double y[] = {0.85726, 2.17094, 0.93563, 0.47758, -0.83016, 0.32633, -0.33388, -0.30618, -0.31424, 0.35535, 0.07029, 1.27111, -0.92618, 0.23053, 2.2595, 0.4389, 1.59862, 1.53686, 1.71665, 1.13812, -0.98045, 0.13261, 0.01966, -1.14886, -0.06388, -0.85008, -1.26555, 0.6109, 0.35641, -0.28781, -0.55059, -0.14127, 0.00591, -0.00811, 0.34729, -0.03554, 0.78697, 0.92287, 0.75787, -0.2631, -0.21651, 0.83486, 0.20296, 0.35685, -2.092, -2.3001, 0.73715, 0.72956, 1.79343, 1.12116, 0.62174, 0.41636, -1.02674, 1.28318, -0.20359, 0.90248, 0.60004, 0.6721, 1.29268, -0.08987, 0.01276, -0.45586, 0.02285, 2.06594, 0.03668, 1.58562, 1.22601, 1.12928, 1.20302, -0.61428, 0.77345, 1.98841, -0.2958, 0.35289, -0.28916, 0.71701, -0.67853, 2.00968, 0.02317, -1.14266, 2.19079, 1.37052, 0.91851, 0.93259, 0.0422, 0.1767, 1.12402, 1.31762, 1.33261, 0.61255, -0.06639, 0.20791, 1.5096, 1.83992, 0.05869, -0.0773, 1.64755, 1.12365, 1.09726, -0.91233, 0.02624, -0.115, 0.6079, -1.28494, 1.67175, 0.70013, 0.83484, -0.78414, 0.37358, 1.73465, -1.1697, 0.70577, 1.0988, -0.29195, 1.21474, 0.06993, 1.62977, 0.92751, 0.62437, 2.40892, 1.2319, 1.70864, -0.78952, -0.24661, 1.23657, 1.30561, 0.34426, 1.17973, -0.65835, 0.61384, -0.74728, 0.74057, -0.08617, -0.241, 0.4563, 2.21746, -0.61176, -0.20175, 1.46766, -0.02357, 2.16926, 0.62253, 0.49063, 0.75688, 2.14118, 1.05536, 0.91671, 0.65186, -1.16242, -0.48527, 1.88334, 1.22188, 0.90606, 1.03706, -0.14359, 0.73796, -0.50079, 0.79136, -0.31414, 0.18618, 0.85341, 0.07321, 1.04758, 0.85604, 0.75946, 1.72441, -1.07388, -1.19628, 1.01624, 1.34079, 2.41164, 1.15626, 1.23021, -0.48308, 1.15262, 1.07384, -0.65587, -0.49632, 0.28897, 0.68825, -2.54479, 0.47031, 0.63085, 0.22316, 0.66682, 0.85591, -0.61164, 0.81618, 0.14869, -0.54588, 0.60914, 1.88764, -1.06012, -1.25311, -1.25317, 2.37731, 0.14842, 0.34051, -0.38658, -0.54045, -1.62686, 0.57041, 0.65956, -1.57653, -0.64315, -0.34411, 0.374, 0.64413, 1.52579, 1.76446, 1.46845, 1.74153, -0.76642, -0.15449, 1.54361, 0.68866, 0.41872, -1.57899, -1.45924, 1.13089, 0.74158, 0.10394, -0.01297, -1.3261, 0.77122, 1.43442, 2.04217, 0.44914, 0.1958, -0.696, 1.62324, 2.10686, -0.21317, 0.69076, 0.49067, -0.17383, -2.09745, 0.034, 1.00744, -1.0433, -0.43888, -2.88356, 1.68453, 0.90028, 0.44548, 0.12953, -0.23728, 0.32119, 0.08969, 0.15164, 0.36619, 0.52565, 1.94898, -1.04943, 0.66197, -0.22456, -0.73948, -1.96817, 1.00689, -0.59038, -0.35969, 0.85988, -0.69347, 0.41605, 0.31512, 1.19184, 1.40064, -0.47685, 1.30718, 0.29325, 0.5128, 0.17749, 1.16554, -0.8222, 0.65008, 1.56578, 0.10633, 2.41777, -0.34591, 0.6037, -0.09261, -0.22875, -0.72577, -0.15007, 0.33776, -0.4131, 1.2724, 1.91033, -1.1389, 1.22484, 0.57806, 0.63332, 2.8505, 1.59432, 0.72431, 0.57311, -1.76572, 1.17239, -0.34869, 0.57573};
+        { const st::RankResult r = st::mannWhitney(x, 8, y, 300, st::Tail::TWO);
+          check(r.ok && r.n == 308 && r.method == st::RankMethod::NORMAL && r.ties == false, "mwu 5 TWO: method");
+          value("mwu 5 TWO: U1", r.stat, 883.0); value("mwu 5 TWO: U2", r.stat2, 1517.0);
+          value("mwu 5 TWO: p", r.p, 0.20296492069231065, 1e-9);
+          value("mwu 5 TWO: z agrees with p", std::min(1.0, 2 * st::normalSf(std::fabs(r.z))), r.p, 1e-12);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 8, y, 300, st::Tail::LESS);
+          check(r.ok && r.n == 308 && r.method == st::RankMethod::NORMAL && r.ties == false, "mwu 5 LESS: method");
+          value("mwu 5 LESS: U1", r.stat, 883.0); value("mwu 5 LESS: U2", r.stat2, 1517.0);
+          value("mwu 5 LESS: p", r.p, 0.10148246034615532, 1e-9);
+          value("mwu 5 LESS: z agrees with p", st::normalCdf(r.z), r.p, 1e-12);
+        }
+        { const st::RankResult r = st::mannWhitney(x, 8, y, 300, st::Tail::GREATER);
+          check(r.ok && r.n == 308 && r.method == st::RankMethod::NORMAL && r.ties == false, "mwu 5 GREATER: method");
+          value("mwu 5 GREATER: U1", r.stat, 883.0); value("mwu 5 GREATER: U2", r.stat2, 1517.0);
+          value("mwu 5 GREATER: p", r.p, 0.8992292886571174, 1e-9);
+          value("mwu 5 GREATER: z agrees with p", st::normalSf(r.z), r.p, 1e-12);
+        }
+    }
+    {
+        const double y[] = {2.9, 3.0, 2.5, 2.6, 3.2, 3.8, 2.7, 4.0, 2.4, 2.8, 3.4, 3.7, 2.2, 2.0};
+        const int g[] = {0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2};
+        double mr[3];
+        const st::RankResult r = st::kruskalWallis(y, g, 14, 3, mr);
+        check(r.ok && r.n == 14 && r.df == 2 && r.method == st::RankMethod::CHI2, "kruskal 0: ok");
+        value("kruskal 0: H", r.stat, 0.7714285714285722, 1e-11); value("kruskal 0: p", r.p, 0.6799647735788936, 1e-9);
+        value("kruskal 0: mean rank 0", mr[0], 7.2);
+        value("kruskal 0: mean rank 1", mr[1], 9.0);
+        value("kruskal 0: mean rank 2", mr[2], 6.6);
+    }
+    {
+        const double y[] = {1.0, 2.0, 2.0, 3.0, 2.0, 3.0, 3.0, 4.0, 4.0, 5.0, 5.0, 6.0};
+        const int g[] = {0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2};
+        double mr[3];
+        const st::RankResult r = st::kruskalWallis(y, g, 12, 3, mr);
+        check(r.ok && r.n == 12 && r.df == 2 && r.method == st::RankMethod::CHI2, "kruskal 1: ok");
+        value("kruskal 1: H", r.stat, 8.214130434782607, 1e-11); value("kruskal 1: p", r.p, 0.016455998506456425, 1e-9);
+        value("kruskal 1: mean rank 0", mr[0], 3.25);
+        value("kruskal 1: mean rank 1", mr[1], 6.4);
+        value("kruskal 1: mean rank 2", mr[2], 11.0);
+    }
+    {
+        const double y[] = {10.0, 20.0, 21.0, 15.0, 16.0, 30.0};
+        const int g[] = {0, 1, 1, 2, 2, 2};
+        double mr[3];
+        const st::RankResult r = st::kruskalWallis(y, g, 6, 3, mr);
+        check(r.ok && r.n == 6 && r.df == 2 && r.method == st::RankMethod::CHI2, "kruskal 2: ok");
+        value("kruskal 2: H", r.stat, 2.380952380952383, 1e-11); value("kruskal 2: p", r.p, 0.30407643128483297, 1e-9);
+        value("kruskal 2: mean rank 0", mr[0], 1.0);
+        value("kruskal 2: mean rank 1", mr[1], 4.5);
+        value("kruskal 2: mean rank 2", mr[2], 3.6666666666666665);
+    }
+    {
+        const double y[] = {0.1, 0.96, 2.03, 0.98, 1.27, -0.23, 0.46, 0.77, -1.44, 2.04, -0.71, -1.28, 1.63, 2.12, -0.7, -0.61, 3.11, 0.11, -1.98, -0.61, 2.0, 0.66, 0.75, 1.22, 0.68, -0.33, -1.59, 0.45, -1.12, -0.06, 1.76, 0.54, 0.06, 0.07, 0.73, 0.92, -1.32, 0.19, 1.72, 0.75, -0.47, -0.38, -1.76, -0.49, 1.91, 0.23, -0.56, -0.28, 0.19, 0.19, -0.05, -0.47, 0.94, 1.84, -0.27, -0.24, 1.49, -1.16, -0.29, -0.08, 0.47, 0.03, -0.59, 0.61, -0.89, -1.44, -1.73, 1.05, -1.44, 0.75, 0.97, 1.11, 0.13, -0.25, 0.39, 0.01, -0.69, 1.86, -0.29, 2.4, 1.11, 0.15, 1.04, 1.83, -0.78, -0.33, -0.45, 0.77, 1.0, 0.63, -0.13, 0.07, 1.79, 1.72, 0.73, -0.71, 1.23, 0.89, 0.85, 2.33, 1.42, -0.37, -0.36, 1.98, 0.81, 0.89, -0.11, -0.95, 0.32, 1.62, 0.4, -1.07, -0.25, -0.43, 0.25, 1.1, 2.05, 0.31, -0.34, 0.17, 0.11, -0.33, 0.12, 0.1, -1.08};
+        const int g[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
+        double mr[4];
+        const st::RankResult r = st::kruskalWallis(y, g, 125, 4, mr);
+        check(r.ok && r.n == 125 && r.df == 3 && r.method == st::RankMethod::CHI2, "kruskal 3: ok");
+        value("kruskal 3: H", r.stat, 7.2726617805609495, 1e-11); value("kruskal 3: p", r.p, 0.063696661651838, 1e-9);
+        value("kruskal 3: mean rank 0", mr[0], 66.3625);
+        value("kruskal 3: mean rank 1", mr[1], 52.07142857142857);
+        value("kruskal 3: mean rank 2", mr[2], 74.96666666666667);
+        value("kruskal 3: mean rank 3", mr[3], 57.45);
+    }
+    {
+        const double z[] = {0, 0, 0};
+        check(!st::signTest(z, 3, st::Tail::TWO).ok && !st::wilcoxonSignedRank(z, 3, st::Tail::TWO).ok, "sign, wilcoxon: all zero refused");
+        const double a[] = {1, 1, 1}; const int g[] = {0, 1, 1};
+        check(!st::kruskalWallis(a, g, 3, 2, nullptr).ok, "kruskal: all equal refused");
+        const int g2[] = {0, 0, 0};
+        const double b[] = {1, 2, 3};
+        check(!st::kruskalWallis(b, g2, 3, 2, nullptr).ok, "kruskal: empty group refused");
+        check(!st::mannWhitney(b, 0, b, 3, st::Tail::TWO).ok, "mwu: empty sample refused");
+        const double c[] = {5, 5}; const double e[] = {5, 5, 5};
+        check(!st::mannWhitney(c, 2, e, 3, st::Tail::TWO).ok, "mwu: all equal refused");
+    }
+}
+
 int main() {
     listStoreChecks();
     summaryChecks();
@@ -1447,6 +1807,7 @@ int main() {
     inferenceChecks();
     countChecks();
     anovaChecks();
+    nonParamChecks();
     std::printf("stats core checks: pass=%d fail=%d\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

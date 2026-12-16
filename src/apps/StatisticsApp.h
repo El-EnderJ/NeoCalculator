@@ -59,6 +59,7 @@
 #include "../math/stats/StatsTests.h"
 #include "../math/stats/StatsInference.h"
 #include "../math/stats/StatsAnova.h"
+#include "../math/stats/StatsNonParam.h"
 #include "../math/cas/PSRAMAllocator.h"
 
 class StatisticsApp {
@@ -231,9 +232,10 @@ private:
     // ── Tests tab (StatisticsTestsTab.cpp) ───────────────────────────────
     // In the order of the test list.
     enum class TestKind : uint8_t {
-        Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2
+        Z1, T1, Z2, T2, PAIRED, PROP1, PROP2, VAR1, VAR2, GOF, INDEP, HOMOG, FISHER, ANOVA1, ANOVA2,
+        SIGN, WILCOXON, MWU, KRUSKAL
     };
-    static constexpr int NUM_TESTS = 15;
+    static constexpr int NUM_TESTS = 19;
     // Input rows; which ones a test shows depends on the test and on _testSummary.
     enum TestField : uint8_t {
         TF_SOURCE, TF_LIST1, TF_FREQ1, TF_LIST2, TF_FREQ2, TF_MEAN1, TF_SD1, TF_N1, TF_MEAN2, TF_SD2, TF_N2,
@@ -243,7 +245,9 @@ private:
         TF_OBS, TF_EXPECTED, TF_CATS, TF_TABLE, TF_ROWVAR, TF_COLVAR, TF_TFREQ, TF_FROM, TF_TO,
         TF_CA, TF_CB, TF_CC, TF_CD,
         // ANOVA (phase 4C).
-        TF_ANOVA_SRC, TF_RESP, TF_FACTOR_A, TF_FACTOR_B, TF_POSTHOC, TF_COUNT
+        TF_ANOVA_SRC, TF_RESP, TF_FACTOR_A, TF_FACTOR_B, TF_POSTHOC,
+        // Non-parametric (phase 5A): one list against a median, or paired lists.
+        TF_NP_PAIRED, TF_COUNT
     };
     static constexpr int MAX_TEST_FIELDS = 12;
     struct TestSample {
@@ -298,6 +302,14 @@ private:
     PsVec<numos::stats::GroupStat> _groupStats;
     PsVec<int16_t> _groupIds;
     PsVec<numos::stats::Comparison> _comparisons;
+    // Non-parametric tests: sign and Wilcoxon on one list (against the H0
+    // median, TF_MU0) or on paired lists (differences); Mann–Whitney on two
+    // lists; Kruskal–Wallis on the one-way ANOVA groups (_groupStats and
+    // _groupIds, with each group's median and mean rank).
+    bool   _npPaired = false;
+    numos::stats::RankResult _rank;
+    double _npMedian[2] = {NAN, NAN};          // the samples' (paired: the differences') medians
+    PsVec<double> _groupMedians, _meanRanks;
 
     // ── Views ────────────────────────────────────────────────────────────
     void showTab(Tab t);
@@ -376,6 +388,11 @@ private:
     std::string groupLabel(int i) const;
     std::string anovaRowLabel(int i) const;
     int  buildAnovaLines(Line* out, int max);
+    bool collectGroups(std::vector<PsVec<double>>& groups);   // one-way groups (ANOVA, Kruskal–Wallis)
+    bool testNonParam() const;
+    bool valuesFromList(int list, int freq, PsVec<double>& out, TestSample& info);
+    void ensureNonParam();
+    int  buildNonParamLines(Line* out, int max);
     int  buildTestLines(Line* out, int max);
     void drawTestCurve(lv_layer_t* layer, int X, int Y, int W, int H);
     void drawTestList(lv_layer_t* layer, int X, int Y);

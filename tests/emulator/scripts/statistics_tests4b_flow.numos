@@ -149,6 +149,10 @@ key up
 key up
 key up
 key up
+key up
+key up
+key up
+key up
 assert_statistics test-pick gof
 wait 5
 screenshot out/statistics_tests4b_list.ppm

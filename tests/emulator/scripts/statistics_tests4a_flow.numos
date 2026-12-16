@@ -431,7 +431,11 @@ screenshot out/statistics_tests4a_var2.ppm
 
 # 1-sample t from typed numbers: mean 5.35, s 0.45, n 8, H0: mu = 5
 key exe
-# past the count tests and ANOVA (phases 4B, 4C) and round to the top
+# past the count tests, ANOVA and the non-parametric tests (phases 4B-5A) and round to the top
+key down
+key down
+key down
+key down
 key down
 key down
 key down

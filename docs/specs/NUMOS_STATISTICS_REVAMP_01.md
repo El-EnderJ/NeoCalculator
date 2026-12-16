@@ -423,3 +423,47 @@ error, Spanish). The 4A and 4B flows walk past the new tests in the list.
 
 Next (5): non-parametric tests (sign, Wilcoxon signed-rank, Mann–Whitney,
 Kruskal–Wallis) and power / sample size.
+
+## 16. Phase 5A results: non-parametric tests
+
+A fifth group in the test list, **Non-parametric**, with four tests. The
+engine is `src/math/stats/StatsNonParam.h/.cpp` (pure C++, host-checked).
+
+- **Sign test** and **Wilcoxon signed-rank**: one list against an H₀ median
+  (frequencies optional), or two paired lists (d = L1 − L2 on each row with
+  both values, against an H₀ median of d, default 0). Values equal to the H₀
+  median are left out and counted. Results: S+ and S− (sign), W+ and W−
+  (Wilcoxon), p, the decision, how p was found, n, the left-out count and the
+  sample median.
+- **Mann–Whitney U**: two independent lists (frequencies optional). U₁, U₂,
+  p, both samples' n and median.
+- **Kruskal–Wallis H**: the same group sources as one-way ANOVA (values with
+  a text list of groups, or one list per group). H, df, p, a note when a group
+  has fewer than 5 values, and a table of n, median and mean rank per group.
+  Right-tailed: no H₁ row.
+- p follows scipy's default ("auto") choice, so the numbers match scipy:
+  - sign: binomial, p = ½ (exact);
+  - Wilcoxon: exact when nothing is tied or 0 and n ≤ 50; with ties or zeros
+    and n ≤ 13, all 2ⁿ sign patterns are counted (scipy's permutation test,
+    deterministic at that size); otherwise the normal approximation with the
+    tie correction and no continuity correction;
+  - Mann–Whitney: exact when a sample has at most 8 values and nothing is
+    tied; otherwise normal with the tie and continuity corrections. One
+    difference: the exact table is only built while n₁·n₂ ≤ 2000 (on the
+    device it costs about (n₁n₂)²/2 additions), so 8 values against more than
+    250 use the normal approximation where scipy counts exactly;
+  - Kruskal–Wallis: χ² with k − 1 df, tie-corrected.
+- The curve is drawn only when p comes from an approximation (normal z for
+  Wilcoxon and Mann–Whitney, χ² for Kruskal–Wallis); an exact p has no curve.
+  The z shown is oriented like W+ / U₁, so its shaded tail is the p-value.
+- At most 5000 values (frequencies counted).
+- `collectGroups()` now gathers the one-way groups for both ANOVA and
+  Kruskal–Wallis.
+
+Checks: 225 more host checks (1032 in all) against scipy 1.17 (`binomtest`,
+`wilcoxon`, `mannwhitneyu`, `kruskal`) on every method and tail, plus invalid
+inputs. Emulator flow `statistics_tests5a_flow` (228 asserts: every test,
+method and tail, paired and one-list data, both Kruskal–Wallis sources, a
+single group, Spanish). The 4A–4C flows walk past the new tests.
+
+Next (5B): power and sample size.

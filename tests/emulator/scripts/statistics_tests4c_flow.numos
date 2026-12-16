@@ -267,6 +267,10 @@ assert_statistics overlay test-list
 key up
 key up
 key up
+key up
+key up
+key up
+key up
 assert_statistics test-pick anova1
 wait 5
 screenshot out/statistics_tests4c_list.ppm

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Tests and intervals from summary numbers (STATISTICS-REVAMP-01, phase 4A).
 #include "StatsInference.h"
+#include "StatsProbability.h"
 
 #include <algorithm>
 
@@ -333,9 +334,8 @@ Inference fisherExact(double a, double b, double c, double d, Tail tail, double 
     const double n = a + b + c + d, row1 = a + b, col1 = a + c;
     if (!(n > 0)) return r;
     const double lo = std::max(0.0, row1 + col1 - n), hi = std::min(row1, col1);
-    auto lnChoose = [](double m, double k) { return std::lgamma(m + 1) - std::lgamma(k + 1) - std::lgamma(m - k + 1); };
-    const double lnDen = lnChoose(n, col1);
-    auto pmf = [&](double x) { return std::exp(lnChoose(row1, x) + lnChoose(n - row1, col1 - x) - lnDen); };
+    const ProbModel cell{ProbKind::HYPERGEOMETRIC, {n, row1, col1}};
+    auto pmf = [&](double x) { return probMass(cell, x); };
     const double pObs = pmf(a);
     double p = 0;
     for (double x = lo; x <= hi; x += 1) {

@@ -30,7 +30,7 @@
  *   Special Functions:
  *     gamma(x)         — Gamma function Γ(x) via Lanczos approximation.
  *     beta(x, y)       — Beta function B(x,y) = Γ(x)Γ(y)/Γ(x+y).
- *     erf(x)           — Error function via Horner approximation.
+ *     erf(x)           — Error function.
  *
  * All functions are static, header-only, and require no dynamic allocation
  * beyond the List returned by ndsolve.
@@ -91,22 +91,8 @@ inline double beta(double x, double y) {
     return gamma(x) * gamma(y) / gamma(x + y);
 }
 
-/**
- * Error function erf(x) via Horner's method (Abramowitz & Stegun 7.1.26).
- * Maximum error < 1.5e-7.
- */
-inline double erf(double x) {
-    if (x < 0.0) return -erf(-x);
-    static const double p  =  0.3275911;
-    static const double a1 =  0.254829592;
-    static const double a2 = -0.284496736;
-    static const double a3 =  1.421413741;
-    static const double a4 = -1.453152027;
-    static const double a5 =  1.061405429;
-    double t = 1.0 / (1.0 + p * x);
-    double poly = t * (a1 + t * (a2 + t * (a3 + t * (a4 + t * a5))));
-    return 1.0 - poly * std::exp(-x * x);
-}
+/** Error function erf(x), to full double precision. */
+inline double erf(double x) { return std::erf(x); }
 
 // ════════════════════════════════════════════════════════════════════
 // Numerical ODE Solver — RK4

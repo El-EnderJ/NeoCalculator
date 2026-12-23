@@ -21,36 +21,6 @@ bool badDf(double df) { return !(df > 0.0) || !std::isfinite(df); }
 
 constexpr double kLnSqrt2Pi = 0.91893853320467274178;   // ln √(2π)
 
-// Stirling's error δ(x) = lnΓ(x) − [(x − ½) ln x − x + ln √(2π)]. For large x
-// the asymptotic series, which keeps the tiny correction exact; lgamma
-// differences of size 1e5 would cost ~1e-11 relative in every density.
-double stirlingDelta(double x) {
-    if (x < 10.0) return std::lgamma(x) - ((x - 0.5) * std::log(x) - x + kLnSqrt2Pi);
-    static const double c[] = {1.0 / 12, -1.0 / 360, 1.0 / 1260, -1.0 / 1680, 1.0 / 1188,
-                               -691.0 / 360360, 1.0 / 156, -3617.0 / 122400};
-    const double z = 1.0 / (x * x);
-    double sum = c[7];
-    for (int k = 6; k >= 0; --k) sum = sum * z + c[k];
-    return sum / x;
-}
-
-// x ln(x / m) + m − x without cancellation when x ≈ m (Loader 2000).
-double bd0(double x, double m) {
-    if (!(m > 0)) return kInf;
-    if (std::fabs(x - m) < 0.1 * (x + m)) {
-        const double v = (x - m) / (x + m), v2 = v * v;
-        double s = (x - m) * v, ej = 2.0 * x * v;
-        for (int j = 1; j < 1000; ++j) {
-            ej *= v2;
-            const double s1 = s + ej / (2 * j + 1);
-            if (s1 == s) return s1;
-            s = s1;
-        }
-        return s;
-    }
-    return x * std::log(x / m) + m - x;
-}
-
 // e − ln(1 + e), accurate for small e (e ≥ −1).
 double rlog1(double e) {
     if (std::fabs(e) > 0.6) return e - std::log1p(e);
@@ -101,33 +71,39 @@ double gammaFraction(double a, double x) {
     return gammaFront(a, x) * h;
 }
 
-// Continued fraction for I_x(a, b) (converges for x < (a + 1) / (a + b + 2)).
-double betaFraction(double a, double b, double x) {
-    const double qab = a + b, qap = a + 1.0, qam = a - 1.0;
-    double c = 1.0, d = 1.0 - qab * x / qap;
-    if (std::fabs(d) < kTiny) d = kTiny;
-    d = 1.0 / d;
-    double h = d;
-    for (int m = 1; m < kMaxIter; ++m) {
-        const int m2 = 2 * m;
-        double aa = m * (b - m) * x / ((qam + m2) * (a + m2));
-        d = 1.0 + aa * d;
-        if (std::fabs(d) < kTiny) d = kTiny;
-        c = 1.0 + aa / c;
-        if (std::fabs(c) < kTiny) c = kTiny;
-        d = 1.0 / d;
-        h *= d * c;
-        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-        d = 1.0 + aa * d;
-        if (std::fabs(d) < kTiny) d = kTiny;
-        c = 1.0 + aa / c;
-        if (std::fabs(c) < kTiny) c = kTiny;
-        d = 1.0 / d;
-        const double del = d * c;
-        h *= del;
-        if (std::fabs(del - 1.0) < kEps) break;
+// Continued fraction for I_x(a, b), for x < (a + 1) / (a + b + 2), in the form of
+// Didonato and Morris (TOMS 708, bfrac): I_x(a, b) = x^a y^b / B(a, b) · result.
+// It only uses λ = a − (a + b) x, formed from whichever of x, y keeps its digits.
+// The textbook form needs 1 − (a + b) x / (a + 1), which loses 7 digits when a is
+// 1e9 and b is 3 (a negative binomial with a tiny p).
+double betaFraction(double a, double b, double x, double y) {
+    const double lambda = a > b ? (a + b) * y - b : a - (a + b) * x;
+    const double c = 1.0 + lambda, c0 = b / a, c1 = 1.0 + 1.0 / a, yp1 = y + 1.0;
+    double p = 1.0, s = a + 1.0, an = 0.0, bn = 1.0, anp1 = 1.0, bnp1 = c / c1, r = c1 / c;
+    for (int n = 1; n < kMaxIter; ++n) {
+        double t = n / a;
+        const double w = n * (b - n) * x;
+        double e = a / s;
+        const double alpha = p * (p + c0) * e * e * (w * x);
+        e = (1.0 + t) / (c1 + t + t);
+        const double beta = n + w / s + e * (c + n * yp1);
+        p = 1.0 + t;
+        s += 2.0;
+        t = alpha * an + beta * anp1;
+        an = anp1;
+        anp1 = t;
+        t = alpha * bn + beta * bnp1;
+        bn = bnp1;
+        bnp1 = t;
+        const double r0 = r;
+        r = anp1 / bnp1;
+        if (std::fabs(r - r0) <= 5e-16 * std::fabs(r)) break;
+        an /= bnp1;
+        bn /= bnp1;
+        anp1 = r;
+        bnp1 = 1.0;
     }
-    return h;
+    return r;
 }
 
 // x^a y^b / B(a, b) with y = 1 − x. The logarithm of whichever of x, y is near
@@ -152,18 +128,15 @@ double powBeta(double a, double b, double x, double y) {
     return std::exp(a * lx + b * ly - lnBeta(a, b));
 }
 
-// x^a y^b / (a B(a, b)): the factor in front of the continued fraction.
-double betaFront(double a, double b, double x, double y) { return powBeta(a, b, x, y) / a; }
-
 // Both tails of I_x(a, b): the small one directly, the other as 1 − small.
 void betaTails(double a, double b, double x, double y, double& lower, double& upper) {
     if (x <= 0) { lower = 0; upper = 1; return; }
     if (y <= 0) { lower = 1; upper = 0; return; }
     if (x < (a + 1.0) / (a + b + 2.0)) {
-        lower = betaFront(a, b, x, y) * betaFraction(a, b, x);
+        lower = powBeta(a, b, x, y) * betaFraction(a, b, x, y);
         upper = 1.0 - lower;
     } else {
-        upper = betaFront(b, a, y, x) * betaFraction(b, a, y);
+        upper = powBeta(b, a, y, x) * betaFraction(b, a, y, x);
         lower = 1.0 - upper;
     }
 }
@@ -230,6 +203,36 @@ double invertPositive(double target, double guess, bool lower, Tail tail, Pdf pd
 }
 
 }  // namespace
+
+// Stirling's error δ(x) = lnΓ(x) − [(x − ½) ln x − x + ln √(2π)]. For large x
+// the asymptotic series, which keeps the tiny correction exact; lgamma
+// differences of size 1e5 would cost ~1e-11 relative in every density.
+double stirlingDelta(double x) {
+    if (x < 10.0) return std::lgamma(x) - ((x - 0.5) * std::log(x) - x + kLnSqrt2Pi);
+    static const double c[] = {1.0 / 12, -1.0 / 360, 1.0 / 1260, -1.0 / 1680, 1.0 / 1188,
+                               -691.0 / 360360, 1.0 / 156, -3617.0 / 122400};
+    const double z = 1.0 / (x * x);
+    double sum = c[7];
+    for (int k = 6; k >= 0; --k) sum = sum * z + c[k];
+    return sum / x;
+}
+
+// x ln(x / m) + m − x without cancellation when x ≈ m (Loader 2000).
+double bd0(double x, double m) {
+    if (!(m > 0)) return kInf;
+    if (std::fabs(x - m) < 0.1 * (x + m)) {
+        const double v = (x - m) / (x + m), v2 = v * v;
+        double s = (x - m) * v, ej = 2.0 * x * v;
+        for (int j = 1; j < 1000; ++j) {
+            ej *= v2;
+            const double s1 = s + ej / (2 * j + 1);
+            if (s1 == s) return s1;
+            s = s1;
+        }
+        return s;
+    }
+    return x * std::log(x / m) + m - x;
+}
 
 double lnBeta(double a, double b) {
     const double p = std::min(a, b), q = std::max(a, b), s = p + q;
@@ -414,33 +417,38 @@ double chi2Isf(double q, double df) {
 }
 
 // ── F ───────────────────────────────────────────────────────────────────────
+// u = d1·x / (d1·x + d2) and v = 1 − u, without overflow for a huge x.
+static void fSplit(double x, double d1, double d2, double& u, double& v) {
+    if (x > d2 / d1) { const double w = d2 / d1 / x; v = w / (1.0 + w); u = 1.0 / (1.0 + w); }
+    else { const double w = d1 / d2 * x; u = w / (1.0 + w); v = 1.0 / (1.0 + w); }
+}
+
 double fPdf(double x, double d1, double d2) {
     if (badDf(d1) || badDf(d2) || std::isnan(x)) return kNaN;
     if (x < 0) return 0.0;
     if (x == 0) return d1 < 2 ? kInf : d1 == 2 ? 1.0 : 0.0;
     if (std::isinf(x)) return 0.0;
-    if (std::min(d1, d2) >= 20.0) {   // u^a v^b / B(a, b) / x with u = d1x/(d1x+d2), v = d2/(d1x+d2)
-        const double s = d1 * x + d2;
-        return powBeta(0.5 * d1, 0.5 * d2, d1 * x / s, d2 / s) / x;
-    }
-    return std::exp(0.5 * (d1 * std::log(d1 * x) + d2 * std::log(d2) - (d1 + d2) * std::log(d1 * x + d2)) -
-                    std::log(x) - lnBeta(0.5 * d1, 0.5 * d2));
+    double u, v;
+    fSplit(x, d1, d2, u, v);
+    return powBeta(0.5 * d1, 0.5 * d2, u, v) / x;
 }
 
 double fCdf(double x, double d1, double d2) {
     if (badDf(d1) || badDf(d2) || std::isnan(x)) return kNaN;
     if (x <= 0) return 0.0;
     if (std::isinf(x)) return 1.0;
-    const double s = d1 * x + d2;
-    return betaI(0.5 * d1, 0.5 * d2, d1 * x / s, d2 / s);
+    double u, v;
+    fSplit(x, d1, d2, u, v);
+    return betaI(0.5 * d1, 0.5 * d2, u, v);
 }
 
 double fSf(double x, double d1, double d2) {
     if (badDf(d1) || badDf(d2) || std::isnan(x)) return kNaN;
     if (x <= 0) return 1.0;
     if (std::isinf(x)) return 0.0;
-    const double s = d1 * x + d2;
-    return betaIc(0.5 * d1, 0.5 * d2, d1 * x / s, d2 / s);
+    double u, v;
+    fSplit(x, d1, d2, u, v);
+    return betaIc(0.5 * d1, 0.5 * d2, u, v);
 }
 
 double fQuantile(double p, double d1, double d2) {

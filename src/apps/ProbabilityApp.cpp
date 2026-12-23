@@ -289,8 +289,8 @@ void ProbabilityApp::recompute() {
         return;
     }
 
-    double pdf = ProbEngine::normalPDF(_xVal, _mu, _sigma);
-    double cdf = ProbEngine::normalCDF(_xVal, _mu, _sigma);
+    double pdf = _sigma > 0 ? numos::stats::normalPdf((_xVal - _mu) / _sigma) / _sigma : 0.0;
+    double cdf = numos::stats::normalCdf((_xVal - _mu) / _sigma);
 
     char buf[32];
     snprintf(buf, sizeof(buf), "PDF: %.6f", pdf);
@@ -317,7 +317,8 @@ void ProbabilityApp::updateBellCurve() {
 
     // Generate PDF values
     double yValues[CHART_POINTS];
-    ProbEngine::generatePDFCurve(_mu, _sigma, xMin, xMax, yValues, CHART_POINTS);
+    for (int i = 0; i < CHART_POINTS; ++i)
+        yValues[i] = numos::stats::normalPdf((xMin + (xMax - xMin) * i / (CHART_POINTS - 1) - _mu) / _sigma) / _sigma;
 
     // Find max for Y axis scaling (multiply by 1000 for integer precision)
     double maxY = 0;
@@ -397,7 +398,7 @@ bool ProbabilityApp::debugCheck(const char* field, double expected, std::string&
     if (std::strcmp(field, "mu") == 0) v = _mu;
     else if (std::strcmp(field, "sigma") == 0) v = _sigma;
     else if (std::strcmp(field, "x") == 0) v = _xVal;
-    else if (std::strcmp(field, "cdf") == 0) v = ProbEngine::normalCDF(_xVal, _mu, _sigma);
+    else if (std::strcmp(field, "cdf") == 0) v = numos::stats::normalCdf((_xVal - _mu) / _sigma);
     else if (std::strcmp(field, "editing") == 0) v = _editing ? 1.0 : 0.0;
     else { actual = "unknown field"; return false; }
     char buf[40];

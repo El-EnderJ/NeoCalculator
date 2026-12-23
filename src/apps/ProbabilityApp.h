@@ -32,7 +32,7 @@
 #include "../ui/StatusBar.h"
 #include "../input/KeyCodes.h"
 #include "../input/KeyboardManager.h"
-#include "ProbEngine.h"
+#include "../math/stats/StatsDistributions.h"
 
 class ProbabilityApp {
 public:

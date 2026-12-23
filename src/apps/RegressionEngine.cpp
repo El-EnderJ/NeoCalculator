@@ -26,6 +26,7 @@
  */
 
 #include "RegressionEngine.h"
+#include "../math/stats/StatsDistributions.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -531,40 +532,6 @@ bool invert(double A[][RegressionEngine::MAX_PARAMS], int k, double inv[][Regres
     for (int r = 0; r < k; ++r) for (int c = 0; c < k; ++c) inv[r][c] = M[r][k + c];
     return true;
 }
-
-// Regularised incomplete beta by Lentz's continued fraction.
-double betacf(double a, double b, double x) {
-    const double FPMIN = 1e-300;
-    const double qab = a + b, qap = a + 1, qam = a - 1;
-    double c = 1, d = 1 - qab * x / qap;
-    if (std::fabs(d) < FPMIN) d = FPMIN;
-    d = 1 / d;
-    double h = d;
-    for (int m = 1; m <= 300; ++m) {
-        const int m2 = 2 * m;
-        double aa = m * (b - m) * x / ((qam + m2) * (a + m2));
-        d = 1 + aa * d; if (std::fabs(d) < FPMIN) d = FPMIN;
-        c = 1 + aa / c; if (std::fabs(c) < FPMIN) c = FPMIN;
-        d = 1 / d; h *= d * c;
-        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-        d = 1 + aa * d; if (std::fabs(d) < FPMIN) d = FPMIN;
-        c = 1 + aa / c; if (std::fabs(c) < FPMIN) c = FPMIN;
-        d = 1 / d;
-        const double del = d * c;
-        h *= del;
-        if (std::fabs(del - 1) < 1e-15) break;
-    }
-    return h;
-}
-
-double ibeta(double a, double b, double x) {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    const double bt = std::exp(std::lgamma(a + b) - std::lgamma(a) - std::lgamma(b) +
-                               a * std::log(x) + b * std::log1p(-x));
-    if (x < (a + 1) / (a + b + 2)) return bt * betacf(a, b, x) / a;
-    return 1 - bt * betacf(b, a, 1 - x) / b;
-}
 }  // namespace
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -742,18 +709,11 @@ double RegressionEngine::evaluate(const Result& r, const double* xs) {
 double RegressionEngine::tTwoSidedP(double t, int df) {
     if (df <= 0 || std::isnan(t)) return NAN;
     if (!std::isfinite(t)) return 0.0;
-    const double v = df;
-    return ibeta(0.5 * v, 0.5, v / (v + t * t));
+    return 2.0 * numos::stats::tSf(std::fabs(t), df);
 }
 
 double RegressionEngine::tCrit95(int df) {
-    if (df <= 0) return NAN;
-    double lo = 0, hi = 1000;
-    for (int i = 0; i < 100; ++i) {
-        const double mid = 0.5 * (lo + hi);
-        (tTwoSidedP(mid, df) > 0.05 ? lo : hi) = mid;
-    }
-    return 0.5 * (lo + hi);
+    return df > 0 ? numos::stats::tIsf(0.025, df) : NAN;
 }
 
 bool RegressionEngine::diagnose(const Result& r, const Sample* s, size_t n, Diagnostics& d) {

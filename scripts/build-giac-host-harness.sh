@@ -125,7 +125,7 @@ proj_srcs=(
   src/apps/NeoMathBackend.cpp
   src/apps/NeoEnv.cpp src/apps/NeoLexer.cpp src/apps/NeoParser.cpp
   src/apps/NeoInterpreter.cpp src/apps/NeoStdLib.cpp
-  src/apps/NeoStats.cpp src/apps/NeoModules.cpp src/apps/NeoIO.cpp
+  src/apps/NeoStats.cpp src/math/stats/StatsDistributions.cpp src/apps/NeoModules.cpp src/apps/NeoIO.cpp
 )
 for f in src/math/cas/*.cpp; do proj_srcs+=("$f"); done
 printf '%s\n' "${proj_srcs[@]}" | \

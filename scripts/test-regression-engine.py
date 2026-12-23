@@ -19,7 +19,8 @@ a = ap.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 exe = a.out / 'regression_engine_checks.exe'
 cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
-       str(a.source / 'src/apps/RegressionEngine.cpp'), str(ROOT / 'tests/host/regression_engine_checks.cpp'),
+       str(a.source / 'src/apps/RegressionEngine.cpp'),
+       str(a.source / 'src/math/stats/StatsDistributions.cpp'), str(ROOT / 'tests/host/regression_engine_checks.cpp'),
        '-o', str(exe)]
 if os.name == 'nt': cmd.insert(1, '-static')
 build = subprocess.run(cmd, capture_output=True, text=True)

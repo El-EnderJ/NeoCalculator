@@ -10,6 +10,10 @@
 namespace numos::stats {
 
 // Special functions.
+// Stirling's error: ln Γ(x) − [(x − ½) ln x − x + ln √(2π)].
+double stirlingDelta(double x);
+// x ln(x / m) + m − x without cancellation when x ≈ m (Loader 2000).
+double bd0(double x, double m);
 double lnBeta(double a, double b);
 // Regularized incomplete gamma: P(a, x) and Q(a, x) = 1 − P, each computed
 // directly on the side where it is small.

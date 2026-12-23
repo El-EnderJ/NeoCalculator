@@ -65,12 +65,13 @@ private:
 
     static constexpr int KINDS = numos::stats::PROB_KINDS;
     static constexpr int GRAPH_W = 300;       // px; one height per px or per bar
-    static constexpr int TABLE_ROWS = 8;
+    static constexpr int TABLE_ROWS = 7;
 
     enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX };
     enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL };
-    enum class MenuItem : uint8_t { PARAMS, CALC, INVERSE, TABLE, DETAILS, LIST, FIND, APPROX, STORE, USE };
-    static constexpr int MAX_MENU = 10;
+    enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it
+    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, STORE, USE };
+    static constexpr int MAX_MENU = 7;
     enum FindMode : uint8_t { SIGMA_LEFT, SIGMA_RIGHT, MU_LEFT, MU_RIGHT, FIND_MODES };   // P(X ≤ x) or P(X ≥ x)
     enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // μ, σ, x, p of a normal; –, p, k, target of a binomial
     enum Bound : int { K, A, B };             // the bound of one-sided questions; the ends of an interval
@@ -91,6 +92,8 @@ private:
     std::vector<Law, cas::PSRAMAllocator<Law>> _laws;   // one per distribution, allocated once
     int _kind = static_cast<int>(Kind::NORMAL);
     View _view = View::LIST;
+    Focus _focus = Focus::ASK;
+    int _listTop = 0;                         // Distributions: the first row on screen
     int _row = 0;                             // Parameters: the field
     int _end = 0;                             // Calculate: which end of an interval
     bool _typing = false;
@@ -210,12 +213,16 @@ private:
     std::string askedText() const;
     const char* hint() const;
     void openLaw(int kind);
-    bool openTab(View v);
+    bool openTab(View v, Focus focus = Focus::ASK);
+    void setFocus(Focus f, int end = 0);
+    View tab() const;                         // the tab a view belongs to
     void startTyping(bool keep);
     bool stopTyping(bool accept);
     bool typeKey(const KeyEvent& ev);
     void entryChanged();
+    void keyTabs(const KeyEvent& ev);
     void keyList(const KeyEvent& ev);
+    void showKind();
     void keyParams(const KeyEvent& ev);
     void keyCalc(const KeyEvent& ev);
     void keyInverse(const KeyEvent& ev);
@@ -231,6 +238,11 @@ private:
 
     // ── Drawing (panel coordinates) ─────────────────────────────────────────
     void drawTabs(lv_layer_t* layer, int X, int Y);
+    std::string pillText() const;
+    int askLeft() const;                      // where the question may start, after the pill
+    void drawHead(lv_layer_t* layer, int X, int Y, const std::string& right);
+    void drawField(lv_layer_t* layer, int X, int y, const std::string& symbol, const char* meaning, const Entry& e,
+                   bool focus, bool wrong);
     void drawList(lv_layer_t* layer, int X, int Y);
     void drawParams(lv_layer_t* layer, int X, int Y);
     void drawGraph(lv_layer_t* layer, int X, int Y);
@@ -240,7 +252,6 @@ private:
     void drawDetails(lv_layer_t* layer, int X, int Y);
     void drawFind(lv_layer_t* layer, int X, int Y);
     void drawApprox(lv_layer_t* layer, int X, int Y);
-    void drawHeader(lv_layer_t* layer, int X, int Y, const char* title);
     std::string fieldError(int index) const;
     std::string modelTitle() const;
 

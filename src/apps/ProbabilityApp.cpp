@@ -106,11 +106,12 @@ void overlayCb(lv_event_t* e) { if (auto* a = static_cast<ProbabilityApp*>(lv_ev
 }  // namespace
 
 // MathCanvas draws from its left padding: narrow it to the expression to centre
-// it, with the largest faces that fit (18, 14 or 12 px).
-int numos::probui::fitCanvas(MathCanvas& c, MathNode* root) {
+// it between x1 and x2 (or end at x2), with the largest faces that fit (18, 14
+// or 12 px).
+int numos::probui::fitCanvas(MathCanvas& c, MathNode* root, int x1, int x2, bool right) {
     if (!c.obj() || !root) return 0;
     const lv_font_t* const FACES[3][2] = {{&stix_math_18, &stix_math_12}, {formulaFace14(), &stix_math_12}, {&stix_math_12, &stix_math_8}};
-    constexpr int ROOM = sui::SCREEN_W - 28;
+    const int ROOM = x2 - x1 + 1;
     int needed = 0, used = 0;
     for (; used < 3; ++used) {
         const auto& f = FACES[used];
@@ -121,7 +122,7 @@ int numos::probui::fitCanvas(MathCanvas& c, MathNode* root) {
     }
     needed = std::min(needed, ROOM);
     lv_obj_set_width(c.obj(), needed);
-    lv_obj_set_x(c.obj(), (sui::SCREEN_W - needed) / 2);
+    lv_obj_set_x(c.obj(), right ? x2 + 1 - needed : (x1 + x2 + 1 - needed) / 2);
     return used;
 }
 
@@ -140,7 +141,6 @@ void ProbabilityApp::begin() {
     lv_obj_set_style_bg_opa(_screen, LV_OPA_COVER, 0);
     lv_obj_remove_flag(_screen, LV_OBJ_FLAG_SCROLLABLE);
     _statusBar.create(_screen);
-    _statusBar.setTitleFont(face(12));   // χ²(4)
     _statusBar.setBatteryLevel(100);
 
     _panel = sui::drawnObject(_screen, 0, PANEL_Y, sui::SCREEN_W, PANEL_H, panelCb, this);
@@ -180,12 +180,16 @@ void ProbabilityApp::end() {
     _notice.clear();
     _curveReady = _baseReady = _tableReady = false;
     _view = View::LIST;
+    _focus = Focus::ASK;
 }
 
 void ProbabilityApp::load() {
     if (!_screen) begin();
     _menuOpen = _typing = _storing = false;
+    _focus = Focus::ASK;
     sui::setHidden(_overlay, true);
+    _statusBar.setTitle(sui::spanish() ? "Probabilidad" : "Probability");
+    showKind();
     show(View::LIST);
     _statusBar.update();
     lv_screen_load_anim(_screen, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, false);
@@ -586,9 +590,9 @@ void ProbabilityApp::fillRows() {
 
 void ProbabilityApp::show(View v) {
     _view = v;
-    if (v == View::LIST) _statusBar.setTitle(sui::spanish() ? "Probabilidad" : "Probability");
     const bool typeset = v == View::CALC || v == View::INVERSE || v == View::FIND || v == View::APPROX;
     sui::setHidden(_ask.obj(), !typeset);
+    lv_obj_set_y(_ask.obj(), PANEL_Y + (v == View::FIND ? FIND_ASK_Y : ASK_Y));
     if (v == View::DETAILS) recompute();
     else if (v == View::TABLE) prepareTable();
     else if (v == View::FIND) { buildQuestion(); solveMissing(); }
@@ -600,10 +604,6 @@ void ProbabilityApp::show(View v) {
 
 void ProbabilityApp::refresh() {
     if (!_screen) return;
-    if (_view != View::LIST) {   // the title may not reach the clock
-        const std::string title = modelTitle();
-        _statusBar.setTitle(_modelOk && sui::textWidth(title.c_str(), face(12)) <= TITLE_W ? title.c_str() : lawName(_kind));
-    }
     if (asking() || _view == View::INVERSE || _view == View::FIND) refreshQuestion();
     lv_label_set_text(_footer, _notice.empty() ? hint() : _notice.c_str());
     lv_obj_invalidate(_panel);
@@ -615,15 +615,17 @@ const char* ProbabilityApp::hint() const {
     if (_storing) return tr(_view == View::INVERSE && static_cast<Tail>(law().tail) == Tail::CENTRAL && storable(a) ? S_F_STORE_TWO : S_F_STORE);
     if (_menuOpen) return tr(S_F_MENU);
     if (_typing) return tr(S_F_TYPING);
+    if (_focus == Focus::TABS && tab() == _view) return tr(S_F_TABS);
+    const bool bound = _focus == Focus::BOUND;
     switch (_view) {
         case View::LIST: return tr(S_F_LIST);
         case View::PARAMS: return tr(_row + 1 == st::probParams(static_cast<Kind>(_kind)) ? S_F_PARAMS_LAST : S_F_PARAMS);
-        case View::CALC: return tr(interval() ? S_F_CALC_TWO : S_F_CALC);
-        case View::INVERSE: return tr(S_F_INVERSE);
+        case View::CALC: return tr(!bound ? S_F_CALC : interval() ? S_F_BOUND_TWO : S_F_BOUND);
+        case View::INVERSE: return tr(bound ? S_F_INVERSE_P : S_F_INVERSE);
         case View::TABLE: return tr(S_F_TABLE);
         case View::DETAILS: return tr(S_F_DETAILS);
         case View::FIND: return tr(normalLaw() ? S_F_FIND : S_F_FIND_N);
-        case View::APPROX: return tr(interval() ? S_F_APPROX_TWO : S_F_APPROX);
+        case View::APPROX: return tr(!bound ? S_F_APPROX : interval() ? S_F_APPROX_TWO : S_F_APPROX_BOUND);
     }
     return "";
 }
@@ -682,7 +684,7 @@ void ProbabilityApp::refreshQuestion() {
     const bool finding = _view == View::FIND, inverse = _view == View::INVERSE, two = finding || (!inverse && interval());
     int fields[4];
     // The field being edited, when it is part of the question.
-    const int active = finding ? (fields[findFields(fields) - 1] == F_P && _findRow ? _findRow - 1 : -1) : two ? _end : 0;
+    const int active = finding ? (fields[findFields(fields) - 1] == F_P && _findRow ? _findRow - 1 : -1) : _focus != Focus::BOUND && !_typing ? -1 : two ? _end : 0;
     const Entry* const known = _find[binomialLaw()];
     for (int i = 0; i < (two ? 2 : 1); ++i) {
         const Entry& e = finding ? known[i ? F_P : F_X] : inverse ? l.p : l.bound[two ? (i ? B : A) : K];
@@ -699,27 +701,31 @@ void ProbabilityApp::refreshQuestion() {
     else _ask.setHighlightNode(_askNumber[active], lv_color_hex(_typing ? 0x000000 : ACCENT_DARK));
     MathCanvas::HighlightBox box;
     box.enabled = active >= 0;
-    box.fill = lv_color_hex(_typing ? 0xFFFFFF : FOCUS_FILL);
+    box.fill = lv_color_hex(_typing ? TYPING_FILL : FOCUS_FILL);
     box.border = lv_color_hex(ACCENT);
-    box.borderWidth = _typing ? 2 : 0;
+    box.borderWidth = _typing ? 2 : finding ? 0 : 1;
     box.minWidth = 14;
     box.caret = _typing;
     _ask.setHighlightBox(box);
-    fitCanvas(_ask, _askNode.get());
+    if (_view == View::FIND) fitCanvas(_ask, _askNode.get(), FIND_ASK_X1, FIND_ASK_X2);
+    else fitCanvas(_ask, _askNode.get(), askLeft(), ASK_X2, true);
     _ask.invalidate();
 }
 
 void ProbabilityApp::openLaw(int kind) {
     if (kind != _kind) { _row = 0; _end = 0; _page = 0; markChanged(); }
     _kind = kind;
+    _focus = Focus::ASK;
     readModel();
     show(View::PARAMS);
 }
 
 // Calculate, Inverse, Table and Details need valid parameters; otherwise the
 // field with the problem is shown instead.
-bool ProbabilityApp::openTab(View v) {
+bool ProbabilityApp::openTab(View v, Focus focus) {
     if (_typing && !stopTyping(true)) return false;
+    _focus = focus;
+    _end = 0;
     if (!_modelOk) {
         for (int i = st::probParams(static_cast<Kind>(_kind)) - 1; i >= 0; --i)
             if (_parError[i] != EntryError::NONE || _check.param == i) _row = i;
@@ -731,11 +737,25 @@ bool ProbabilityApp::openTab(View v) {
     return true;
 }
 
+ProbabilityApp::View ProbabilityApp::tab() const {
+    auto isTab = [](View v) { return v >= View::CALC && v <= View::DETAILS; };
+    return isTab(_view) ? _view : _view == View::FIND || _view == View::APPROX ? (isTab(_from) ? _from : View::CALC) : View::CALC;
+}
+
+void ProbabilityApp::setFocus(Focus f, int end) {
+    _focus = f;
+    _end = end;
+    refresh();
+}
+
 bool ProbabilityApp::navigateBack() {
     if (!_screen) return false;
     _notice.clear();
     if (_menuOpen) { _menuOpen = _storing = false; sui::setHidden(_overlay, true); show(_view); return true; }
     if (_typing) { stopTyping(false); return true; }
+    if (_view == View::CALC && _focus == Focus::TABS) { setFocus(Focus::ASK); return true; }
+    _focus = Focus::ASK;
+    _end = 0;
     switch (_view) {
         case View::LIST: return false;
         case View::PARAMS: show(View::LIST); return true;
@@ -755,6 +775,7 @@ void ProbabilityApp::startTyping(bool keep) {
     _backup = e;
     if (!keep) e.clear();
     _typing = true;
+    if (asking() || _view == View::INVERSE) _focus = Focus::BOUND;
 }
 
 // Every key is live: the field already holds what is on screen, so nothing is
@@ -868,6 +889,7 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
             default: break;
         }
     }
+    if (_focus == Focus::TABS && tab() == _view) { keyTabs(ev); return; }
     switch (_view) {
         case View::LIST: keyList(ev); break;
         case View::PARAMS: keyParams(ev); break;
@@ -876,7 +898,8 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
         case View::INVERSE: keyInverse(ev); break;
         case View::TABLE: keyTable(ev); break;
         case View::DETAILS:
-            if ((ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) && _page != (ev.code == KeyCode::DOWN)) {
+            if (ev.code == KeyCode::UP && _page == 0) { if (pressed(ev)) setFocus(Focus::TABS); }
+            else if ((ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) && _page != (ev.code == KeyCode::DOWN)) {
                 _page = ev.code == KeyCode::DOWN;
                 show(View::DETAILS);
             }
@@ -884,22 +907,39 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
     }
 }
 
-// Five discrete distributions on the left, six continuous ones on the right.
+void ProbabilityApp::keyTabs(const KeyEvent& ev) {
+    const int t = static_cast<int>(_view);
+    switch (ev.code) {
+        case KeyCode::LEFT: if (_view != View::CALC) openTab(static_cast<View>(t - 1), Focus::TABS); return;
+        case KeyCode::RIGHT: if (_view != View::DETAILS) openTab(static_cast<View>(t + 1), Focus::TABS); return;
+        case KeyCode::DOWN: setFocus(Focus::ASK); return;
+        case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) setFocus(Focus::ASK); return;
+        default: return;
+    }
+}
+
+// Scrolls the list so that the chosen distribution is on screen, with the
+// heading of its group when it is the first one.
+void ProbabilityApp::showKind() {
+    const int row = listRow(_kind), above = _kind == 0 || _kind == FIRST_CONTINUOUS ? row - 1 : row;
+    if (above < _listTop) _listTop = above;
+    if (row > _listTop + LIST_VISIBLE - 1) _listTop = row - (LIST_VISIBLE - 1);
+}
+
+// The discrete distributions, then the continuous ones; ←→ go to a group.
 void ProbabilityApp::keyList(const KeyEvent& ev) {
-    constexpr int LEFT = 5;
-    const bool right = _kind >= LEFT;
-    int row = right ? _kind - LEFT : _kind;
     int next = _kind;
     switch (ev.code) {
-        case KeyCode::UP: if (row > 0) next = _kind - 1; break;
-        case KeyCode::DOWN: if (row < (right ? KINDS - LEFT : LEFT) - 1) next = _kind + 1; break;
-        case KeyCode::LEFT: if (right) next = std::min(row, LEFT - 1); break;
-        case KeyCode::RIGHT: if (!right) next = LEFT + row; break;
+        case KeyCode::UP: if (_kind > 0) next = _kind - 1; break;
+        case KeyCode::DOWN: if (_kind < KINDS - 1) next = _kind + 1; break;
+        case KeyCode::LEFT: next = 0; break;
+        case KeyCode::RIGHT: next = FIRST_CONTINUOUS; break;
         case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) openLaw(_kind); return;
         default: return;
     }
     if (next == _kind) return;
     _kind = next;
+    showKind();
     _row = _end = _page = 0;
     markChanged();
     refresh();
@@ -949,7 +989,8 @@ void ProbabilityApp::keyCalc(const KeyEvent& ev) {
     if (chooseQuestion(ev)) return;
     switch (ev.code) {
         case KeyCode::LEFT: case KeyCode::RIGHT: {
-            if (_typing && !stopTyping(true)) return;
+            if (_typing) { stopTyping(true); return; }   // take the number first
+            if (_focus == Focus::BOUND) { moveBound(ev.code == KeyCode::RIGHT ? 1 : -1); return; }
             const int n = discrete() ? DISCRETE_COUNT : CONTINUOUS_COUNT;
             law().question = static_cast<uint8_t>((law().question + (ev.code == KeyCode::RIGHT ? 1 : n - 1)) % n);
             _end = 0;
@@ -957,13 +998,22 @@ void ProbabilityApp::keyCalc(const KeyEvent& ev) {
             show(_view);
             return;
         }
-        case KeyCode::UP: case KeyCode::DOWN:
-            if (_typing && !stopTyping(true)) return;
-            moveBound(ev.code == KeyCode::UP ? 1 : -1);
-            return;
-        case KeyCode::ENTER: case KeyCode::EXE:
+        // Tabs, question, first bound, second bound.
+        case KeyCode::UP:
             if (!pressed(ev) || (_typing && !stopTyping(true))) return;
-            if (interval()) { _end = !_end; refresh(); }
+            if (_focus == Focus::BOUND) setFocus(_end ? Focus::BOUND : Focus::ASK);
+            else if (_view == View::CALC) setFocus(Focus::TABS);
+            return;
+        case KeyCode::DOWN:
+            if (!pressed(ev) || (_typing && !stopTyping(true))) return;
+            if (_focus == Focus::ASK) setFocus(Focus::BOUND);
+            else if (interval()) setFocus(Focus::BOUND, 1);
+            return;
+        case KeyCode::ENTER: case KeyCode::EXE:   // the next one, and after the last back to the question
+            if (!pressed(ev) || (_typing && !stopTyping(true))) return;
+            if (_focus == Focus::ASK) setFocus(Focus::BOUND);
+            else if (interval() && !_end) setFocus(Focus::BOUND, 1);
+            else setFocus(Focus::ASK);
             return;
         default: typeKey(ev);
     }
@@ -972,17 +1022,18 @@ void ProbabilityApp::keyCalc(const KeyEvent& ev) {
 void ProbabilityApp::keyInverse(const KeyEvent& ev) {
     switch (ev.code) {
         case KeyCode::LEFT: case KeyCode::RIGHT:
-            if (_typing && !stopTyping(true)) return;
+            if (_typing) { stopTyping(true); return; }
+            if (_focus == Focus::BOUND) { moveProbability(ev.code == KeyCode::RIGHT ? 1 : -1); return; }
             law().tail = static_cast<uint8_t>((law().tail + (ev.code == KeyCode::RIGHT ? 1 : 2)) % 3);
             markChanged();
             show(View::INVERSE);
             return;
         case KeyCode::UP: case KeyCode::DOWN:
-            if (_typing && !stopTyping(true)) return;
-            moveProbability(ev.code == KeyCode::UP ? 1 : -1);
+            if (!pressed(ev) || (_typing && !stopTyping(true))) return;
+            setFocus(ev.code == KeyCode::DOWN ? Focus::BOUND : _focus == Focus::BOUND ? Focus::ASK : Focus::TABS);
             return;
         case KeyCode::ENTER: case KeyCode::EXE:
-            if (pressed(ev)) stopTyping(true);
+            if (pressed(ev) && (!_typing || stopTyping(true))) setFocus(_focus == Focus::BOUND ? Focus::ASK : Focus::BOUND);
             return;
         default: typeKey(ev);
     }
@@ -991,7 +1042,10 @@ void ProbabilityApp::keyInverse(const KeyEvent& ev) {
 void ProbabilityApp::keyTable(const KeyEvent& ev) {
     int32_t by = 0;
     switch (ev.code) {
-        case KeyCode::UP: by = -1; break;
+        case KeyCode::UP:
+            if (!_typing && _sel == _first) { if (pressed(ev)) setFocus(Focus::TABS); return; }
+            by = -1;
+            break;
         case KeyCode::DOWN: by = 1; break;
         case KeyCode::LEFT: by = -(TABLE_ROWS - 1); break;
         case KeyCode::RIGHT: by = TABLE_ROWS - 1; break;
@@ -1011,10 +1065,7 @@ int ProbabilityApp::menuItems(MenuItem* out) const {
     const bool aside = _view == View::FIND || _view == View::APPROX;   // a detour: its own actions first
     if (_view == View::FIND && findProblem().empty()) out[n++] = MenuItem::USE;
     if (aside && storable(v)) out[n++] = MenuItem::STORE;
-    if (_view != View::CALC) out[n++] = MenuItem::CALC;
-    if (_view != View::INVERSE && !aside) out[n++] = MenuItem::INVERSE;
-    if (_view != View::TABLE && !aside) out[n++] = MenuItem::TABLE;
-    if (_view != View::DETAILS && !aside) out[n++] = MenuItem::DETAILS;
+    if (aside || _view == View::PARAMS) out[n++] = MenuItem::CALC;
     if (_view != View::FIND && (normalLaw() || binomialLaw())) out[n++] = MenuItem::FIND;
     if (_view != View::APPROX && binomialLaw()) out[n++] = MenuItem::APPROX;
     if (!aside && storable(v)) out[n++] = MenuItem::STORE;
@@ -1042,10 +1093,7 @@ void ProbabilityApp::menuActivate(MenuItem item) {
     switch (item) {
         case MenuItem::PARAMS: show(View::PARAMS); break;
         case MenuItem::CALC: openTab(View::CALC); break;
-        case MenuItem::INVERSE: openTab(View::INVERSE); break;
-        case MenuItem::TABLE: openTab(View::TABLE); break;
-        case MenuItem::DETAILS: openTab(View::DETAILS); break;
-        case MenuItem::LIST: show(View::LIST); break;
+        case MenuItem::LIST: showKind(); show(View::LIST); break;
         case MenuItem::FIND: openFind(); break;
         case MenuItem::APPROX: {
             const View from = _view;

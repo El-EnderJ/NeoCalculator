@@ -23,33 +23,34 @@ enum Str : int {
     S_DISCRETE, S_CONTINUOUS,
     S_TAB_CALC, S_TAB_INVERSE, S_TAB_TABLE, S_TAB_DETAILS,
     // Footers: one line, at most 308 px in the 10 px font.
-    S_F_LIST, S_F_PARAMS, S_F_PARAMS_LAST, S_F_TYPING, S_F_CALC, S_F_CALC_TWO, S_F_INVERSE, S_F_TABLE, S_F_DETAILS,
-    S_F_MENU, S_F_FIND, S_F_FIND_N, S_F_APPROX, S_F_APPROX_TWO, S_F_STORE, S_F_STORE_TWO,
+    S_F_LIST, S_F_PARAMS, S_F_PARAMS_LAST, S_F_TYPING, S_F_TABS, S_F_CALC, S_F_BOUND, S_F_BOUND_TWO, S_F_INVERSE, S_F_INVERSE_P,
+    S_F_TABLE, S_F_DETAILS, S_F_MENU, S_F_FIND, S_F_FIND_N, S_F_APPROX, S_F_APPROX_BOUND, S_F_APPROX_TWO, S_F_STORE, S_F_STORE_TWO,
     // Field errors
     S_E_MISSING, S_E_UNFINISHED, S_E_UNDEFINED, S_E_WHOLE, S_E_RANGE, S_E_POSITIVE, S_E_ZERO_P, S_E_K_ABOVE, S_E_DRAW_ABOVE,
     S_E_ORDER, S_E_NARROW, S_E_LARGE,
     // Calculate
-    S_SAME_AS, S_POINT_ZERO, S_DENSITY, S_EMPTY_INTERVAL, S_UNFINISHED_BOUND,
+    S_PROBABILITY, S_VALUE, S_SAME_AS, S_POINT_ZERO, S_DENSITY, S_EMPTY_INTERVAL, S_UNFINISHED_BOUND,
     // Inverse
     S_FIRST_LEFT, S_FIRST_RIGHT, S_CENTRAL_NOTE, S_NO_END,
     // Details
-    S_MEAN, S_VARIANCE, S_SD, S_VALUES, S_Z_OF, S_UNDEFINED, S_GENERAL, S_WITH_VALUES, S_UP_TO,
+    S_H_CENTER, S_H_VALUES, S_MEAN, S_VARIANCE, S_SD, S_VALUES, S_Z_OF, S_UNDEFINED, S_GENERAL, S_WITH_VALUES, S_UP_TO,
     // Table
     S_DENSITY_COLUMN,
     // Menu
-    S_MENU, S_M_PARAMS, S_M_LIST, S_M_FIND, S_M_FIND_N, S_M_APPROX, S_M_STORE, S_M_USE, S_STORE_IN, S_STORED,
+    S_MENU, S_PARAMS_OF, S_M_PARAMS, S_M_LIST, S_M_FIND, S_M_FIND_N, S_M_APPROX, S_M_STORE, S_M_USE, S_STORE_IN, S_STORED,
     // A missing parameter
     S_FIND_X, S_FIND_P, S_FIND_K, S_FIND_TARGET,
     S_X_BAD_P, S_X_BELOW, S_X_ABOVE, S_X_AT_MEAN, S_X_NEEDS_MEAN, S_X_NEVER_P, S_X_NEVER_1, S_X_TOO_MANY, S_X_SUCCESSES,
     S_X_TARGET, S_FIND_STEP,
     // Normal approximation
-    S_EXACT, S_GOOD, S_POOR, S_NO_NORMAL,
+    S_PILL_APPROX, S_EXACT, S_GOOD, S_POOR, S_NO_NORMAL,
     S_COUNT
 };
 
 const char* tr(Str s);
 const char* lawName(int kind);
 const char* paramMeaning(int kind, int index);
+const char* lawUse(int kind);             // a few words for the list
 const char* lawConvention(int kind);      // what X counts and what the parameters mean
 
 // Not translated.

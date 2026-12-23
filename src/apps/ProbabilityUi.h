@@ -28,24 +28,28 @@ namespace numos::probui {
 inline constexpr uint32_t ACCENT      = 0x00897B;   // MainMenu Probability teal
 inline constexpr uint32_t ACCENT_DARK = 0x00695C;
 inline constexpr uint32_t FOCUS_FILL  = 0xE0F2F1;
-inline constexpr uint32_t REGION      = 0x4DB6AC;   // the part of the graph being asked about
-inline constexpr uint32_t REST        = 0xDDE3E6;   // the rest of it
-inline constexpr uint32_t CURVE       = 0x455A64;
+inline constexpr uint32_t TYPING_FILL = 0xB2DFDB;
+inline constexpr uint32_t REGION      = 0x80CBC4;   // the part of the graph being asked about
+inline constexpr uint32_t REST        = 0xF1F5F5;   // the rest of it
+inline constexpr uint32_t REST_EDGE   = 0xB0BEC5;
 
-// Panel: y 26..221 of the screen, everything below in panel coordinates.
-inline constexpr int TITLE_W = 112;                     // of the status bar, up to the clock
+// Panel: y 26..221 of the screen, everything below in panel coordinates. The
+// tabs, the head with its pill, lists, tables and result lines have the places
+// and sizes of Statistics.
 inline constexpr int PANEL_Y = 26, PANEL_H = 196;
-inline constexpr int BODY_Y = 26;                       // under the tabs
-inline constexpr int ASK_Y = 26, ASK_H = 30;            // the question
-inline constexpr int GRAPH_X = 10, GRAPH_TOP = 62, GRAPH_AXIS = 138, GRAPH_LABELS = 142;
+inline constexpr int PILL_X = 6, PILL_Y = 29, PILL_H = 18, PILL_MAX = 126, HEAD_RULE = 50;
+inline constexpr int ASK_Y = 25, ASK_H = 26, ASK_X2 = 300;   // the question, at the right of the head
+inline constexpr int GRAPH_X = 10, GRAPH_TOP = 58, GRAPH_AXIS = 138, GRAPH_LABELS = 142;
+inline constexpr int ROW_X1 = 8, ROW_X2 = 306;               // label … value lines
 inline constexpr int ANSWER_Y = 155, NOTE_Y = 180, NOTE_Y1 = 173, NOTE_Y2 = 184;
-inline constexpr int LIST_Y = 22, LIST_ROW_H = 28, LIST_X[2] = {3, 163}, LIST_W = 154;
-inline constexpr int PARAM_Y = 26, PARAM_H = 44, BOX_X = 190, BOX_W = 122, BOX_H = 24;
-inline constexpr int FIND_Y = 60, FIND_H = 27, FIND_BOX_H = 22;   // the fields of a missing parameter
-inline constexpr int MENU_Y = 26, MENU_H = 21;
-inline constexpr int TABLE_HEAD_Y = 27, TABLE_Y = 46, TABLE_ROW_H = 18;
-inline constexpr int TABLE_X[4] = {6, 92, 200, 308};
-inline constexpr int FORMULA_Y[2] = {44, 126}, FORMULA_H = 60;
+inline constexpr int TITLE_Y = 30, ITEMS_Y = 46, ITEM_PITCH = 21, ITEM_H = 20;
+inline constexpr int LIST_VISIBLE = 7, FIRST_CONTINUOUS = 5;
+inline constexpr int listRow(int kind) { return kind < FIRST_CONTINUOUS ? kind + 1 : kind + 2; }   // after the headings
+inline constexpr int PARAM_PITCH = 37;                       // a field and the line for its error
+inline constexpr int FIND_ASK_Y = 41, FIND_ASK_X1 = 14, FIND_ASK_X2 = 305, FIND_Y = 70, FIND_ANSWER_Y = 141;
+inline constexpr int TABLE_Y = 44, TABLE_BOTTOM = 177;       // rows of statsui::ROW_H; the detail line below
+inline constexpr int TABLE_X[4] = {0, 82, 197, 311};
+inline constexpr int FORMULA_Y[2] = {65, 137}, FORMULA_H = 58;
 
 int digits();                          // significant digits, from Settings
 const lv_font_t* face(int px);         // 10, 12, 14 or 20
@@ -64,9 +68,9 @@ void drawNumber(lv_layer_t* layer, const std::string& s, int px, uint32_t color,
 void put(lv_layer_t* layer, const std::string& s, int px, uint32_t color, lv_text_align_t align,
          int x1, int y, int x2, int lines = 1);
 
-// Centres an expression in the largest faces that fit: 0, 1 or 2 for 18, 14 or
-// 12 px, 3 when none does.
-int fitCanvas(vpam::MathCanvas& c, vpam::MathNode* root);
+// Puts an expression between x1 and x2 (centred, or at the right) in the largest
+// faces that fit: 0, 1 or 2 for 18, 14 or 12 px, 3 when none does.
+int fitCanvas(vpam::MathCanvas& c, vpam::MathNode* root, int x1 = 14, int x2 = 305, bool right = false);
 
 #ifdef NATIVE_SIM
 void auditReset(int panelTop);         // start recording what is drawn

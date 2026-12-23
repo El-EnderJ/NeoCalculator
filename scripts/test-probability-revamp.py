@@ -47,10 +47,6 @@ class Flow:
     def law(self, kind, *params):
         """From the list: choose a distribution, type its parameters, open Calculate."""
         k, at = KIND[kind], self.at
-        if (k >= 5) != (at >= 5):
-            self.keys('right' if k >= 5 else 'left')
-            row = at if at < 5 else at - 5
-            at = 5 + row if k >= 5 else min(row, 4)
         self.keys(' '.join(['down'] * (k - at) if k > at else ['up'] * (at - k)))
         self.at = k
         self.check('kind ' + kind).keys('exe').check('view params')
@@ -76,14 +72,14 @@ def _(f):
     f.check('view list', 'kind normal').shot('list')
     f.law('normal').shot('params').keys('100 exe').check('param 1 100').keys('15').shot('typing').keys('exe').check('view calc', 'title N(100,_15)')
     f.keys('120').check('typing 120').shot('typing-bound').keys('exe').check('result 0.9087887802741', 'typing none').shot('le')
-    f.keys('up').check('bound k 121').keys('down down').check('bound k 119', 'result 0.897362748167864').keys('right').check('question ge', 'complement 0.897362748167864').shot('ge')
+    f.check('focus ask').keys('down right').check('focus bound', 'bound k 121').shot('bound').keys('left left').check('bound k 119', 'result 0.897362748167864').keys('up right').check('focus ask', 'question ge', 'complement 0.897362748167864').shot('ge')
     f.keys('right').check('question between', 'end a').keys('90 exe').check('end b', 'bound a 90').keys('110 exe').check('end a')
     f.check('bound b 110', 'result 0.4950149249062').shot('between')
     f.keys('right').check('question equal', 'result 0').shot('equal').keys('right').check('question le').keys('left').check('question equal')
     f.keys('shift+2').check('view inverse', 'tail left', 'p 0.95', 'hi 124.6728044043').shot('inverse-left')
     f.keys('right').check('tail right', 'lo 75.3271955957').shot('inverse-right')
     f.keys('right').check('tail central', 'lo 70.6005402319', 'hi 129.3994597681').shot('inverse-central')
-    f.keys('up').check('p 0.96').keys('down down').check('p 0.94').keys('right').check('tail left')
+    f.keys('down right').check('p 0.96').shot('inverse-p').keys('left left').check('p 0.94').keys('up right').check('tail left')
     f.keys('shift+3').check('view table', 'selected 100', 'tablerow 3 100 0.0265961520267622 0.5').shot('table')
     f.keys('120').shot('table-goto').keys('exe').check('selected 120', 'tablerow 3 120 0.0109340049783996 0.908788780274132')
     f.keys('shift+4').check('view details', 'mean 100', 'variance 225', 'sd 15').shot('details').keys('down').check('page 2').shot('formula')
@@ -107,7 +103,7 @@ def _(f):
     f.keys('right').check('question ge', 'result 0.2517223358154', 'region 9').shot('ge')
     f.keys('right').check('question between').keys('8 exe 12 exe').check('result 0.736824035644531', 'region 5').shot('between')
     f.keys('right').check('question open', 'result 0.496555328369141', 'region 3').shot('open')
-    f.keys('up').check('bound a 9').keys('exe up').check('bound b 13')
+    f.keys('down right').check('bound a 9').keys('exe right').check('bound b 13').keys('up left').check('end a', 'bound a 8').keys('right up').check('focus ask')
     f.keys('shift+2').check('hi 14', 'reached 0.979305267333984').shot('inverse-left')
     f.keys('right').check('lo 7', 'reached 0.942340850830078').shot('inverse-right')
     f.keys('right').check('lo 6', 'hi 14', 'reached 0.958610534667969').shot('inverse-central')
@@ -221,7 +217,7 @@ def _(f):
     f.law('binomial', 20, 0.5).keys('6 exe tools').check('view menu').shot('menu').keys('back').check('view calc', 'bound k 6')
     for tab in ('shift+2', 'shift+3', 'shift+4'):
         f.keys(tab).keys('tools').check('view menu').keys('back back').check('view calc')
-    f.keys('tools down down exe').check('view details').keys('down').check('page 2').keys('back').check('view calc', 'result 0.05765914916992188')
+    f.keys('up').check('focus tabs').keys('right right right').check('view details', 'focus tabs').keys('exe down').check('page 2').keys('back').check('view calc', 'result 0.05765914916992188')
     f.keys('7').check('typing 7').keys('back').check('typing none', 'bound k 7', 'view calc').keys('back').check('view params', 'param 1 20')
     f.keys('up 3').keys('back').check('param 1 3', 'typing none', 'view params').keys('ac back').check('param 1 3')
     f.keys('back').check('view list', 'kind binomial').do('key back', 'wait 60', 'assert_app Menu')
@@ -232,11 +228,22 @@ def _(f):
 
 @flow('spanish-exam', start=False)
 def _(f):
-    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').law('normal', 100, 15).keys('120 exe tools').shot('menu').keys('down down down exe').shot('find')
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').law('normal', 100, 15).keys('120 exe tools').shot('menu').keys('exe').shot('find')
     f.keys('down down 0.4 exe').shot('side').keys('0.5 exe').shot('half').keys('1 exe').shot('bad-p').keys('0.9 exe up 100 exe').shot('at-mean').keys('up 120 exe tools').shot('menu-find')
-    f.keys('down exe').shot('places').keys('exe').shot('stored').keys('back back back').law('binomial', 100, 0.5).keys('55 exe tools').shot('menu-binomial').keys('down down down exe').shot('trials')
-    f.keys('0 exe').shot('never').keys('up 0.5 exe 0 exe').shot('k').keys('1 exe 0 exe').shot('target').keys('0.95 exe up up 0.0000001 exe').shot('many').keys('back tools down down down down exe').shot('approx')
-    f.keys('back back up up 10 exe exe').keys('tools down down down down exe right right right right right').shot('approx-two')
+    f.keys('down exe').shot('places').keys('exe').shot('stored').keys('back back back').law('binomial', 100, 0.5).keys('55 exe tools').shot('menu-binomial').keys('exe').shot('trials')
+    f.keys('0 exe').shot('never').keys('up 0.5 exe 0 exe').shot('k').keys('1 exe 0 exe').shot('target').keys('0.95 exe up up 0.0000001 exe').shot('many').keys('back tools down exe').shot('approx')
+    f.keys('back back up up 10 exe exe').keys('tools down exe right right right right right').shot('approx-two')
+
+
+# The tab strip, as in Statistics: ↑ reaches it, ←→ switch, ↓ or EXE enters.
+@flow('tabs')
+def _(f):
+    f.law('binomial', 20, 0.5).check('focus ask').keys('up').check('focus tabs').shot('calculate').keys('7').check('typing none')
+    f.keys('left').check('view calc').keys('right').check('view inverse', 'focus tabs').shot('inverse').keys('down').check('focus ask').keys('up right').check('view table').shot('table')
+    f.keys('down').check('selected 10').keys('left left up').check('selected 0', 'focus tabs').keys('right right').check('view details').shot('details')
+    f.keys('exe down').check('page 2').keys('up').check('page 1', 'focus ask').keys('up').check('focus tabs').keys('back').check('view calc', 'focus ask')
+    f.keys('up back').check('view calc', 'focus ask').keys('up tools').check('view menu').shot('menu').keys('back').check('focus tabs')
+    f.keys('exe down 1').check('typing 1').keys('right').check('typing none', 'bound k 1', 'question le').keys('back').check('view params')
 
 
 # The Spanish texts, on every screen.
@@ -255,8 +262,8 @@ def _(f):
 # A missing parameter: μ or σ of a normal, the trials of a binomial.
 @flow('find-normal')
 def _(f):
-    f.law('normal', 100, 15).keys('120 exe tools').shot('menu').keys('down down down exe').check('view find').shot('start')
-    f.check('found 15.6060829214 1e-11').keys('back').check('view calc').keys('tools down down down exe')
+    f.law('normal', 100, 15).keys('120 exe tools').shot('menu').keys('exe').check('view find').shot('start')
+    f.check('found 15.6060829214 1e-11').keys('back').check('view calc').keys('tools exe')
     f.keys('down 125 exe').check('row 3', 'found 19.5076036518 1e-10').keys('up 120').shot('typing').keys('exe 0.9 exe').check('found 15.6060829214 1e-11')
     f.keys('right').shot('side').check('problem side').keys('0.1 exe').check('found 15.6060829214 1e-11').shot('right')
     f.keys('right').check('problem none').keys('up up 15 exe').check('found 139.223273483 1e-10').shot('mu-left').keys('right').check('found 100.776726516 1e-10').shot('mu-right')
@@ -265,7 +272,7 @@ def _(f):
 
 @flow('find-problems')
 def _(f):
-    f.law('normal', 100, 15).keys('120 exe tools down down down exe').check('view find')
+    f.law('normal', 100, 15).keys('120 exe tools exe').check('view find')
     f.keys('down down 0.5 exe').check('problem needsmean').shot('needs-mean').keys('up 100 exe').check('problem atmean').shot('at-mean')
     f.keys('1 exe').check('problem badp').shot('bad-p').keys('0.3 exe').check('problem atmean').keys('up 120 exe').check('problem side').shot('below')
     f.keys('1 / exe').shot('unfinished').check('found undefined').keys('ac exe').shot('missing').keys('0.9 exe').check('problem none')
@@ -274,7 +281,7 @@ def _(f):
 
 @flow('find-trials')
 def _(f):
-    f.law('binomial', 10, '1 / 6').keys('tools down down down exe').check('view find', 'found 17', 'reachedn 0.95492675588967').shot('start')
+    f.law('binomial', 10, '1 / 6').keys('tools exe').check('view find', 'found 17', 'reachedn 0.95492675588967').shot('start')
     f.keys('down 5 exe 0.9 exe').check('found 46', 'reachedn 0.90107900358624').shot('five').keys('1 exe').check('problem never').shot('never-1').keys('0 exe').check('problem badp').shot('target')
     f.keys('0.9 exe up 2.5 exe').check('problem input').shot('k').keys('up 5 exe up up 0 exe').check('problem never').shot('never-p')
     f.keys('up 0.0000001 exe').check('problem many').shot('many').keys('up 1.5 exe').check('problem input').shot('p').keys('up 1 / 6 exe')
@@ -284,19 +291,19 @@ def _(f):
 # Exact and normal approximation side by side.
 @flow('approximation')
 def _(f):
-    f.law('binomial', 100, 0.5).keys('55 exe tools').shot('menu').keys('down down down down exe').check('view approx', 'exact 0.8643734880 1e-9', 'approx 0.8643339391 1e-9').shot('le')
+    f.law('binomial', 100, 0.5).keys('55 exe tools').shot('menu').keys('down exe').check('view approx', 'exact 0.8643734880 1e-9', 'approx 0.8643339391 1e-9').shot('le')
     f.keys('right').check('question lt', 'approx 0.815939874653241 1e-9').shot('lt').keys('right').check('question equal').shot('equal')
     f.keys('right right right').check('question between').keys('45 exe 55 exe').check('exact 0.728746975925 1e-9', 'approx 0.728667878107 1e-9').shot('between')
-    f.keys('up').check('bound a 46').keys('back').check('view calc', 'question between', 'bound a 46').shot('back')
-    f.keys('back up up 10 exe 0.1 exe').keys('tools').keys('down down down down exe').check('view approx').shot('poor')
-    f.keys('back back 0 exe').keys('tools down down down down exe').check('view approx').shot('p-zero')
+    f.keys('down right').check('bound a 46').keys('back').check('view calc', 'question between', 'bound a 46').shot('back')
+    f.keys('back up up 10 exe 0.1 exe').keys('tools').keys('down exe').check('view approx').shot('poor')
+    f.keys('back back 0 exe').keys('tools down exe').check('view approx').shot('p-zero')
 
 
 # Ans and A … F: full precision, then used in Calculation.
 @flow('store')
 def _(f):
     f.law('normal', 0, 1).keys('> 6 exe sto').check('view store').shot('places').keys('down exe').check('view calc').shot('stored')
-    f.check('stored A 9.865876450376946e-10').keys('up').shot('notice-gone').keys('< 1.96 exe tools').keys('down down down down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
+    f.check('stored A 9.865876450376946e-10').keys('down').shot('notice-gone').keys('< 1.96 exe tools').keys('down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
     f.do('open_app Calculation', 'wait 60').keys('ans exe').do('wait 40', 'screenshot store-calc-ans.ppm').keys('ac alpha varx * 1 0 pow 1 0 exe').do('wait 40', 'screenshot store-calc-a.ppm')
     f.shots += 2
     f.do('open_app Probability', 'wait 60').keys('exe shift+2 right right sto').check('view store').shot('central').keys('right').shot('central-b').keys('down down exe').check('view inverse')
@@ -308,13 +315,13 @@ def _(f):
 @flow('device-checklist')
 def _(f):
     f.keys('exe 100 exe 15 exe 120 exe').check('title N(100,_15)', 'result 0.9087887802741').shot('1')
-    f.keys('up down down').check('bound k 119', 'result 0.897362748167864').keys('right right 90 exe 110 exe').check('result 0.4950149249062').shot('2')
+    f.keys('down right left left').check('bound k 119', 'result 0.897362748167864').keys('up right right 90 exe 110 exe').check('result 0.4950149249062').shot('2')
     f.keys('right').check('question equal', 'result 0').shot('2b')
     f.keys('shift+2 0.95 exe').check('hi 124.6728044043').shot('3').keys('right right').check('lo 70.6005402319', 'hi 129.3994597681').keys('shift+3').shot('4').keys('shift+4').shot('4b').keys('down').shot('4c')
-    f.keys('tools down down down exe').check('view find').keys('100 exe 120 exe 0.9 exe').check('found 15.6060829214 1e-11').shot('5').keys('tools exe').check('view calc', 'result 0.9 1e-11').shot('5b')
+    f.keys('tools exe').check('view find').keys('100 exe 120 exe 0.9 exe').check('found 15.6060829214 1e-11').shot('5').keys('tools exe').check('view calc', 'result 0.9 1e-11').shot('5b')
     f.keys('back back').law('binomial', 20, 0.5).keys('6 exe').check('result 0.05765914916992188').keys('right right').check('result 0.03696441650390625').keys('right right 12 exe').check('question ge', 'result 0.2517223358154').shot('6')
     f.keys('shift+2 0.95 exe').check('hi 14', 'reached 0.979305267333984').shot('6b')
-    f.keys('back back up 100 exe 0.5 exe').keys('right right right 55 exe').check('question le').keys('tools down down down down exe').check('view approx', 'exact 0.8643734880 1e-9', 'approx 0.8643339391 1e-9').shot('7')
+    f.keys('back back up 100 exe 0.5 exe').keys('right right right 55 exe').check('question le').keys('tools down exe').check('view approx', 'exact 0.8643734880 1e-9', 'approx 0.8643339391 1e-9').shot('7')
     f.keys('back back back').law('geometric', 0.2).keys('3 exe').check('result 0.488').keys('right right').check('result 0.128').shot('8')
     f.keys('back back').law('hypergeometric', 50, 5, 10).keys('right right 2 exe').check('result 0.2098397175707').keys('back back').law('poisson', 4).keys('2 exe').check('result 0.2381033055536')
     f.keys('back back').law('exponential', 0.5).keys('3 exe').check('result 0.7768698398516').keys('back back').law('student', 9).keys('shift+2 0.975 exe').check('hi 2.262157162798').shot('9')

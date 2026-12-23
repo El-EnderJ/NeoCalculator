@@ -219,10 +219,6 @@ void StatusBar::setTitle(const char* title) {
     }
 }
 
-void StatusBar::setTitleFont(const lv_font_t* font) {
-    if (_titleLabel) lv_obj_set_style_text_font(_titleLabel, font, LV_PART_MAIN);
-}
-
 // ════════════════════════════════════════════════════════════════════════════
 // setBatteryLevel()
 // ════════════════════════════════════════════════════════════════════════════

@@ -208,29 +208,6 @@ std::string shown(const prob::Entry& e) {
 // "24.6 %"; more digits when the percentage is tiny or nearly 100.
 std::string percent(double p) { return plain(p * 100, 6) + " %"; }
 
-// Heights of a small bar chart or curve that suggests each distribution's shape.
-constexpr uint8_t SHAPES[11][9] = {
-    {2, 6, 12, 16, 16, 12, 6, 2, 0}, {17, 13, 10, 8, 6, 4, 3, 2, 0}, {8, 16, 14, 8, 4, 2, 1, 0, 0},
-    {5, 12, 17, 15, 11, 7, 4, 2, 0}, {3, 8, 13, 16, 14, 11, 8, 5, 0},
-    {0, 12, 12, 12, 12, 12, 12, 12, 0}, {17, 12, 9, 6, 5, 3, 2, 1, 1}, {0, 1, 5, 13, 17, 13, 5, 1, 0},
-    {1, 2, 6, 12, 15, 12, 6, 2, 1}, {0, 11, 16, 13, 9, 6, 4, 2, 1}, {0, 14, 17, 11, 7, 4, 3, 2, 1}};
-
-void drawShape(lv_layer_t* layer, int kind, int x, int base, uint32_t color) {
-    const uint8_t* h = SHAPES[kind];
-    if (st::probDiscrete(static_cast<st::ProbKind>(kind))) {
-        for (int i = 0; i < 8; ++i) if (h[i]) sui::drawBox(layer, x + i * 4, base - h[i], x + i * 4 + 2, base, color, 0);
-        return;
-    }
-    if (kind == 5) {   // uniform: a flat top, not a curve
-        sui::drawBox(layer, x + 4, base - 12, x + 28, base - 11, color, 0);
-        sui::drawBox(layer, x + 4, base - 12, x + 5, base, color, 0);
-        sui::drawBox(layer, x + 27, base - 12, x + 28, base, color, 0);
-        sui::drawBox(layer, x, base, x + 32, base, color, 0);
-        return;
-    }
-    for (int i = 1; i < 9; ++i) sui::drawLine(layer, x + (i - 1) * 4, base - h[i - 1], x + i * 4, base - h[i], color, 2);
-}
-
 }  // namespace
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -242,12 +219,13 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     if (!layer || !_panel || _laws.empty()) return;
     lv_area_t a;
     lv_obj_get_coords(_panel, &a);
-    if (_menuOpen) return;   // the menu covers it
+    drawTabs(layer, a.x1, a.y1);
+    if (_menuOpen) return;   // the menu covers the rest
     if (_view == View::LIST) { drawList(layer, a.x1, a.y1); return; }
     if (_view == View::PARAMS) { drawParams(layer, a.x1, a.y1); return; }
     if (_view == View::FIND) { drawFind(layer, a.x1, a.y1); return; }
-    if (_view == View::APPROX) { drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
-    drawTabs(layer, a.x1, a.y1);
+    if (_view == View::APPROX) { drawHead(layer, a.x1, a.y1, ""); drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
+    if (_view != View::TABLE) drawHead(layer, a.x1, a.y1, _view == View::DETAILS ? lawName(_kind) : "");
     switch (_view) {
         case View::CALC: drawGraph(layer, a.x1, a.y1); drawAnswer(layer, a.x1, a.y1); break;
         case View::INVERSE: drawGraph(layer, a.x1, a.y1); drawInverse(layer, a.x1, a.y1); break;
@@ -271,34 +249,60 @@ std::string ProbabilityApp::modelTitle() const {
 
 void ProbabilityApp::drawTabs(lv_layer_t* layer, int X, int Y) {
     constexpr Str NAMES[4] = {S_TAB_CALC, S_TAB_INVERSE, S_TAB_TABLE, S_TAB_DETAILS};
-    const int active = static_cast<int>(_view) - static_cast<int>(View::CALC);
-    // Equal gaps rather than equal widths; the digit is the shortcut, SHIFT + 1 … 4.
-    int widths[4], all = 0;
-    for (int i = 0; i < 4; ++i) all += widths[i] = 9 + sui::textWidth(tr(NAMES[i]), face(14));
-    const int gap = (sui::SCREEN_W - all) / 5;
-    for (int i = 0, x = X + gap; i < 4; x += widths[i++] + gap) {
-        const uint32_t color = i == active ? ACCENT : MUTED;
-        const char digit[2] = {static_cast<char>('1' + i), '\0'};
-        put(layer, digit, 10, i == active ? ACCENT : sui::FAINT, LV_TEXT_ALIGN_LEFT, x, Y + 5, x + 7);
-        put(layer, tr(NAMES[i]), 14, color, LV_TEXT_ALIGN_LEFT, x + 9, Y + 2, x + widths[i]);
-        if (i == active) sui::drawBox(layer, x, Y + sui::TAB_H - 2, x + widths[i] - 1, Y + sui::TAB_H - 1, ACCENT, 1);
+    const int active = static_cast<int>(tab()) - static_cast<int>(View::CALC);
+    const bool focus = _focus == Focus::TABS && tab() == _view && !_menuOpen;
+    for (int i = 0; i < 4; ++i) {
+        const int x1 = X + 2 + i * sui::TAB_W, x2 = x1 + sui::TAB_W - 5;
+        if (i == active && focus) sui::drawBox(layer, x1, Y, x2, Y + sui::TAB_H - 1, FOCUS_FILL, 4, 2, ACCENT);
+        put(layer, tr(NAMES[i]), 14, i == active ? ACCENT : MUTED, LV_TEXT_ALIGN_CENTER, x1, Y + 2, x2);
+        if (i == active && !focus) sui::drawBox(layer, x1 + 14, Y + sui::TAB_H - 2, x2 - 14, Y + sui::TAB_H - 1, ACCENT, 1);
     }
     sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + sui::TAB_H + 1, sui::RULE);
 }
 
+// The distribution on screen: N(100, 15), or its name when that is too long.
+std::string ProbabilityApp::pillText() const {
+    const std::string title = _view == View::APPROX ? std::string(tr(S_PILL_APPROX)) : modelTitle();
+    for (const std::string& s : {title, std::string(lawName(_kind))})
+        if (sui::textWidth(s.c_str(), face(14)) + 16 <= PILL_MAX) return s;
+    return LAW_NOTATION[_kind];
+}
+
+int ProbabilityApp::askLeft() const { return PILL_X + sui::textWidth(pillText().c_str(), face(14)) + 16 + 18; }
+
+void ProbabilityApp::drawHead(lv_layer_t* layer, int X, int Y, const std::string& right) {
+    const std::string pill = pillText();
+    const int x2 = X + PILL_X + sui::textWidth(pill.c_str(), face(14)) + 16;
+    sui::drawBox(layer, X + PILL_X, Y + PILL_Y, x2, Y + PILL_Y + PILL_H - 1, FOCUS_FILL, 9, 1, ACCENT);
+    put(layer, pill, 14, ACCENT_DARK, LV_TEXT_ALIGN_CENTER, X + PILL_X, Y + PILL_Y, x2);
+    put(layer, right, 12, MUTED, LV_TEXT_ALIGN_RIGHT, x2 + 8, Y + PILL_Y + 1, X + ROW_X2);
+    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + HEAD_RULE, sui::RULE);
+}
+
 void ProbabilityApp::drawList(lv_layer_t* layer, int X, int Y) {
-    put(layer, tr(S_DISCRETE), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[0] + 4, Y + 4, X + LIST_X[0] + LIST_W);
-    put(layer, tr(S_CONTINUOUS), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[1] + 4, Y + 4, X + LIST_X[1] + LIST_W);
-    sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_Y + 6 * LIST_ROW_H, sui::GRID);
-    for (int k = 0; k < KINDS; ++k) {
-        const int column = k < 5 ? 0 : 1, row = column ? k - 5 : k;
-        const int x = X + LIST_X[column], y = Y + LIST_Y + row * LIST_ROW_H;
+    put(layer, tr(S_M_LIST), 10, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + TITLE_Y, X + 300);
+    constexpr int ROWS = KINDS + 2;
+    for (int i = 0; i < LIST_VISIBLE; ++i) {
+        const int row = _listTop + i, y = Y + ITEMS_Y + i * ITEM_PITCH;
+        if (row == 0 || row == listRow(FIRST_CONTINUOUS) - 1) {
+            const char* t = tr(row ? S_CONTINUOUS : S_DISCRETE);
+            const int w = sui::textWidth(t, face(10));
+            put(layer, t, 10, ACCENT, LV_TEXT_ALIGN_LEFT, X + 10, y + 6, X + 14 + w);
+            sui::drawHLine(layer, X + 16 + w, X + ROW_X2, y + 12, sui::GRID);
+            continue;
+        }
+        const int k = row > listRow(FIRST_CONTINUOUS) - 1 ? row - 2 : row - 1;
+        if (k >= KINDS) break;
         const bool focus = k == _kind;
-        if (focus) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
-        put(layer, lawName(k), 12, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
-        put(layer, LAW_NOTATION[k], 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 115);
-        drawShape(layer, k, x + 118, y + 23, focus ? ACCENT : 0x90A4AE);
+        if (focus) sui::drawBox(layer, X + 4, y, X + 309, y + ITEM_H - 1, FOCUS_FILL, 4, 2, ACCENT);
+        const int w = sui::textWidth(lawName(k), face(14));
+        put(layer, lawName(k), 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y + 2, X + 14 + w);
+        put(layer, LAW_NOTATION[k], 12, focus ? ACCENT : MUTED, LV_TEXT_ALIGN_LEFT, X + 20 + w, y + 3, X + 200);
+        put(layer, lawUse(k), 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + 130, y + 3, X + 302);
     }
+    const int track = LIST_VISIBLE * ITEM_PITCH - 2, h = track * LIST_VISIBLE / ROWS;
+    const int ty = Y + ITEMS_Y + (track - h) * _listTop / (ROWS - LIST_VISIBLE);
+    sui::drawBox(layer, X + sui::SCROLL_X, ty, X + sui::SCROLL_X + 2, ty + h - 1, sui::FAINT, 1);
 }
 
 std::string ProbabilityApp::fieldError(int i) const {
@@ -325,50 +329,51 @@ std::string ProbabilityApp::fieldError(int i) const {
     return "";
 }
 
-void ProbabilityApp::drawHeader(lv_layer_t* layer, int X, int Y, const char* title) {
-    put(layer, title, 14, ACCENT, LV_TEXT_ALIGN_LEFT, X + 8, Y + 2, X + 236);
-    put(layer, LAW_NOTATION[_kind], 14, MUTED, LV_TEXT_ALIGN_RIGHT, X + 236, Y + 2, X + BOX_X + BOX_W - 1);
-    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + 21, sui::RULE);
+// One field as in the inputs of a Statistics test: symbol, meaning, value.
+void ProbabilityApp::drawField(lv_layer_t* layer, int X, int y, const std::string& symbol, const char* meaning, const Entry& e,
+                               bool focus, bool wrong) {
+    const bool typing = focus && _typing;
+    if (focus) sui::drawBox(layer, X + 4, y, X + 309, y + ITEM_H - 1, typing ? TYPING_FILL : FOCUS_FILL, 4, 2, wrong ? WARN_TEXT : ACCENT);
+    put(layer, symbol, 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y + 2, X + 34);
+    const int w = sui::textWidth(meaning, face(14)), right = X + (typing ? 294 : 302);
+    put(layer, meaning, 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 36, y + 2, X + 37 + w);
+    put(layer, sui::fitTail(shown(e), face(14), right - X - 46 - w), 14, wrong ? WARN_TEXT : TEXT, LV_TEXT_ALIGN_RIGHT, X + 45 + w, y + 2, right);
+    if (typing) sui::drawBox(layer, X + 297, y + 15, X + 303, y + 16, ACCENT, 0);
 }
 
 void ProbabilityApp::drawParams(lv_layer_t* layer, int X, int Y) {
-    drawHeader(layer, X, Y, lawName(_kind));
+    put(layer, format(tr(S_PARAMS_OF), lawName(_kind)), 10, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + TITLE_Y, X + 220);
+    put(layer, LAW_NOTATION[_kind], 10, MUTED, LV_TEXT_ALIGN_RIGHT, X + 220, Y + TITLE_Y, X + 302);
     const int count = st::probParams(static_cast<Kind>(_kind));
     for (int i = 0; i < count; ++i) {
-        const int y = Y + PARAM_Y + i * PARAM_H;
-        const bool focus = i == _row, typing = focus && _typing;
+        const int y = Y + ITEMS_Y + i * PARAM_PITCH;
+        const bool focus = i == _row;
         const Entry& e = law().par[i];
-        const std::string error = typing ? "" : fieldError(i);
-        put(layer, PARAM_SYMBOL[_kind][i], 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y + 4, X + 36);
-        put(layer, paramMeaning(_kind, i), 12, TEXT, LV_TEXT_ALIGN_LEFT, X + 38, y + 5, X + BOX_X - 4);
-        const int bx = X + BOX_X, bx2 = bx + BOX_W - 1;
-        sui::drawBox(layer, bx, y, bx2, y + BOX_H - 1, typing ? 0xFFFFFF : focus ? FOCUS_FILL : 0xFAFAFA, 4,
-                     focus ? 2 : 1, !error.empty() ? WARN_TEXT : focus ? ACCENT : sui::FAINT);
-        const std::string text = sui::fitTail(shown(e), face(14), BOX_W - 18);
-        const int w = sui::textWidth(text.c_str(), face(14));
-        put(layer, text, 14, sui::TEXT, LV_TEXT_ALIGN_RIGHT, bx + 6, y + 4, bx2 - 9);
-        if (typing) sui::drawVLine(layer, bx2 - 7, y + 4, y + BOX_H - 5, ACCENT);
-        (void)w;
-        if (!error.empty()) put(layer, error, 10, WARN_TEXT, LV_TEXT_ALIGN_RIGHT, X + 12, y + BOX_H + 2, bx2);
+        const std::string error = focus && _typing ? "" : fieldError(i);
+        drawField(layer, X, y, PARAM_SYMBOL[_kind][i], paramMeaning(_kind, i), e, focus, !error.empty());
+        if (!error.empty()) put(layer, error, 10, WARN_TEXT, LV_TEXT_ALIGN_RIGHT, X + 12, y + ITEM_H + 1, X + 302);
         else {   // the value of an expression
             double v;
             bool expression = false;
             for (int j = 1; j < e.len; ++j) if (!((e.text[j] >= '0' && e.text[j] <= '9') || e.text[j] == '.')) expression = true;
             if (expression && prob::evaluate(e, v) == EntryError::NONE)
-                put(layer, "= " + plain(v, 10), 10, MUTED, LV_TEXT_ALIGN_RIGHT, X + 60, y + BOX_H + 2, bx2);
+                put(layer, "= " + plain(v, 10), 10, MUTED, LV_TEXT_ALIGN_RIGHT, X + 60, y + ITEM_H + 1, X + 302);
         }
     }
-    put(layer, lawConvention(_kind), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + 12, Y + 162, X + 308, 2);
+    put(layer, lawConvention(_kind), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 162, X + 308, 2);
 }
 
 // ── Graph ───────────────────────────────────────────────────────────────────
 
 void ProbabilityApp::drawGraph(lv_layer_t* layer, int X, int Y) {
     const int left = X + GRAPH_X, base = Y + GRAPH_AXIS;
-    // ◂ ▸ beside the question: LEFT and RIGHT change it.
-    const int ay = Y + ASK_Y + ASK_H / 2;
-    sui::drawTriangle(layer, X + 5, ay, X + 10, ay - 5, X + 10, ay + 5, sui::FAINT);
-    sui::drawTriangle(layer, X + 314, ay, X + 309, ay - 5, X + 309, ay + 5, sui::FAINT);
+    // ◂ question ▸: LEFT and RIGHT change it while it is chosen.
+    const int ax = X + lv_obj_get_x(_ask.obj()), ay = Y + ASK_Y + ASK_H / 2;
+    const bool chosen = _focus == Focus::ASK && !_typing;
+    if (chosen) sui::drawBox(layer, ax - 10, Y + ASK_Y + 1, X + 313, Y + ASK_Y + ASK_H - 3, FOCUS_FILL, 4, 2, ACCENT);
+    const uint32_t arrows = chosen ? ACCENT : sui::FAINT;
+    sui::drawTriangle(layer, ax - 5, ay, ax, ay - 4, ax, ay + 4, arrows);
+    sui::drawTriangle(layer, X + 308, ay, X + 303, ay - 4, X + 303, ay + 4, arrows);
     sui::drawHLine(layer, left - 2, left + GRAPH_W + 1, base, sui::AXIS_INK);
     if (!_curveReady) return;
 
@@ -408,7 +413,7 @@ void ProbabilityApp::drawGraph(lv_layer_t* layer, int X, int Y) {
             const double x = _lo + i;
             const bool in = x >= from && x <= to;
             if (_height[i]) sui::drawBox(layer, left + offset + i * pitch, base - _height[i], left + offset + (i + 1) * pitch - 1 - gap,
-                                         base - 1, in ? REGION : REST, 0);
+                                         base - 1, in ? REGION : pitch >= 5 ? REST : 0xDDE3E6, 0, pitch >= 5 ? 1 : 0, in ? ACCENT : REST_EDGE);
         }
     } else {
         const int first = from == -INFINITY ? left : from > to ? INT32_MAX : px(std::max(from, _lo - span)),
@@ -425,12 +430,12 @@ void ProbabilityApp::drawGraph(lv_layer_t* layer, int X, int Y) {
             run = c;
         }
         for (int i = 1; i < _samples; ++i)
-            sui::drawLine(layer, left + 2 * (i - 1), base - _height[i - 1], left + 2 * i, base - _height[i], CURVE, 2);
+            sui::drawLine(layer, left + 2 * (i - 1), base - _height[i - 1], left + 2 * i, base - _height[i], ACCENT_DARK, 2);
     }
 
     if (_curveHasNormal && _view == View::APPROX && _approx.ok)
         for (int i = 1; i < GRAPH_W / 2; ++i)
-            sui::drawLine(layer, left + 2 * (i - 1), base - _normal[i - 1], left + 2 * i, base - _normal[i], CURVE, 2);
+            sui::drawLine(layer, left + 2 * (i - 1), base - _normal[i - 1], left + 2 * i, base - _normal[i], ACCENT_DARK, 2);
 
     // Axis labels on round values; whole numbers for a discrete distribution.
     const st::Axis axis = st::niceAxis(_lo, _hi, 6);
@@ -484,15 +489,17 @@ void ProbabilityApp::drawAnswer(lv_layer_t* layer, int X, int Y) {
     const std::string value = sui::fmt(_answer.value, digits());
     const int w = numberWidth(value, 20);
     const bool point = q == Question::EQUAL && !discrete();
-    drawNumber(layer, value, 20, ACCENT_DARK, X + (sui::SCREEN_W - w) / 2, Y + ANSWER_Y - (point ? 4 : 0));
+    const int up = point ? 4 : 0;
+    put(layer, tr(S_PROBABILITY), 14, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + ANSWER_Y + 4 - up, X + 110);
+    drawNumber(layer, value, 20, ACCENT_DARK, X + ROW_X2 - w, Y + ANSWER_Y - up);
     if (point) {
-        put(layer, tr(S_POINT_ZERO), 10, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y1, right);
+        put(layer, tr(S_POINT_ZERO), 10, MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y1, right);
         put(layer, format(tr(S_DENSITY), plain(_bound[K]).c_str(), plain(st::probMass(_model, _bound[K]), std::min(digits(), 8)).c_str()),
-            10, TEXT, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y2, right);
+            10, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y2, right);
         return;
     }
     if (interval() && _bound[A] > _bound[B]) {
-        put(layer, tr(S_EMPTY_INTERVAL), 10, WARN_TEXT, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y, right);
+        put(layer, tr(S_EMPTY_INTERVAL), 10, WARN_TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y, right);
         return;
     }
     // A result that rounds to 1 (or to 100 %) still says how far from 1 it is.
@@ -500,26 +507,23 @@ void ProbabilityApp::drawAnswer(lv_layer_t* layer, int X, int Y) {
         const std::string rest = "1 " MINUS " ";
         const std::string tiny = sui::fmt(_answer.complement, 6);
         const int rw = sui::textWidth(rest.c_str(), face(12)), all = rw + numberWidth(tiny, 12);
-        put(layer, rest, 12, TEXT, LV_TEXT_ALIGN_LEFT, X + (sui::SCREEN_W - all) / 2, Y + NOTE_Y, X + (sui::SCREEN_W - all) / 2 + rw);
-        drawNumber(layer, tiny, 12, TEXT, X + (sui::SCREEN_W - all) / 2 + rw, Y + NOTE_Y);
+        put(layer, rest, 12, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X2 - all, Y + NOTE_Y, X + ROW_X2 - all + rw);
+        drawNumber(layer, tiny, 12, TEXT, X + ROW_X2 - all + rw, Y + NOTE_Y);
         return;
     }
-    std::string note;
-    if (_answer.value >= 1e-6) note = percent(_answer.value);
+    if (_answer.value >= 1e-6) put(layer, percent(_answer.value), 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + 220, Y + NOTE_Y, X + ROW_X2 - 1);
     double a = 0, b = 0;
     if (discrete()) st::probCovered(_model, q, _bound[first], _bound[B], a, b);
     std::string same;   // a strict question as the ≤ or ≥ students find in tables
     if (discrete() && q == Question::LT) same = "P(X ≤ " + plain(b, 10) + ")";
     if (discrete() && q == Question::GT) same = "P(X ≥ " + plain(a, 10) + ")";
     if (discrete() && q == Question::BETWEEN_OPEN && a <= b) same = "P(" + plain(a, 10) + " ≤ X ≤ " + plain(b, 10) + ")";
-    if (!same.empty()) note += (note.empty() ? "" : "   ·   ") + format(tr(S_SAME_AS), same.c_str());
-    put(layer, note, 12, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y, right);
+    if (!same.empty()) put(layer, format(tr(S_SAME_AS), same.c_str()), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y, X + 219);
 }
 
 // ── Normal approximation ────────────────────────────────────────────────────
 
 void ProbabilityApp::drawApprox(lv_layer_t* layer, int X, int Y) {
-    drawHeader(layer, X, Y, tr(S_M_APPROX));
     const int right = X + sui::SCREEN_W - 7, middle = X + sui::SCREEN_W / 2;
     const int first = interval() ? A : K;
     if (_boundError[first] != EntryError::NONE || (interval() && _boundError[B] != EntryError::NONE) || !_approx.ok) {
@@ -532,7 +536,9 @@ void ProbabilityApp::drawApprox(lv_layer_t* layer, int X, int Y) {
     if (_approx.from > _approx.to) corrected = "—";
     // The wider half goes to the approximation, which names its curve.
     const int split = middle - 28;
-    put(layer, tr(S_EXACT), 10, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + 155, split - 4);
+    std::string exactly = std::string(tr(S_EXACT)) + "  " + modelTitle();
+    if (sui::textWidth(exactly.c_str(), face(10)) > split - 4 - X - 6) exactly = tr(S_EXACT);
+    put(layer, exactly, 10, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + 155, split - 4);
     put(layer, normal + corrected + ")", 10, MUTED, LV_TEXT_ALIGN_CENTER, split + 4, Y + 155, right);
     sui::drawVLine(layer, split, Y + 158, Y + 180, sui::RULE);
     const std::string exact = sui::fitNumber(_approx.exact, digits(), face(14), split - X - 14), about = sui::fitNumber(_approx.approx, digits(), face(14), right - split - 14);
@@ -572,50 +578,45 @@ std::string ProbabilityApp::findProblem() const {
 }
 
 void ProbabilityApp::drawFind(lv_layer_t* layer, int X, int Y) {
-    drawHeader(layer, X, Y, tr(normalLaw() ? S_M_FIND : S_M_FIND_N));
+    put(layer, tr(normalLaw() ? S_M_FIND : S_M_FIND_N), 10, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + TITLE_Y, X + 220);
+    put(layer, LAW_NOTATION[_kind], 10, MUTED, LV_TEXT_ALIGN_RIGHT, X + 220, Y + TITLE_Y, X + 302);
     if (normalLaw()) {   // ◂ ▸: LEFT and RIGHT change what is asked
-        const int ay = Y + ASK_Y + ASK_H / 2;
-        sui::drawTriangle(layer, X + 5, ay, X + 10, ay - 5, X + 10, ay + 5, sui::FAINT);
-        sui::drawTriangle(layer, X + 314, ay, X + 309, ay - 5, X + 309, ay + 5, sui::FAINT);
+        const int ax = X + lv_obj_get_x(_ask.obj()), ax2 = ax + lv_obj_get_width(_ask.obj()), ay = Y + FIND_ASK_Y + ASK_H / 2;
+        sui::drawTriangle(layer, ax - 9, ay, ax - 4, ay - 4, ax - 4, ay + 4, ACCENT);
+        sui::drawTriangle(layer, ax2 + 9, ay, ax2 + 4, ay - 4, ax2 + 4, ay + 4, ACCENT);
     }
     int fields[4];
     const int n = findFields(fields);
     for (int i = 0; i < n; ++i) {
-        const int f = fields[i], y = Y + FIND_Y + i * FIND_H;
-        const bool focus = i == _findRow, typing = focus && _typing;
+        const int f = fields[i], y = Y + FIND_Y + i * ITEM_PITCH;
+        const bool focus = i == _findRow;
         const Entry& e = _find[binomialLaw()][f];
         const char* symbol = f == F_P ? (binomialLaw() ? "≥" : "P") : f == F_X ? (binomialLaw() ? "k" : "x") : PARAM_SYMBOL[_kind][f];
         const char* meaning = f == F_X ? tr(binomialLaw() ? S_FIND_K : S_FIND_X) : f == F_P ? tr(binomialLaw() ? S_FIND_TARGET : S_FIND_P)
                                                                                            : paramMeaning(_kind, f);
-        put(layer, symbol, 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y + 3, X + 36);
-        put(layer, meaning, 12, TEXT, LV_TEXT_ALIGN_LEFT, X + 38, y + 4, X + BOX_X - 4);
-        const int bx = X + BOX_X, bx2 = bx + BOX_W - 1;
-        sui::drawBox(layer, bx, y, bx2, y + FIND_BOX_H - 1, typing ? 0xFFFFFF : focus ? FOCUS_FILL : 0xFAFAFA, 4, focus ? 2 : 1,
-                     _findError[f] != EntryError::NONE && !typing ? WARN_TEXT : focus ? ACCENT : sui::FAINT);
-        put(layer, sui::fitTail(shown(e), face(14), BOX_W - 18), 14, TEXT, LV_TEXT_ALIGN_RIGHT, bx + 6, y + 3, bx2 - 9);
-        if (typing) sui::drawVLine(layer, bx2 - 7, y + 4, y + FIND_BOX_H - 5, ACCENT);
+        drawField(layer, X, y, symbol, meaning, e, focus, _findError[f] != EntryError::NONE && !(focus && _typing));
     }
     const int right = X + sui::SCREEN_W - 7;
     const std::string problem = findProblem();
     if (!problem.empty()) {
-        put(layer, "—", 20, sui::FAINT, LV_TEXT_ALIGN_CENTER, X + 6, Y + 145, right);
-        put(layer, problem, 12, WARN_TEXT, LV_TEXT_ALIGN_CENTER, X + 2, Y + 172, X + sui::SCREEN_W - 3);
+        put(layer, "—", 20, sui::FAINT, LV_TEXT_ALIGN_CENTER, X + 6, Y + FIND_ANSWER_Y, right);
+        put(layer, problem, 12, WARN_TEXT, LV_TEXT_ALIGN_CENTER, X + 2, Y + 168, X + sui::SCREEN_W - 3);
         return;
     }
-    const std::string label = binomialLaw() ? "n = " : findingSigma() ? "σ = " : "μ = ", v = sui::fmt(findAnswer(), digits());
-    const int lw = sui::textWidth(label.c_str(), face(20)), x = X + (sui::SCREEN_W - lw - numberWidth(v, 20)) / 2;
-    put(layer, label, 20, MUTED, LV_TEXT_ALIGN_LEFT, x, Y + 145, x + lw);
-    drawNumber(layer, v, 20, ACCENT_DARK, x + lw, Y + 145);
+    const std::string label = binomialLaw() ? "n =" : findingSigma() ? "σ =" : "μ =", v = sui::fmt(findAnswer(), digits());
+    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + FIND_ANSWER_Y - 4, sui::RULE);
+    put(layer, label, 20, TEXT, LV_TEXT_ALIGN_LEFT, X + 12, Y + FIND_ANSWER_Y, X + 70);
+    drawNumber(layer, v, 20, ACCENT_DARK, X + 302 - numberWidth(v, 20), Y + FIND_ANSWER_Y);
     if (binomialLaw()) {   // enough, and one trial less is not
         const bool one = _trials.n <= std::max(1.0, _findValue[F_X]);
         const std::string at = plain(_trials.reached, 6), before = plain(_trials.before, 6);
         put(layer, one ? "P(X ≥ " + plain(_findValue[F_X], 7) + ") = " + at
                        : format(tr(S_FIND_STEP), plain(_trials.n, 7).c_str(), at.c_str(), plain(_trials.n - 1, 7).c_str(), before.c_str()),
-            12, MUTED, LV_TEXT_ALIGN_CENTER, X + 2, Y + 172, X + sui::SCREEN_W - 3);
+            12, MUTED, LV_TEXT_ALIGN_CENTER, X + 2, Y + 168, X + sui::SCREEN_W - 3);
     } else {   // how: the z of that probability, and the parameter from it
         const double mu = findingSigma() ? _findValue[F_FIRST] : _solved.value, sigma = findingSigma() ? _solved.value : _findValue[F_SECOND];
         put(layer, "z = " + plain((_findValue[F_X] - mu) / sigma, 8) + "      " + (findingSigma() ? "σ = (x − μ) / z" : "μ = x − z·σ"), 12, MUTED,
-            LV_TEXT_ALIGN_CENTER, X + 6, Y + 172, right);
+            LV_TEXT_ALIGN_LEFT, X + 12, Y + 168, right);
     }
 }
 
@@ -635,10 +636,11 @@ void ProbabilityApp::drawInverse(lv_layer_t* layer, int X, int Y) {
     const double value = tail == Tail::RIGHT ? _inverse.lo : _inverse.hi;
     const int y = Y + ANSWER_Y - 3;
     if (!central) {
-        const std::string label = discrete() ? "k = " : "x = ", v = sui::fmt(value, digits());
-        const int lw = sui::textWidth(label.c_str(), face(20)), all = lw + numberWidth(v, 20), x = X + (sui::SCREEN_W - all) / 2;
-        put(layer, label, 20, MUTED, LV_TEXT_ALIGN_LEFT, x, y, x + lw);
-        drawNumber(layer, v, 20, ACCENT_DARK, x + lw, y);
+        const std::string v = sui::fmt(value, digits());
+        const int lw = sui::textWidth(tr(S_VALUE), face(14));
+        put(layer, tr(S_VALUE), 14, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, y + 4, X + ROW_X1 + lw + 1);
+        put(layer, discrete() ? "k" : "x", 14, MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1 + lw + 6, y + 4, X + 80);
+        drawNumber(layer, v, 20, ACCENT_DARK, X + ROW_X2 - numberWidth(v, 20), y);
     } else {
         std::string a = sui::fmt(_inverse.lo, digits()), b = sui::fmt(_inverse.hi, digits());
         const int half = 150, lw = sui::textWidth("b = ", face(20));
@@ -671,68 +673,95 @@ void ProbabilityApp::drawInverse(lv_layer_t* layer, int X, int Y) {
     } else if (!central) {
         line = (tail == Tail::LEFT ? "P(X ≥ " : "P(X ≤ ") + plain(value, 7) + ") = " + plain(1 - _p, d);
     } else line = format(tr(S_CENTRAL_NOTE), plain((1 - _p) / 2, 8).c_str());
-    if (second.empty()) put(layer, line, 12, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y, right);
+    if (second.empty()) put(layer, line, 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + ROW_X1, Y + NOTE_Y, X + ROW_X2 - 1);
     else {
-        put(layer, line, 10, TEXT, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y1, right);
-        put(layer, second, 10, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y2, right);
+        put(layer, line, 10, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y1, right);
+        put(layer, second, 10, MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y2, right);
     }
 }
 
 // ── Table ───────────────────────────────────────────────────────────────────
 
+// The sheet of Statistics: header, zebra, column lines, and below the chosen
+// row in full.
 void ProbabilityApp::drawTable(lv_layer_t* layer, int X, int Y) {
-    const char* const name = discrete() ? "k" : "x";
-    if (_typing) {   // the value to go to, in the place of the first heading
-        sui::drawBox(layer, X + 4, Y + TABLE_HEAD_Y - 1, X + 312, Y + TABLE_HEAD_Y + 16, 0xFFFFFF, 3, 2, ACCENT);
-        put(layer, std::string(name) + " = " + shown(_goto), 12, TEXT, LV_TEXT_ALIGN_LEFT, X + 12, Y + TABLE_HEAD_Y, X + 300);
-    } else {
-        const std::string heads[3] = {name, discrete() ? "P(X = k)" : tr(S_DENSITY_COLUMN), std::string("P(X ≤ ") + name + ")"};
-        for (int c = 0; c < 3; ++c)
-            put(layer, heads[c], 12, MUTED, LV_TEXT_ALIGN_CENTER, X + TABLE_X[c], Y + TABLE_HEAD_Y, X + TABLE_X[c + 1] - 1);
+    const std::string name = discrete() ? "k" : "x";
+    const int top = Y + sui::CONTENT_Y - sui::TAB_Y, right = X + TABLE_X[3];
+    const bool focusOn = _focus != Focus::TABS;
+    for (int i = 0; i < TABLE_ROWS; ++i) {
+        if (!_rows[i].valid) break;
+        const int y = Y + TABLE_Y + i * sui::ROW_H;
+        if ((_top + i) % 2) sui::drawBox(layer, X, y, right - 1, y + sui::ROW_H - 2, sui::ZEBRA, 0);
     }
-    sui::drawHLine(layer, X + 4, X + 312, Y + TABLE_Y - 1, sui::RULE);
+    for (int c = 1; c < 4; ++c) sui::drawVLine(layer, X + TABLE_X[c], top, Y + TABLE_BOTTOM - 1, sui::RULE);
+    sui::drawHLine(layer, X, right, Y + TABLE_Y - 1, sui::RULE);
+    for (int i = 0; i < TABLE_ROWS; ++i) sui::drawHLine(layer, X, right - 1, Y + TABLE_Y + (i + 1) * sui::ROW_H - 1, sui::GRID);
+    const std::string heads[3] = {name, discrete() ? "P(X = k)" : tr(S_DENSITY_COLUMN), "P(X ≤ " + name + ")"};
+    for (int c = 0; c < 3; ++c)
+        put(layer, heads[c], 12, focusOn ? ACCENT : TEXT, LV_TEXT_ALIGN_CENTER, X + TABLE_X[c] + 1, top + 1, X + TABLE_X[c + 1] - 1);
     for (int i = 0; i < TABLE_ROWS; ++i) {
         const TableRow& r = _rows[i];
         if (!r.valid) break;
-        const int y = Y + TABLE_Y + i * TABLE_ROW_H;
-        const bool focus = _top + i == _sel;
-        if (focus) sui::drawBox(layer, X + 4, y, X + 308, y + TABLE_ROW_H - 1, FOCUS_FILL, 3);
-        const std::string cells[3] = {sui::fmt(r.x, 8), sui::fmt(r.mass, std::min(digits(), 8)), sui::fmt(r.lower, std::min(digits(), 8))};
+        const int y = Y + TABLE_Y + i * sui::ROW_H;
+        const bool focus = focusOn && _top + i == _sel;
+        if (focus) sui::drawBox(layer, X + 1, y, right - 1, y + sui::ROW_H - 2, FOCUS_FILL, 3, 2, ACCENT);
+        const double cells[3] = {r.x, r.mass, r.lower};
         for (int c = 0; c < 3; ++c) {
-            const int w = numberWidth(cells[c], 12), x1 = X + TABLE_X[c], x2 = X + TABLE_X[c + 1] - 1;
-            drawNumber(layer, cells[c], 12, focus ? ACCENT_DARK : TEXT, (x1 + x2 + 1 - w) / 2, y + 2);
+            const int room = TABLE_X[c + 1] - TABLE_X[c] - 12;
+            std::string v;
+            for (int d = std::min(digits(), 8); d >= 3; --d) if (sui::textWidth((v = sui::fmt(cells[c], d)).c_str(), face(14)) <= room) break;
+            put(layer, v, 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_RIGHT, X + TABLE_X[c] + 6, y + 1, X + TABLE_X[c + 1] - 7);
         }
-        if (i) sui::drawHLine(layer, X + 4, X + 308, y, sui::GRID);
     }
     const double count = static_cast<double>(_last) - _first + 1;
     if (count > TABLE_ROWS) {   // where the window is, around the mean for unbounded supports
-        const int track = TABLE_ROWS * TABLE_ROW_H - 2, h = 14;
+        const int track = TABLE_ROWS * sui::ROW_H - 2, h = 14;
         const double at = count < 1e6 ? (_top - static_cast<double>(_first)) / (count - TABLE_ROWS) : _first == _top ? 0 : 0.5;
-        const int y = Y + TABLE_Y + 1 + static_cast<int>((track - h) * at);
-        sui::drawBox(layer, X + 314, y, X + 316, y + h - 1, sui::FAINT, 1);
+        const int y = Y + TABLE_Y + static_cast<int>((track - h) * at);
+        sui::drawBox(layer, X + sui::SCROLL_X, y, X + sui::SCROLL_X + 2, y + h - 1, sui::FAINT, 1);
     }
+    // The value being typed, or the chosen row with every digit.
+    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + TABLE_BOTTOM, sui::RULE);
+    const std::string model = pillText();
+    const int mx = X + 313 - sui::textWidth(model.c_str(), face(12));
+    std::string left = name + " = " + shown(_goto);
+    if (!_typing) {
+        const TableRow& r = _rows[_sel - _top];
+        for (int d = digits(); d >= 4; --d)
+            if (sui::textWidth((left = "P(X ≤ " + plain(r.x, 8) + ") = " + plain(r.lower, d)).c_str(), face(12)) < mx - X - 18) break;
+    }
+    put(layer, left, 12, _typing ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 6, Y + TABLE_BOTTOM + 3, mx - 8);
+    if (_typing) {
+        const int cx = X + 8 + sui::textWidth(left.c_str(), face(12));
+        sui::drawBox(layer, cx, Y + TABLE_BOTTOM + 15, cx + 6, Y + TABLE_BOTTOM + 16, ACCENT, 0);
+    }
+    put(layer, model, 12, MUTED, LV_TEXT_ALIGN_LEFT, mx, Y + TABLE_BOTTOM + 3, X + 316);
 }
 
 // ── Details ─────────────────────────────────────────────────────────────────
 
 void ProbabilityApp::drawDetails(lv_layer_t* layer, int X, int Y) {
-    // Two pages, marked at the right edge.
-    for (int i = 0; i < 2; ++i) sui::drawBox(layer, X + 312, Y + 92 + i * 12, X + 317, Y + 97 + i * 12, i == _page ? ACCENT : sui::FAINT, 3);
+    auto heading = [&](const std::string& t, int y) {
+        const int w = sui::textWidth(t.c_str(), face(10));
+        put(layer, t, 10, ACCENT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, y, X + ROW_X1 + w + 2);
+        sui::drawHLine(layer, X + ROW_X1 + w + 6, X + ROW_X2, y + 6, sui::GRID);
+    };
+    const int track = 140, bar = Y + HEAD_RULE + 2 + (_page ? track / 2 : 0);   // two pages
+    sui::drawBox(layer, X + sui::SCROLL_X, bar, X + sui::SCROLL_X + 2, bar + track / 2, sui::FAINT, 1);
     if (_page == 1) {
-        put(layer, tr(S_GENERAL), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + FORMULA_Y[0] - 16, X + 200);
-        put(layer, tr(S_WITH_VALUES) + (_shorter ? ":   " + askedText() : std::string()), 12, MUTED, LV_TEXT_ALIGN_LEFT,
-            X + 10, Y + FORMULA_Y[1] - 16, X + 304);
+        heading(tr(S_GENERAL), Y + FORMULA_Y[0] - 11);
+        heading(tr(S_WITH_VALUES) + (_shorter ? ":   " + askedText() : std::string()), Y + FORMULA_Y[1] - 11);
         return;
     }
     const st::ProbMoments m = st::probMoments(_model);
-    int y = Y + 31;
+    int y = Y + HEAD_RULE + 2;
     auto line = [&](const std::string& label, const std::string& symbol, const std::string& value, bool number = true) {
-        put(layer, label, 12, TEXT, LV_TEXT_ALIGN_LEFT, X + 10, y, X + 150);
-        put(layer, symbol, 12, MUTED, LV_TEXT_ALIGN_LEFT, X + 152, y, X + 176);
-        if (number) drawNumber(layer, value, 12, ACCENT_DARK, X + 304 - numberWidth(value, 12), y);
-        else put(layer, value, 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + 100, y, X + 303);
-        y += 19;
-        sui::drawHLine(layer, X + 10, X + 304, y - 3, sui::GRID);
+        const int w = sui::textWidth(label.c_str(), face(12));
+        put(layer, label, 12, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, y + 1, X + ROW_X1 + w + 1);
+        put(layer, symbol, 12, MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1 + w + 6, y + 1, X + 200);
+        if (number) drawNumber(layer, value, 14, TEXT, X + ROW_X2 - numberWidth(value, 14), y);
+        else put(layer, value, 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + ROW_X1 + w + 12, y + 1, X + ROW_X2 - 1);
+        y += sui::LINE_H;
     };
     auto moment = [&](Str label, const char* symbol, double v, const char* needs) {
         if (std::isnan(v)) line(tr(label), "", format(tr(S_UNDEFINED), needs), false);
@@ -740,9 +769,13 @@ void ProbabilityApp::drawDetails(lv_layer_t* layer, int X, int Y) {
     };
     const char* n1 = _model.kind == Kind::FISHER ? "d₂ > 2" : "ν > 1";
     const char* n2 = _model.kind == Kind::FISHER ? "d₂ > 4" : "ν > 2";
+    heading(tr(S_H_CENTER), y + 3);
+    y += sui::LINE_H;
     moment(S_MEAN, "μ", m.mean, n1);
     moment(S_VARIANCE, "σ²", m.variance, n2);
     moment(S_SD, "σ", m.sd, n2);
+    heading(tr(S_H_VALUES), y + 3);
+    y += sui::LINE_H;
     double lo, hi;
     st::probSupport(_model, lo, hi);
     std::string values;
@@ -762,7 +795,8 @@ void ProbabilityApp::drawDetails(lv_layer_t* layer, int X, int Y) {
             line(format(tr(S_Z_OF), plain(_bound[i], 10).c_str()), "", sui::fmt((_bound[i] - _model.par[0]) / _model.par[1], digits()));
         }
     }
-    put(layer, lawConvention(_kind), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + 163, X + 304, 2);
+    // What X and the parameters mean, where there is room (always in Parameters).
+    if (y <= Y + 158) put(layer, lawConvention(_kind), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + 163, X + ROW_X2, 2);
 }
 
 namespace {
@@ -999,30 +1033,27 @@ void ProbabilityApp::drawOverlay(lv_event_t* e) {
         storable(v);
         const bool two = _view == View::INVERSE && static_cast<Tail>(law().tail) == Tail::CENTRAL;
         const std::string value = (two ? (_storeWhich ? "b = " : "a = ") : "") + plain(v, digits());
-        put(layer, format(tr(S_STORE_IN), value.c_str()), 14, ACCENT, LV_TEXT_ALIGN_LEFT, a.x1 + 8, a.y1 + 2, a.x1 + 311);
-        sui::drawHLine(layer, a.x1, a.x2, a.y1 + 21, sui::RULE);
+        put(layer, format(tr(S_STORE_IN), value.c_str()), 10, MUTED, LV_TEXT_ALIGN_LEFT, a.x1 + 10, a.y1 + TITLE_Y, a.x1 + 311);
         for (int i = 0; i < 7; ++i) {   // Ans, A … F with what they hold now
-            const int y = a.y1 + MENU_Y + i * MENU_H;
+            const int y = a.y1 + ITEMS_Y + i * ITEM_PITCH;
             const bool focus = i == _menuRow;
-            if (focus) sui::drawBox(layer, a.x1 + 8, y, a.x1 + 311, y + MENU_H - 2, FOCUS_FILL, 4, 2, ACCENT);
+            if (focus) sui::drawBox(layer, a.x1 + 4, y, a.x1 + 309, y + ITEM_H - 1, FOCUS_FILL, 4, 2, ACCENT);
             const ExactVal now = VariableManager::instance().getVariable(i ? static_cast<char>('A' + i - 1) : VAR_ANS);
-            put(layer, i ? std::string(1, static_cast<char>('A' + i - 1)) : "Ans", 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, a.x1 + 18, y + 2, a.x1 + 80);
-            put(layer, now.ok ? plain(now.toDouble(), 8) : "…", 12, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 100, y + 3, a.x1 + 303);
+            put(layer, i ? std::string(1, static_cast<char>('A' + i - 1)) : "Ans", 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, a.x1 + 12, y + 2, a.x1 + 80);
+            put(layer, now.ok ? plain(now.toDouble(), 8) : "…", 12, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 100, y + 3, a.x1 + 302);
         }
         return;
     }
     MenuItem items[MAX_MENU];
     const int n = menuItems(items);
-    put(layer, tr(S_MENU), 14, ACCENT, LV_TEXT_ALIGN_LEFT, a.x1 + 8, a.y1 + 2, a.x1 + 160);
-    put(layer, modelTitle(), 12, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 160, a.y1 + 4, a.x1 + 311);
-    sui::drawHLine(layer, a.x1, a.x2, a.y1 + 21, sui::RULE);
+    put(layer, tr(S_MENU) + std::string("  ·  ") + (_view == View::PARAMS ? lawName(_kind) : pillText()), 10, MUTED, LV_TEXT_ALIGN_LEFT, a.x1 + 10, a.y1 + TITLE_Y, a.x1 + 300);
     for (int i = 0; i < n; ++i) {
-        const int y = a.y1 + MENU_Y + i * MENU_H;
+        const int y = a.y1 + ITEMS_Y + i * ITEM_PITCH;
         const bool focus = i == _menuRow;
-        if (focus) sui::drawBox(layer, a.x1 + 8, y, a.x1 + 311, y + MENU_H - 2, FOCUS_FILL, 4, 2, ACCENT);
-        put(layer, menuText(items[i]), 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, a.x1 + 18, y + 2, a.x1 + 260);
+        if (focus) sui::drawBox(layer, a.x1 + 4, y, a.x1 + 309, y + ITEM_H - 1, FOCUS_FILL, 4, 2, ACCENT);
+        put(layer, menuText(items[i]), 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, a.x1 + 12, y + 2, a.x1 + 260);
         const char* key = menuKey(items[i]);
-        if (key) put(layer, key, 10, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 240, y + 5, a.x1 + 303);
+        if (key) put(layer, key, 10, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 262, y + 5, a.x1 + 302);
     }
 }
 
@@ -1030,9 +1061,6 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
     switch (item) {
         case MenuItem::PARAMS: return tr(S_M_PARAMS);
         case MenuItem::CALC: return tr(S_TAB_CALC);
-        case MenuItem::INVERSE: return tr(S_TAB_INVERSE);
-        case MenuItem::TABLE: return tr(S_TAB_TABLE);
-        case MenuItem::DETAILS: return tr(S_TAB_DETAILS);
         case MenuItem::LIST: return tr(S_M_LIST);
         case MenuItem::FIND: return tr(normalLaw() ? S_M_FIND : S_M_FIND_N);
         case MenuItem::APPROX: return tr(S_M_APPROX);
@@ -1043,16 +1071,7 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
     return "";
 }
 
-const char* ProbabilityApp::menuKey(MenuItem item) const {
-    switch (item) {
-        case MenuItem::CALC: return "SHIFT + 1";
-        case MenuItem::INVERSE: return "SHIFT + 2";
-        case MenuItem::TABLE: return "SHIFT + 3";
-        case MenuItem::DETAILS: return "SHIFT + 4";
-        case MenuItem::STORE: return "STO";
-        default: return nullptr;
-    }
-}
+const char* ProbabilityApp::menuKey(MenuItem item) const { return item == MenuItem::STORE ? "STO" : nullptr; }
 
 // ════════════════════════════════════════════════════════════════════════════
 // Emulator checks
@@ -1092,6 +1111,7 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "tail") return expect(law().tail == 0 ? "left" : law().tail == 1 ? "right" : "central");
     if (what == "typing") return expect(_typing ? (activeEntry().len ? activeEntry().text : "empty") : "none");
     if (what == "row") return expect(std::to_string((_view == View::FIND ? _findRow : _row) + 1));
+    if (what == "focus") return expect(_focus == Focus::TABS ? "tabs" : _focus == Focus::ASK ? "ask" : "bound");
     if (what == "end") return expect(_end ? "b" : "a");
     if (what == "page") return expect(std::to_string(_page + 1));
     if (what == "title") return expect(modelTitle());
@@ -1168,8 +1188,6 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
                     if (!ui::mathTextGlyph(f, cp, 0, d, from) || !d.box_w) extra += "no U+" + format("%04X", static_cast<unsigned>(letter)) + " for formulas; ";
             }
         }
-        const std::string title = modelTitle();
-        if (_view != View::LIST && sui::textWidth(title.c_str(), face(12)) > TITLE_W && sui::textWidth(lawName(_kind), face(12)) > TITLE_W + 6) extra += "title too wide; ";
         const int hintWidth = sui::textWidth(hint(), face(10));
         if (hintWidth > 308) extra += "footer " + std::to_string(hintWidth) + " px; ";
         const int problems = auditProblems(detail);

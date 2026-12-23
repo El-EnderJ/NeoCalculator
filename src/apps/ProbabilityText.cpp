@@ -30,20 +30,24 @@ const Text TEXTS[S_COUNT] = {
     {"Inverse", "Inversa"},
     {"Table", "Tabla"},
     {"Details", "Detalles"},
-    {"↑↓←→ Choose   EXE Open   BACK Home", "↑↓←→ Elegir   EXE Abrir   BACK Inicio"},
+    {"↑↓ Choose   ←→ Group   EXE Open   BACK Home", "↑↓ Elegir   ←→ Grupo   EXE Abrir   BACK Inicio"},
     {"0–9 Type   ↑↓ Field   EXE Next   BACK Distributions", "0–9 Escribir   ↑↓ Campo   EXE Seguir   BACK Lista"},
     {"0–9 Type   ↑↓ Field   EXE Calculate   BACK Distributions", "0–9 Escribir   ↑↓ Campo   EXE Calcular   BACK Lista"},
     {"EXE Accept   DEL Erase   AC Clear   BACK Stop typing", "EXE Aceptar   DEL Borrar   AC Vaciar   BACK Terminar"},
-    {"↑↓ Move   ←→ Question   0–9 Type   TOOLS Menu", "↑↓ Mover   ←→ Pregunta   0–9 Escribir   TOOLS Menú"},
-    {"↑↓ Move   EXE Other bound   ←→ Question   TOOLS Menu", "↑↓ Mover   EXE Otro límite   ←→ Pregunta   TOOLS Menú"},
-    {"0–9 Type   ↑↓ Move   ←→ Tail   TOOLS Menu", "0–9 Escribir   ↑↓ Mover   ←→ Cola   TOOLS Menú"},
+    {"←→ Switch tab   ↓ Enter   BACK Calculate", "←→ Cambiar   ↓ Entrar   BACK Calcular"},
+    {"←→ Question   ↓ Bound   0–9 Type   ↑ Tabs   TOOLS Menu", "←→ Pregunta   ↓ Límite   0–9 Escribir   TOOLS Menú"},
+    {"←→ Move   0–9 Type   ↑ Question   TOOLS Menu", "←→ Mover   0–9 Escribir   ↑ Pregunta   TOOLS Menú"},
+    {"←→ Move   0–9 Type   EXE Other bound   TOOLS Menu", "←→ Mover   0–9 Escribir   EXE Otro límite   TOOLS Menú"},
+    {"←→ Tail   ↓ Probability   0–9 Type   TOOLS Menu", "←→ Cola   ↓ Probabilidad   0–9 Escribir   TOOLS Menú"},
+    {"←→ Move   0–9 Type   ↑ Tail   TOOLS Menu", "←→ Mover   0–9 Escribir   ↑ Cola   TOOLS Menú"},
     {"↑↓ Row   ←→ Page   0–9 Go to a value   TOOLS Menu", "↑↓ Fila   ←→ Página   0–9 Ir a un valor   TOOLS Menú"},
     {"↑↓ Numbers / Formula   TOOLS Menu   BACK Calculate", "↑↓ Datos / Fórmula   TOOLS Menú   BACK Calcular"},
     {"↑↓ Choose   EXE Open   BACK Close", "↑↓ Elegir   EXE Abrir   BACK Cerrar"},
     {"0–9 Type   ↑↓ Field   ←→ Find μ or σ   TOOLS Use it", "0–9 Escribir   ↑↓ Campo   ←→ Hallar μ o σ   TOOLS Usar"},
     {"0–9 Type   ↑↓ Field   TOOLS Use it   BACK Return", "0–9 Escribir   ↑↓ Campo   TOOLS Usar   BACK Volver"},
-    {"↑↓ Move   ←→ Question   0–9 Type   BACK Return", "↑↓ Mover   ←→ Pregunta   0–9 Escribir   BACK Volver"},
-    {"↑↓ Move   EXE Other bound   ←→ Question   BACK Return", "↑↓ Mover   EXE Otro límite   ←→ Pregunta   BACK Volver"},
+    {"←→ Question   ↓ Bound   0–9 Type   BACK Return", "←→ Pregunta   ↓ Límite   0–9 Escribir   BACK Volver"},
+    {"←→ Move   0–9 Type   ↑ Question   BACK Return", "←→ Mover   0–9 Escribir   ↑ Pregunta   BACK Volver"},
+    {"←→ Move   0–9 Type   EXE Other bound   BACK Return", "←→ Mover   0–9 Escribir   EXE Otro límite   BACK Volver"},
     {"↑↓ Choose   EXE Store   BACK Cancel", "↑↓ Elegir   EXE Guardar   BACK Cancelar"},
     {"↑↓ Choose   ←→ a or b   EXE Store   BACK Cancel", "↑↓ Elegir   ←→ a o b   EXE Guardar   BACK Cancelar"},
     {"Type a value", "Escribe un valor"},
@@ -58,6 +62,8 @@ const Text TEXTS[S_COUNT] = {
     {"b must be greater than a", "b debe ser mayor que a"},
     {"Too small next to the other value", "Demasiado pequeño frente al otro valor"},
     {"Too far from 1 to compute with", "Demasiado lejos de 1 para calcular"},
+    {"Probability", "Probabilidad"},
+    {"Value", "Valor"},
     {"same as %s", "igual que %s"},
     {"A single exact value has probability 0.", "Un único valor exacto tiene probabilidad 0."},
     {"f(%s) = %s   density, not a probability", "f(%s) = %s   densidad, no una probabilidad"},
@@ -67,6 +73,8 @@ const Text TEXTS[S_COUNT] = {
     {"The smallest k with P(X ≥ k) at most %s", "El menor k con P(X ≥ k) de como mucho %s"},
     {"At most %s is left on each side", "Queda como mucho %s a cada lado"},
     {"No finite value: X has no limit on that side", "Ningún valor finito: X no tiene límite por ese lado"},
+    {"Center and spread", "Centro y dispersión"},
+    {"Values", "Valores"},
     {"Mean", "Media"},
     {"Variance", "Varianza"},
     {"Standard deviation", "Desviación típica"},
@@ -77,7 +85,8 @@ const Text TEXTS[S_COUNT] = {
     {"With these values", "Con estos valores"},
     {"…", "…"},
     {"density", "densidad"},
-    {"Tools", "Herramientas"},
+    {"Options", "Opciones"},
+    {"%s  ·  parameters", "%s  ·  parámetros"},
     {"Parameters", "Parámetros"},
     {"Distributions", "Distribuciones"},
     {"Find μ or σ", "Hallar μ o σ"},
@@ -102,6 +111,7 @@ const Text TEXTS[S_COUNT] = {
     {"k must be a whole number, at least 1", "k debe ser un número entero, al menos 1"},
     {"The probability must be above 0 and at most 1", "La probabilidad debe ser mayor que 0 y hasta 1"},
     {"n = %s gives %s;   n = %s gives %s", "n = %s da %s;   n = %s da %s"},
+    {"≈ Normal", "≈ Normal"},
     {"Exact", "Exacta"},
     {"np = %s,  n(1 − p) = %s:  both at least 5, reliable", "np = %s,  n(1 − p) = %s:  ambos al menos 5, fiable"},
     {"np = %s,  n(1 − p) = %s:  below 5, not reliable", "np = %s,  n(1 − p) = %s:  menos de 5, no es fiable"},
@@ -128,6 +138,12 @@ const Text MEANINGS[11][3] = {
     {DF, {}, {}},
     {{"numerator df", "gl del numerador"}, {"denominator df", "gl del denominador"}, {}}};
 
+const Text USES[11] = {
+    {"successes in n trials", "éxitos en n ensayos"}, {"first success", "primer éxito"}, {"no replacement", "sin reposición"},
+    {"events at a steady rate", "sucesos a ritmo fijo"}, {"r-th success", "éxito número r"},
+    {"all equally likely", "todos igual de probables"}, {"waiting time", "tiempo de espera"}, {"bell curve", "campana de Gauss"},
+    {"means, σ unknown", "medias, σ desconocida"}, {"counts, variances", "conteos, varianzas"}, {"ratio of variances", "cociente de varianzas"}};
+
 const Text CONVENTIONS[11] = {
     {"X is the number of successes in n independent trials.", "X es el número de éxitos en n ensayos independientes."},
     {"X is the trial of the first success: X ≥ 1.", "X es el ensayo del primer éxito: X ≥ 1."},
@@ -148,6 +164,7 @@ const char* pick(const Text& t) { return numos::statsui::spanish() ? t.es : t.en
 const char* tr(Str s) { return pick(TEXTS[s]); }
 const char* lawName(int kind) { return pick(NAMES[kind]); }
 const char* paramMeaning(int kind, int index) { return pick(MEANINGS[kind][index]); }
+const char* lawUse(int kind) { return pick(USES[kind]); }
 const char* lawConvention(int kind) { return pick(CONVENTIONS[kind]); }
 
 const char* const PARAM_SYMBOL[11][3] = {{"n", "p", ""}, {"p", "", ""}, {"N", "K", "n"}, {"λ", "", ""}, {"r", "p", ""},

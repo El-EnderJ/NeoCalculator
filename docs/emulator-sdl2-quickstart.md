@@ -934,11 +934,11 @@ work**: it touches only LVGL + `ui::StatusBar` + `KeyboardManager`, with no Giac
 no filesystem, no `heap_caps`/PSRAM, and no sensors. It opens on the **Data** tab, so
 no statistics are computed on open (no empty-dataset edge case).
 
-**Probability.** The real, unmodified [`ProbabilityApp`](../src/apps/ProbabilityApp.cpp)
-— a normal-distribution N(μ, σ) explorer with an `lv_chart` bell curve and PDF/CDF
-readout, backed by a pure `<cmath>` [`ProbEngine`](../src/apps/ProbEngine.cpp). Same
-dependency profile as Statistics. It opens with defaults μ=0, σ=1, x=0 (σ≠0, so the
-curve computation has no division-by-zero).
+**Probability.** [`ProbabilityApp`](../src/apps/ProbabilityApp.cpp): eleven
+distributions with graph, inverse, table and details
+([PROBABILITY_REVAMP_01.md](PROBABILITY_REVAMP_01.md)), backed by the pure `<cmath>`
+[`StatsProbability`](../src/math/stats/StatsProbability.cpp). It opens on the list of
+distributions with the last one used selected. `assert_probability <query>` reads its state.
 
 > Both apps are the **same code the firmware ships** (already compiled there via
 > `+<*>`); Phase 6A only adds their `.cpp` to the native

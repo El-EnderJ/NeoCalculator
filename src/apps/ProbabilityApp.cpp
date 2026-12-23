@@ -13,517 +13,982 @@
  * GNU General Public License for more details.
  */
 
-/**
- * ProbabilityApp.cpp — Probability Distributions application for NumOS.
- *
- * Gaussian bell curve with PDF/CDF computation.
- * Uses lv_chart (line type) for the bell curve visualization.
- *
- * Part of: NumOS — Data Science & Probability Suite
- */
+// ProbabilityApp.cpp — state, keys and storage. See ProbabilityApp.h.
 
 #include "ProbabilityApp.h"
+#include "ProbabilityUi.h"
+#include "../Config.h"
+#include "../fonts/StixMathFont.h"
+#include "../input/generated/ProductionKeypadMap.generated.h"
+#include "../math/MathAST.h"
+#include "../math/stats/StatsPlots.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <cmath>
-#include <algorithm>
 
-// ══ Color palette ════════════════════════════════════════════════════════
-static constexpr uint32_t COL_BG         = 0xFFFFFF;
-static constexpr uint32_t COL_ROW_BG     = 0xF5F5F5;
-static constexpr uint32_t COL_ROW_FOCUS  = 0xE3F2FD;
-static constexpr uint32_t COL_BORDER     = 0xD0D0D0;
-static constexpr uint32_t COL_FOCUS_BD   = 0x4A90D9;
-static constexpr uint32_t COL_TEXT       = 0x1A1A1A;
-static constexpr uint32_t COL_VALUE      = 0x1565C0;
-static constexpr uint32_t COL_HINT       = 0x808080;
-static constexpr uint32_t COL_BELL       = 0x4A90D9;   // Blue bell curve
-static constexpr uint32_t COL_SHADE      = 0x90CAF9;   // Light blue shading
-static constexpr uint32_t COL_EDIT_BG    = 0xFFF9C4;
-static constexpr uint32_t COL_RESULT     = 0x2E7D32;
+#if NUMOS_BOARD_PROD_WROOM1U_N16R8
+#if NUMOS_PRODUCTION_DEMO_PROFILE
+#include "../demo/DemoBootHealth.h"
+#endif
+#include <FS.h>
+#include <LittleFS.h>
+#define PROBABILITY_HAS_FS 1
+#elif defined(NATIVE_SIM) || defined(__EMSCRIPTEN__)
+#include "../hal/FileSystem.h"
+#define PROBABILITY_HAS_FS 1
+#else
+#define PROBABILITY_HAS_FS 0
+#endif
 
-// ════════════════════════════════════════════════════════════════════════════
-// Constructor / Destructor
-// ════════════════════════════════════════════════════════════════════════════
+using namespace vpam;
+using namespace numos::probui;
+namespace st = numos::stats;
+namespace prob = numos::prob;
+namespace sui = numos::statsui;
+using numos::input::SemanticId;
 
-ProbabilityApp::ProbabilityApp()
-    : _screen(nullptr)
-    , _paramPanel(nullptr)
-    , _resultPanel(nullptr)
-    , _pdfLabel(nullptr)
-    , _cdfLabel(nullptr)
-    , _chart(nullptr)
-    , _bellSeries(nullptr)
-    , _shadeSeries(nullptr)
-    , _hintLabel(nullptr)
-    , _focus(Focus::MU)
-    , _editing(false)
-    , _mu(0.0)
-    , _sigma(1.0)
-    , _xVal(0.0)
-    , _editLen(0)
-{
-    memset(_editBuf, 0, sizeof(_editBuf));
-    memset(_paramRows, 0, sizeof(_paramRows));
-    memset(_paramLabels, 0, sizeof(_paramLabels));
-    memset(_paramValues, 0, sizeof(_paramValues));
+namespace {
+
+constexpr uint32_t SAVE_IDLE_MS = 2000;   // write to flash once the keypad rests
+constexpr uint32_t CURVE_DELAY_MS = 20;   // the answer is on screen before the graph is computed
+
+using Q = st::ProbQuestion;
+constexpr Q DISCRETE_QUESTIONS[] = {Q::LE, Q::LT, Q::EQUAL, Q::GT, Q::GE, Q::BETWEEN, Q::BETWEEN_OPEN};
+constexpr Q CONTINUOUS_QUESTIONS[] = {Q::LE, Q::GE, Q::BETWEEN, Q::EQUAL};   // < and ≤ are the same here
+constexpr int DISCRETE_COUNT = 7, CONTINUOUS_COUNT = 4;
+
+const char* const DEFAULTS[11][3] = {{"10", "0.5", ""}, {"0.2", "", ""}, {"50", "5", "10"}, {"4", "", ""},
+                                     {"3", "0.5", ""}, {"0", "1", ""}, {"1", "", ""}, {"0", "1", ""},
+                                     {"10", "", ""}, {"4", "", ""}, {"5", "10", ""}};
+
+bool pressed(const KeyEvent& ev) { return ev.action == KeyAction::PRESS; }
+
+// 1, 2 or 5 × 10ⁿ, the closest below or at v.
+double niceStep(double v) {
+    if (!(v > 0) || !std::isfinite(v)) return 1;
+    const double unit = std::pow(10.0, std::floor(std::log10(v)));
+    const double r = v / unit;
+    return (r >= 5 ? 5 : r >= 2 ? 2 : 1) * unit;
 }
 
-ProbabilityApp::~ProbabilityApp() {
-    end();
+// The 12-digit decimal nearest to v: 1.96 + 3 · 0.1 shows and computes as 2.26.
+double tidy(double v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.12g", v);
+    v = std::strtod(buf, nullptr);
+    return v == 0 ? 0.0 : v;
 }
 
+NodeRow* rowOf(NodePtr& n) { return static_cast<NodeRow*>(n.get()); }
+
+void createCanvas(MathCanvas& c, lv_obj_t* parent, int y, int h) {
+    c.create(parent);
+    lv_obj_set_pos(c.obj(), 0, y);
+    lv_obj_set_size(c.obj(), sui::SCREEN_W, h);
+    c.setAutoHeightEnabled(false);
+    c.setMathStyle(MathStyle::TEXT);
+    lv_obj_set_style_bg_opa(c.obj(), LV_OPA_TRANSP, 0);
+    sui::setHidden(c.obj(), true);
+}
+
+// WHY: a canvas holds a borrowed pointer to its tree; detach it first.
+void detach(MathCanvas& c) {
+    c.clearHighlightNode();
+    c.setExpression(nullptr, nullptr);
+}
+
+void panelCb(lv_event_t* e) { if (auto* a = static_cast<ProbabilityApp*>(lv_event_get_user_data(e))) a->drawPanel(e); }
+void overlayCb(lv_event_t* e) { if (auto* a = static_cast<ProbabilityApp*>(lv_event_get_user_data(e))) a->drawOverlay(e); }
+
+}  // namespace
+
+// MathCanvas draws from its left padding: narrow it to the expression to centre
+// it, with the largest faces that fit (18, 14 or 12 px).
+int numos::probui::fitCanvas(MathCanvas& c, MathNode* root) {
+    if (!c.obj() || !root) return 0;
+    const lv_font_t* const FACES[3][2] = {{&stix_math_18, &stix_math_12}, {formulaFace14(), &stix_math_12}, {&stix_math_12, &stix_math_8}};
+    constexpr int ROOM = sui::SCREEN_W - 28;
+    int needed = 0, used = 0;
+    for (; used < 3; ++used) {
+        const auto& f = FACES[used];
+        c.setFontFaces(f[0], f[1], &stix_math_8);
+        root->calculateLayout(c.normalMetrics());
+        needed = root->layout().width + 2 * 8 + 4;
+        if (needed <= ROOM && root->layout().height() <= lv_obj_get_height(c.obj()) - 4) break;
+    }
+    needed = std::min(needed, ROOM);
+    lv_obj_set_width(c.obj(), needed);
+    lv_obj_set_x(c.obj(), (sui::SCREEN_W - needed) / 2);
+    return used;
+}
+
+ProbabilityApp::ProbabilityApp() = default;
+ProbabilityApp::~ProbabilityApp() { end(); }
+
 // ════════════════════════════════════════════════════════════════════════════
-// begin — Create LVGL screen
+// Lifecycle
 // ════════════════════════════════════════════════════════════════════════════
 
 void ProbabilityApp::begin() {
     if (_screen) return;
-
-    _screen = lv_obj_create(NULL);
-    lv_obj_set_style_bg_color(_screen, lv_color_hex(COL_BG), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(_screen, LV_OPA_COVER, LV_PART_MAIN);
+    loadState();
+    _screen = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(_screen, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(_screen, LV_OPA_COVER, 0);
     lv_obj_remove_flag(_screen, LV_OBJ_FLAG_SCROLLABLE);
-
     _statusBar.create(_screen);
-    _statusBar.setTitle("Probability");
+    _statusBar.setTitleFont(face(12));   // χ²(4)
+    _statusBar.setBatteryLevel(100);
 
-    createUI();
-    createChart();
+    _panel = sui::drawnObject(_screen, 0, PANEL_Y, sui::SCREEN_W, PANEL_H, panelCb, this);
+    createCanvas(_ask, _screen, PANEL_Y + ASK_Y, ASK_H);
+    for (int i = 0; i < 2; ++i) createCanvas(_formula[i], _screen, PANEL_Y + FORMULA_Y[i], FORMULA_H);
+
+    _footer = lv_label_create(_screen);
+    lv_obj_set_style_text_font(_footer, face(10), 0);
+    lv_obj_set_style_text_color(_footer, lv_color_hex(sui::MUTED), 0);
+    lv_obj_set_pos(_footer, 6, sui::FOOTER_Y);
+    lv_obj_set_size(_footer, 308, lv_font_get_line_height(face(10)));
+    lv_label_set_long_mode(_footer, LV_LABEL_LONG_MODE_DOTS);
+
+    _overlay = sui::drawnObject(_screen, 0, PANEL_Y, sui::SCREEN_W, PANEL_H, overlayCb, this);
+    sui::setHidden(_overlay, true);
+
+    _curveTimer = lv_timer_create(curveTimerCb, CURVE_DELAY_MS, this);
+    lv_timer_pause(_curveTimer);
+    _saveTimer = lv_timer_create(saveTimerCb, SAVE_IDLE_MS, this);
+    lv_timer_pause(_saveTimer);
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// end — Destroy screen
-// ════════════════════════════════════════════════════════════════════════════
 
 void ProbabilityApp::end() {
-    if (_screen) {
-        _statusBar.destroy();
-        lv_obj_delete(_screen);
-        _screen      = nullptr;
-        _paramPanel  = nullptr;
-        _resultPanel = nullptr;
-        _pdfLabel    = nullptr;
-        _cdfLabel    = nullptr;
-        _chart       = nullptr;
-        _bellSeries  = nullptr;
-        _shadeSeries = nullptr;
-        _hintLabel   = nullptr;
-        memset(_paramRows, 0, sizeof(_paramRows));
-        memset(_paramLabels, 0, sizeof(_paramLabels));
-        memset(_paramValues, 0, sizeof(_paramValues));
-    }
+    if (!_screen) return;
+    if (_typing) stopTyping(false);
+    if (_changed) saveState();
+    if (_curveTimer) { lv_timer_delete(_curveTimer); _curveTimer = nullptr; }
+    if (_saveTimer) { lv_timer_delete(_saveTimer); _saveTimer = nullptr; }
+    for (MathCanvas* c : {&_ask, &_formula[0], &_formula[1]}) { detach(*c); c->destroy(); }
+    _askNode.reset();
+    _askNumber[0] = _askNumber[1] = nullptr;
+    for (auto& n : _formulaNode) n.reset();
+    _statusBar.destroy();
+    lv_obj_delete(_screen);
+    _screen = _panel = _overlay = _footer = nullptr;
+    _menuOpen = _typing = false;
+    _curveReady = _baseReady = _tableReady = false;
+    _view = View::LIST;
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// load — Activate screen
-// ════════════════════════════════════════════════════════════════════════════
 
 void ProbabilityApp::load() {
     if (!_screen) begin();
-    _statusBar.setTitle("Probability");
+    _menuOpen = _typing = false;
+    sui::setHidden(_overlay, true);
+    show(View::LIST);
     _statusBar.update();
-    _focus   = Focus::MU;
-    _editing = false;
-    updateParamDisplay();
-    updateFocusStyle();
-    recompute();
     lv_screen_load_anim(_screen, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, false);
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// createUI — Parameter inputs and result labels
-// ════════════════════════════════════════════════════════════════════════════
+void ProbabilityApp::curveTimerCb(lv_timer_t* t) {
+    auto* self = static_cast<ProbabilityApp*>(lv_timer_get_user_data(t));
+    lv_timer_pause(t);
+    if (!self->_screen || !self->_modelOk || (self->_view != View::CALC && self->_view != View::INVERSE)) return;
+    self->computeCurve();
+    lv_obj_invalidate(self->_panel);
+}
 
-void ProbabilityApp::createUI() {
-    int topY = ui::StatusBar::HEIGHT + 1;
+void ProbabilityApp::saveTimerCb(lv_timer_t* t) {
+    lv_timer_pause(t);
+    auto* self = static_cast<ProbabilityApp*>(lv_timer_get_user_data(t));
+    if (self->_changed) self->saveState();
+}
 
-    // Parameter panel (left side)
-    _paramPanel = lv_obj_create(_screen);
-    lv_obj_set_size(_paramPanel, 140, 120);
-    lv_obj_set_pos(_paramPanel, 0, topY);
-    lv_obj_set_style_bg_opa(_paramPanel, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_paramPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(_paramPanel, 4, LV_PART_MAIN);
-    lv_obj_remove_flag(_paramPanel, LV_OBJ_FLAG_SCROLLABLE);
-
-    const char* labels[NUM_FIELDS] = { "\xCE\xBC:", "\xCF\x83:", "x:" };  // "μ:", "σ:" (in stix_math_18)
-
-    for (int i = 0; i < NUM_FIELDS; ++i) {
-        int y = 4 + i * 36;
-
-        _paramRows[i] = lv_obj_create(_paramPanel);
-        lv_obj_set_size(_paramRows[i], 128, 30);
-        lv_obj_set_pos(_paramRows[i], 4, y);
-        lv_obj_set_style_bg_color(_paramRows[i], lv_color_hex(COL_ROW_BG), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(_paramRows[i], LV_OPA_COVER, LV_PART_MAIN);
-        lv_obj_set_style_border_color(_paramRows[i], lv_color_hex(COL_BORDER), LV_PART_MAIN);
-        lv_obj_set_style_border_width(_paramRows[i], 1, LV_PART_MAIN);
-        lv_obj_set_style_radius(_paramRows[i], 4, LV_PART_MAIN);
-        lv_obj_set_style_pad_all(_paramRows[i], 0, LV_PART_MAIN);
-        lv_obj_remove_flag(_paramRows[i], LV_OBJ_FLAG_SCROLLABLE);
-
-        _paramLabels[i] = lv_label_create(_paramRows[i]);
-        lv_label_set_text(_paramLabels[i], labels[i]);
-        lv_obj_set_style_text_font(_paramLabels[i], &stix_math_18, LV_PART_MAIN);
-        lv_obj_set_style_text_color(_paramLabels[i], lv_color_hex(COL_TEXT), LV_PART_MAIN);
-        lv_obj_align(_paramLabels[i], LV_ALIGN_LEFT_MID, 6, 0);
-
-        _paramValues[i] = lv_label_create(_paramRows[i]);
-        lv_obj_set_style_text_font(_paramValues[i], &stix_math_18, LV_PART_MAIN);
-        lv_obj_set_style_text_color(_paramValues[i], lv_color_hex(COL_VALUE), LV_PART_MAIN);
-        lv_obj_align(_paramValues[i], LV_ALIGN_RIGHT_MID, -6, 0);
-    }
-
-    // Result panel (below params)
-    _resultPanel = lv_obj_create(_screen);
-    lv_obj_set_size(_resultPanel, 140, 60);
-    lv_obj_set_pos(_resultPanel, 0, topY + 124);
-    lv_obj_set_style_bg_opa(_resultPanel, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(_resultPanel, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(_resultPanel, 4, LV_PART_MAIN);
-    lv_obj_remove_flag(_resultPanel, LV_OBJ_FLAG_SCROLLABLE);
-
-    // Phase 7G: "PDF: ..."/"P(X<x): ..." contain spaces; STIX has no U+0020 glyph
-    // → tofu. Plain UI result text uses montserrat_14 (the LVGL body font).
-    _pdfLabel = lv_label_create(_resultPanel);
-    lv_label_set_text(_pdfLabel, "PDF: ---");
-    lv_obj_set_style_text_font(_pdfLabel, &lv_font_montserrat_14, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_pdfLabel, lv_color_hex(COL_RESULT), LV_PART_MAIN);
-    lv_obj_set_pos(_pdfLabel, 8, 4);
-
-    _cdfLabel = lv_label_create(_resultPanel);
-    lv_label_set_text(_cdfLabel, "P(X<x): ---");
-    lv_obj_set_style_text_font(_cdfLabel, &lv_font_montserrat_14, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_cdfLabel, lv_color_hex(COL_RESULT), LV_PART_MAIN);
-    lv_obj_set_pos(_cdfLabel, 8, 24);
-
-    // Hint at very bottom.
-    // Phase 7G: plain UI text → montserrat_14 (STIX tofus spaces). LV_SYMBOL_UP/DOWN
-    // (U+F077/F078) are in neither font (already tofu) → dropped; "Select" conveys it.
-    _hintLabel = lv_label_create(_screen);
-    lv_label_set_text(_hintLabel, "Select  EXE Edit  BACK Exit");
-    lv_obj_set_style_text_font(_hintLabel, &lv_font_montserrat_14, LV_PART_MAIN);
-    lv_obj_set_style_text_color(_hintLabel, lv_color_hex(COL_HINT), LV_PART_MAIN);
-    lv_obj_set_pos(_hintLabel, 8, SCREEN_H - 16);
+void ProbabilityApp::markChanged() {
+    _changed = true;
+    if (!_saveTimer) return;
+    lv_timer_reset(_saveTimer);
+    lv_timer_resume(_saveTimer);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// createChart — Bell curve using lv_chart (line type)
+// Storage: every distribution's fields and the last one used
 // ════════════════════════════════════════════════════════════════════════════
 
-void ProbabilityApp::createChart() {
-    int topY = ui::StatusBar::HEIGHT + 1;
+struct ProbabilityApp::Saved {
+    char magic[4];
+    uint8_t version, kind, laws, lawSize;
+    uint32_t sum;
+};
 
-    _chart = lv_chart_create(_screen);
-    lv_obj_set_size(_chart, 168, 170);
-    lv_obj_set_pos(_chart, 146, topY + 4);
-    lv_chart_set_type(_chart, LV_CHART_TYPE_LINE);
-    lv_chart_set_point_count(_chart, CHART_POINTS);
-    lv_chart_set_div_line_count(_chart, 3, 0);
+namespace {
+constexpr const char* STATE_PATH = "/probability.dat";
+constexpr const char* STATE_TEMP = "/probability.tmp";
+constexpr char STATE_MAGIC[4] = {'P', 'R', 'B', '1'};
 
-    lv_obj_set_style_bg_color(_chart, lv_color_hex(0xFAFAFA), LV_PART_MAIN);
-    lv_obj_set_style_border_color(_chart, lv_color_hex(COL_BORDER), LV_PART_MAIN);
-    lv_obj_set_style_border_width(_chart, 1, LV_PART_MAIN);
-    lv_obj_set_style_radius(_chart, 4, LV_PART_MAIN);
-    lv_obj_set_style_size(_chart, 0, 0, LV_PART_INDICATOR);  // Hide point markers
-
-    // Shaded area series (drawn first, underneath)
-    _shadeSeries = lv_chart_add_series(_chart, lv_color_hex(COL_SHADE),
-                                        LV_CHART_AXIS_PRIMARY_Y);
-
-    // Bell curve series (drawn on top)
-    _bellSeries = lv_chart_add_series(_chart, lv_color_hex(COL_BELL),
-                                       LV_CHART_AXIS_PRIMARY_Y);
-
-    // Set line width
-    lv_obj_set_style_line_width(_chart, 2, LV_PART_ITEMS);
-
-    updateBellCurve();
+uint32_t checksum(const void* data, size_t size) {   // FNV-1a
+    uint32_t h = 2166136261u;
+    for (const auto* p = static_cast<const uint8_t*>(data); size--; ++p) h = (h ^ *p) * 16777619u;
+    return h;
 }
+}  // namespace
 
-// ════════════════════════════════════════════════════════════════════════════
-// updateFocusStyle — Highlight the focused parameter row
-// ════════════════════════════════════════════════════════════════════════════
-
-void ProbabilityApp::updateFocusStyle() {
-    for (int i = 0; i < NUM_FIELDS; ++i) {
-        if (!_paramRows[i]) continue;
-        if (i == static_cast<int>(_focus)) {
-            lv_obj_set_style_bg_color(_paramRows[i], lv_color_hex(COL_ROW_FOCUS), LV_PART_MAIN);
-            lv_obj_set_style_border_color(_paramRows[i], lv_color_hex(COL_FOCUS_BD), LV_PART_MAIN);
-            lv_obj_set_style_border_width(_paramRows[i], 2, LV_PART_MAIN);
-        } else {
-            lv_obj_set_style_bg_color(_paramRows[i], lv_color_hex(COL_ROW_BG), LV_PART_MAIN);
-            lv_obj_set_style_border_color(_paramRows[i], lv_color_hex(COL_BORDER), LV_PART_MAIN);
-            lv_obj_set_style_border_width(_paramRows[i], 1, LV_PART_MAIN);
-        }
+void ProbabilityApp::setDefaults() {
+    _laws.assign(KINDS, Law{});
+    for (int k = 0; k < KINDS; ++k) {
+        for (int i = 0; i < 3; ++i) _laws[k].par[i].set(DEFAULTS[k][i]);
+        _laws[k].p.set("0.95");
     }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// updateParamDisplay — Show current parameter values
-// ════════════════════════════════════════════════════════════════════════════
+void ProbabilityApp::loadState() {
+    if (_loaded) return;
+    _loaded = true;
+    setDefaults();
+#if PROBABILITY_HAS_FS
+    if (!LittleFS.exists(STATE_PATH)) return;   // exists() first: opening a missing file logs an [E] line
+    auto file = LittleFS.open(STATE_PATH, "r");
+    if (!file) return;
+    Saved head{};
+    const size_t body = KINDS * sizeof(Law);
+    bool good = file.size() == sizeof(head) + body &&
+                file.read(reinterpret_cast<uint8_t*>(&head), sizeof(head)) == sizeof(head) &&
+                std::memcmp(head.magic, STATE_MAGIC, 4) == 0 && head.version == 1 && head.laws == KINDS &&
+                head.lawSize == sizeof(Law) && head.kind < KINDS &&
+                file.read(reinterpret_cast<uint8_t*>(_laws.data()), body) == body &&
+                checksum(_laws.data(), body) == head.sum;
+    file.close();
+    for (const Law& l : _laws) {   // nothing read from flash may index out of bounds
+        for (const Entry* e : {&l.par[0], &l.par[1], &l.par[2], &l.bound[0], &l.bound[1], &l.bound[2], &l.p})
+            good = good && e->len <= Entry::CAP && e->text[e->len] == '\0';
+        good = good && l.question < DISCRETE_COUNT && l.tail <= static_cast<uint8_t>(Tail::CENTRAL);
+    }
+    if (good) _kind = head.kind;
+    else setDefaults();
+#endif
+}
 
-void ProbabilityApp::updateParamDisplay() {
-    char buf[16];
-
-    snprintf(buf, sizeof(buf), "%.4g", _mu);
-    if (_paramValues[0]) lv_label_set_text(_paramValues[0], buf);
-
-    snprintf(buf, sizeof(buf), "%.4g", _sigma);
-    if (_paramValues[1]) lv_label_set_text(_paramValues[1], buf);
-
-    snprintf(buf, sizeof(buf), "%.4g", _xVal);
-    if (_paramValues[2]) lv_label_set_text(_paramValues[2], buf);
+void ProbabilityApp::saveState() {
+    _changed = false;
+#if PROBABILITY_HAS_FS
+#if NUMOS_BOARD_PROD_WROOM1U_N16R8 && NUMOS_PRODUCTION_DEMO_PROFILE
+    if (numos::demo::safeModeActive()) return;
+#endif
+    const size_t body = KINDS * sizeof(Law);
+    Saved head{};
+    std::memcpy(head.magic, STATE_MAGIC, 4);
+    head.version = 1;
+    head.kind = static_cast<uint8_t>(_kind);
+    head.laws = KINDS;
+    head.lawSize = sizeof(Law);
+    head.sum = checksum(_laws.data(), body);
+    if (LittleFS.exists(STATE_TEMP)) LittleFS.remove(STATE_TEMP);
+    auto file = LittleFS.open(STATE_TEMP, "w");
+    if (!file) return;
+    const bool complete = file.write(reinterpret_cast<const uint8_t*>(&head), sizeof(head)) == sizeof(head) &&
+                          file.write(reinterpret_cast<const uint8_t*>(_laws.data()), body) == body;
+    file.close();
+    if (!complete) { LittleFS.remove(STATE_TEMP); return; }
+    if (LittleFS.exists(STATE_PATH)) LittleFS.remove(STATE_PATH);
+    LittleFS.rename(STATE_TEMP, STATE_PATH);
+#endif
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// recompute — Calculate PDF/CDF and update display
+// Model
 // ════════════════════════════════════════════════════════════════════════════
 
+ProbabilityApp::Question ProbabilityApp::question() const {
+    const int q = law().question;
+    return discrete() ? DISCRETE_QUESTIONS[std::min(q, DISCRETE_COUNT - 1)]
+                      : CONTINUOUS_QUESTIONS[std::min(q, CONTINUOUS_COUNT - 1)];
+}
+
+bool ProbabilityApp::interval() const { return question() == Q::BETWEEN || question() == Q::BETWEEN_OPEN; }
+
+ProbabilityApp::Entry& ProbabilityApp::activeEntry() {
+    Law& l = law();
+    switch (_view) {
+        case View::PARAMS: return l.par[_row];
+        case View::INVERSE: return l.p;
+        case View::TABLE: return _goto;
+        default: return l.bound[activeBound()];
+    }
+}
+
+// The fields of the current distribution as numbers, with the first problem.
+void ProbabilityApp::readModel() {
+    const Law& l = law();
+    const int count = st::probParams(static_cast<Kind>(_kind));
+    _model = st::ProbModel{static_cast<Kind>(_kind), {0, 0, 0}};
+    bool typed = true;
+    for (int i = 0; i < count; ++i) {
+        _parError[i] = prob::evaluate(l.par[i], _model.par[i]);
+        if (_parError[i] != EntryError::NONE) typed = false;
+    }
+    _check = typed ? st::checkModel(_model) : st::ProbCheck{};
+    _modelOk = typed && _check.ok();
+    _baseReady = _curveReady = _tableReady = false;
+    if (!_modelOk) return;
+    _boundStep = boundStep();
+    if (!l.ownBounds) autoBounds();
+}
+
+// Bounds that say something about this distribution, until the user picks some:
+// the mean (plus one deviation if continuous) and an interval around the mean.
+void ProbabilityApp::autoBounds() {
+    const st::ProbMoments m = st::probMoments(_model);
+    double lo, hi;
+    st::probSupport(_model, lo, hi);
+    const double step = _boundStep;
+    double c = m.mean, s = m.sd;
+    if (_model.kind == Kind::STUDENT) { c = 0; s = 1; }
+    if (_model.kind == Kind::FISHER) { c = 1; s = 5 * step; }
+    auto snap = [&](double v) { return std::min(std::max(tidy(std::round(v / step) * step), lo), hi); };
+    Law& l = law();
+    l.bound[K].setNumber(snap(discrete() ? std::floor(c) : c + s));
+    l.bound[A].setNumber(snap(c - s));
+    l.bound[B].setNumber(snap(c + s));
+}
+
+// Everything the current view shows as numbers. The graph comes later.
 void ProbabilityApp::recompute() {
-    if (_sigma <= 0.0) {
-        if (_pdfLabel) lv_label_set_text(_pdfLabel, "PDF: invalid");
-        if (_cdfLabel) lv_label_set_text(_cdfLabel, "P(X<x): invalid");
-        return;
-    }
-
-    double pdf = _sigma > 0 ? numos::stats::normalPdf((_xVal - _mu) / _sigma) / _sigma : 0.0;
-    double cdf = numos::stats::normalCdf((_xVal - _mu) / _sigma);
-
-    char buf[32];
-    snprintf(buf, sizeof(buf), "PDF: %.6f", pdf);
-    if (_pdfLabel) lv_label_set_text(_pdfLabel, buf);
-
-    snprintf(buf, sizeof(buf), "P(X<x): %.6f", cdf);
-    if (_cdfLabel) lv_label_set_text(_cdfLabel, buf);
-
-    updateBellCurve();
-}
-
-// ════════════════════════════════════════════════════════════════════════════
-// updateBellCurve — Redraw the bell curve with shading
-// ════════════════════════════════════════════════════════════════════════════
-
-void ProbabilityApp::updateBellCurve() {
-    if (!_chart || !_bellSeries || !_shadeSeries) return;
-    if (_sigma <= 0.0) return;
-
-    // Range: μ ± 4σ
-    double xMin = _mu - 4.0 * _sigma;
-    double xMax = _mu + 4.0 * _sigma;
-    double step = (xMax - xMin) / (CHART_POINTS - 1);
-
-    // Generate PDF values
-    double yValues[CHART_POINTS];
-    for (int i = 0; i < CHART_POINTS; ++i)
-        yValues[i] = numos::stats::normalPdf((xMin + (xMax - xMin) * i / (CHART_POINTS - 1) - _mu) / _sigma) / _sigma;
-
-    // Find max for Y axis scaling (multiply by 1000 for integer precision)
-    double maxY = 0;
-    for (int i = 0; i < CHART_POINTS; ++i) {
-        if (yValues[i] > maxY) maxY = yValues[i];
-    }
-
-    int32_t scale = 1000;
-    lv_chart_set_axis_range(_chart, LV_CHART_AXIS_PRIMARY_Y, 0,
-                            (int32_t)(maxY * scale) + 1);
-
-    // Set bell curve points and shade
-    for (int i = 0; i < CHART_POINTS; ++i) {
-        double x = xMin + i * step;
-        int32_t y = (int32_t)(yValues[i] * scale);
-
-        lv_chart_set_value_by_id(_chart, _bellSeries, i, y);
-
-        // Shade: if x <= _xVal, show the PDF value; otherwise 0
-        if (x <= _xVal) {
-            lv_chart_set_value_by_id(_chart, _shadeSeries, i, y);
-        } else {
-            lv_chart_set_value_by_id(_chart, _shadeSeries, i, 0);
+    if (!_modelOk) return;
+    const Law& l = law();
+    if (_view == View::CALC || _view == View::DETAILS) {
+        for (int i = 0; i < 3; ++i) _boundError[i] = prob::evaluate(l.bound[i], _bound[i]);
+        const int a = interval() ? A : K;
+        if (_boundError[a] == EntryError::NONE && (!interval() || _boundError[B] == EntryError::NONE))
+            _answer = st::probAsk(_model, question(), _bound[a], _bound[B]);
+    } else if (_view == View::INVERSE) {
+        _pError = prob::evaluate(l.p, _p);
+        if (_pError == EntryError::NONE && _p >= 0 && _p <= 1) {
+            switch (static_cast<Tail>(l.tail)) {
+                case Tail::LEFT: _inverse = st::probInverseLeft(_model, _p); break;
+                case Tail::RIGHT: _inverse = st::probInverseRight(_model, _p); break;
+                case Tail::CENTRAL: _inverse = st::probInverseCentral(_model, _p); break;
+            }
         }
     }
-
-    lv_chart_refresh(_chart);
+    if (_view == View::CALC || _view == View::INVERSE)
+        if (extendRange() || !_curveReady) scheduleCurve();
 }
 
-// ════════════════════════════════════════════════════════════════════════════
-// Edit mode
-// ════════════════════════════════════════════════════════════════════════════
-
-void ProbabilityApp::startEdit() {
-    _editing = true;
-    _editLen = 0;
-    _editBuf[0] = '\0';
-
-    double val = 0;
-    switch (_focus) {
-        case Focus::MU:    val = _mu;    break;
-        case Focus::SIGMA: val = _sigma; break;
-        case Focus::X_VAL: val = _xVal;  break;
-    }
-
-    snprintf(_editBuf, sizeof(_editBuf), "%.4g", val);
-    _editLen = strlen(_editBuf);
-
-    // Show edit indicator
-    int idx = static_cast<int>(_focus);
-    if (_paramRows[idx]) {
-        lv_obj_set_style_bg_color(_paramRows[idx], lv_color_hex(COL_EDIT_BG), LV_PART_MAIN);
-    }
-    char display[20];
-    snprintf(display, sizeof(display), ">%s_", _editBuf);
-    if (_paramValues[idx]) lv_label_set_text(_paramValues[idx], display);
+double ProbabilityApp::boundStep() const {
+    if (discrete()) return 1;
+    if (_model.kind == Kind::UNIFORM) return niceStep((_model.par[1] - _model.par[0]) / 20);
+    if (_model.kind == Kind::STUDENT) return 0.1;
+    if (_model.kind == Kind::FISHER)   // the moments may not exist: from the middle 80 %
+        return std::min(0.1, niceStep((st::probInverseRight(_model, 0.1).lo - st::probInverseLeft(_model, 0.1).hi) / 20));
+    return niceStep(st::probMoments(_model).sd / 10);
 }
 
-void ProbabilityApp::finishEdit() {
-    if (!_editing) return;
-    _editing = false;
-
-    double val = atof(_editBuf);
-    switch (_focus) {
-        case Focus::MU:    _mu    = val; break;
-        case Focus::SIGMA: _sigma = (val <= 0.0) ? 0.1 : val; break;
-        case Focus::X_VAL: _xVal  = val; break;
-    }
-
-    updateParamDisplay();
-    updateFocusStyle();
+// The next multiple of the step in that direction, inside the support.
+void ProbabilityApp::moveBound(int direction) {
+    const int which = activeBound();
+    if (_boundError[which] != EntryError::NONE) return;
+    double lo, hi;
+    st::probSupport(_model, lo, hi);
+    const double step = _boundStep, r = _bound[which] / step;
+    double v = (direction > 0 ? std::floor(r + 1e-9) + 1 : std::ceil(r - 1e-9) - 1) * step;
+    if (v < lo) v = lo;   // the ends themselves are allowed: P(X ≤ 0) is a question
+    if (v > hi) v = hi;
+    if (std::fabs(v) > 1e100) return;
+    law().bound[which].setNumber(tidy(v));
+    law().ownBounds = 1;
+    markChanged();
     recompute();
+    refresh();
 }
 
-bool ProbabilityApp::debugCheck(const char* field, double expected, std::string& actual) const {
-    double v = 0.0;
-    if (std::strcmp(field, "mu") == 0) v = _mu;
-    else if (std::strcmp(field, "sigma") == 0) v = _sigma;
-    else if (std::strcmp(field, "x") == 0) v = _xVal;
-    else if (std::strcmp(field, "cdf") == 0) v = numos::stats::normalCdf((_xVal - _mu) / _sigma);
-    else if (std::strcmp(field, "editing") == 0) v = _editing ? 1.0 : 0.0;
-    else { actual = "unknown field"; return false; }
-    char buf[40];
-    snprintf(buf, sizeof(buf), "%.15g", v);
-    actual = buf;
-    // cdf: the screen shows 6 decimals, so half a unit of the last one.
-    const double tol = std::strcmp(field, "cdf") == 0 ? 5e-7 : 1e-9 * std::max(1.0, std::fabs(expected));
-    return std::fabs(v - expected) <= tol;
+void ProbabilityApp::moveProbability(int direction) {
+    if (_pError != EntryError::NONE) return;
+    const double r = _p * 100;
+    const double v = (direction > 0 ? std::floor(r + 1e-9) + 1 : std::ceil(r - 1e-9) - 1) / 100;
+    if (v < 0 || v > 1) return;
+    law().p.setNumber(tidy(v));
+    markChanged();
+    recompute();
+    refresh();
 }
 
-void ProbabilityApp::cancelEdit() {
-    _editing = false;
-    updateParamDisplay();
-    updateFocusStyle();
+// ── Graph ───────────────────────────────────────────────────────────────────
+
+// The part of the axis that holds the distribution: all of a small discrete
+// support, otherwise all but 0.05 % at each end; for the heavy tails of t and F
+// a little less, or the curve would be a needle.
+void ProbabilityApp::prepareRange() {
+    double lo, hi;
+    st::probSupport(_model, lo, hi);
+    const double cut = _model.kind == Kind::FISHER || _model.kind == Kind::STUDENT ? 0.01 : 0.0005;
+    if (_model.kind == Kind::UNIFORM) {
+        const double margin = (hi - lo) * 0.15;
+        _baseLo = lo - margin; _baseHi = hi + margin; _centre = (lo + hi) / 2;
+    } else if (discrete()) {
+        if (!(hi - lo <= 40)) {
+            lo = st::probInverseLeft(_model, cut).hi;
+            hi = std::max(lo + 1, st::probInverseLeft(_model, 1 - cut).hi);
+        }
+        _baseLo = lo; _baseHi = std::max(hi, lo + 1);
+        _centre = std::min(std::max(st::probMoments(_model).mean, _baseLo), _baseHi);
+    } else if (_model.kind == Kind::STUDENT) {
+        _baseHi = std::min(st::probInverseRight(_model, cut).lo, 8.0) * 1.1;
+        _baseLo = -_baseHi; _centre = 0;
+    } else {
+        _baseHi = _model.kind == Kind::NORMAL ? _model.par[0] + 3.8 * _model.par[1] : st::probInverseRight(_model, cut).lo;
+        if (_model.kind == Kind::FISHER) _baseHi = std::min(_baseHi, 12.0);
+        _baseLo = _model.kind == Kind::NORMAL ? _model.par[0] - 3.8 * _model.par[1] : 0;
+        if (_model.kind == Kind::CHI2 || _model.kind == Kind::FISHER) {   // far from 0 when ν is large
+            const double low = st::probInverseLeft(_model, cut).hi;
+            if (low > _baseHi / 4) _baseLo = low;
+        }
+        _centre = _model.kind == Kind::NORMAL ? _model.par[0] : (_baseLo + _baseHi) / 2;
+    }
+    _baseReady = true;
+}
+
+// Widens the axis for a bound a little outside it (up to twice as far from the
+// centre), in quarter steps so that moving a bound does not rescale every time.
+// True when the range changed. Beyond that an arrow marks the bound.
+bool ProbabilityApp::extendRange() {
+    if (!_baseReady) return false;   // the timer prepares both
+    double lo = _baseLo, hi = _baseHi, sLo, sHi;
+    st::probSupport(_model, sLo, sHi);
+    double marks[2];
+    int n = 0;
+    if (_view == View::INVERSE) { marks[n++] = _inverse.lo; marks[n++] = _inverse.hi; }
+    else if (interval()) { marks[n++] = _bound[A]; marks[n++] = _bound[B]; }
+    else marks[n++] = _bound[K];
+    const double up = _baseHi - _centre, down = _centre - _baseLo;
+    for (int i = 0; i < n; ++i) {
+        const double v = marks[i];
+        if (!std::isfinite(v)) continue;
+        if (v > hi && v <= _centre + 2.2 * up && v <= sHi)
+            hi = _centre + up * std::ceil((v - _centre) / up * 4 + 0.2) / 4;
+        if (v < lo && v >= _centre - 2.2 * down && v >= sLo)
+            lo = _centre - down * std::ceil((_centre - v) / down * 4 + 0.2) / 4;
+    }
+    if (discrete()) { lo = std::max(std::floor(lo), sLo); hi = std::min(std::ceil(hi), sHi); if (hi <= lo) hi = lo + 1; }
+    else lo = std::max(lo, _model.kind == Kind::UNIFORM ? lo : sLo);
+    const bool changed = lo != _lo || hi != _hi;
+    _lo = lo;
+    _hi = hi;
+    if (changed) _curveReady = false;
+    return changed;
+}
+
+void ProbabilityApp::scheduleCurve() {
+    if (!_curveTimer) return;
+    lv_timer_reset(_curveTimer);
+    lv_timer_resume(_curveTimer);
+}
+
+// The heights, once per distribution and range: at most 300 evaluations.
+void ProbabilityApp::computeCurve() {
+    if (!_baseReady) prepareRange();
+    extendRange();
+    if (_curveReady) return;
+    const double span = _hi - _lo;
+    _bars = discrete() && span < GRAPH_W / 3;
+    _samples = _bars ? static_cast<int>(span) + 1 : GRAPH_W / 2;
+    static float value[GRAPH_W];   // one app instance: not on the 8 KB LVGL stack
+    double top = 0;
+    for (int i = 0; i < _samples; ++i) {
+        double x = _bars ? _lo + i : _lo + span * i / (_samples - 1);
+        if (discrete()) x = std::round(x);
+        double y = st::probMass(_model, x);
+        if (std::isinf(y)) y = st::probMass(_model, _lo + span * 0.25 / _samples);
+        value[i] = static_cast<float>(std::min(y, 1e30));
+    }
+    // A density without a finite top (χ² with ν = 1) is cut at its value 2 % in.
+    const bool unbounded = !discrete() && std::isinf(st::probMass(_model, _lo));
+    for (int i = unbounded ? 3 : 0; i < _samples; ++i) top = std::max(top, static_cast<double>(value[i]));
+    if (!(top > 0)) top = 1;
+    const int H = GRAPH_AXIS - GRAPH_TOP;
+    for (int i = 0; i < _samples; ++i)
+        _height[i] = static_cast<uint8_t>(std::lround(std::min(1.0, value[i] / top) * H));
+    _curveReady = true;
+}
+
+// ── Table ───────────────────────────────────────────────────────────────────
+
+void ProbabilityApp::prepareTable() {
+    if (_tableReady) return;
+    double lo, hi;
+    st::probSupport(_model, lo, hi);
+    st::ProbMoments m = st::probMoments(_model);
+    double c = m.mean;
+    if (_model.kind == Kind::STUDENT) c = 0;
+    if (_model.kind == Kind::FISHER) c = 1;
+    _origin = 0;
+    _step = discrete() ? 1 : _model.kind == Kind::STUDENT || (_model.kind == Kind::FISHER && _boundStep == 0.1) ? 0.25
+            : _model.kind == Kind::FISHER ? 2 * _boundStep
+            : _model.kind == Kind::UNIFORM ? niceStep((hi - lo) / 10) : niceStep(m.sd / 3);
+    if (_model.kind == Kind::NORMAL || _model.kind == Kind::UNIFORM) _origin = _model.kind == Kind::NORMAL ? _model.par[0] : lo;
+    auto index = [&](double v) { return static_cast<int32_t>(std::min(std::max(v, -1e9), 1e9)); };
+    _first = index(std::ceil((lo - _origin) / _step - 1e-9));
+    _last = index(std::floor((hi - _origin) / _step + 1e-9));
+    _sel = std::min(std::max(index(std::floor((c - _origin) / _step)), _first), _last);
+    _top = _sel;
+    _tableReady = true;
+    for (TableRow& r : _rows) r.valid = false;
+    moveTable(0);
+}
+
+// Keeps the selection three rows from the edges where it can.
+void ProbabilityApp::moveTable(int32_t rows) {
+    const int64_t want = static_cast<int64_t>(_sel) + rows;
+    _sel = static_cast<int32_t>(std::min<int64_t>(std::max<int64_t>(want, _first), _last));
+    if (_sel - 2 < _top) _top = _sel - 2;
+    if (_sel + 2 > _top + TABLE_ROWS - 1) _top = _sel + 2 - (TABLE_ROWS - 1);
+    if (_top + TABLE_ROWS - 1 > _last) _top = _last - (TABLE_ROWS - 1);
+    if (_top < _first) _top = _first;
+    fillRows();
+}
+
+// Computes only the rows that were not on screen already.
+void ProbabilityApp::fillRows() {
+    TableRow next[TABLE_ROWS];
+    for (int i = 0; i < TABLE_ROWS; ++i) {
+        next[i] = {0, 0, 0, false};
+        const int64_t at = static_cast<int64_t>(_top) + i;
+        if (at > _last) continue;
+        const double x = tidy(_origin + at * _step);
+        for (const TableRow& r : _rows) if (r.valid && r.x == x) next[i] = r;
+        if (!next[i].valid) next[i] = {x, st::probMass(_model, x), st::probLower(_model, x), true};
+    }
+    std::copy(next, next + TABLE_ROWS, _rows);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// handleKey — Main key handler
+// Views
+// ════════════════════════════════════════════════════════════════════════════
+
+void ProbabilityApp::show(View v) {
+    _view = v;
+    if (v == View::LIST) _statusBar.setTitle(sui::spanish() ? "Probabilidad" : "Probability");
+    sui::setHidden(_ask.obj(), v != View::CALC && v != View::INVERSE);
+    if (v == View::DETAILS) recompute();
+    else if (v == View::TABLE) prepareTable();
+    else if (v == View::CALC || v == View::INVERSE) { buildQuestion(); recompute(); }
+    if (v == View::DETAILS && _page == 1) buildFormula();
+    for (auto& c : _formula) sui::setHidden(c.obj(), v != View::DETAILS || _page != 1);
+    refresh();
+}
+
+void ProbabilityApp::refresh() {
+    if (!_screen) return;
+    if (_view != View::LIST) {   // the title may not reach the clock
+        const std::string title = modelTitle();
+        _statusBar.setTitle(_modelOk && sui::textWidth(title.c_str(), face(12)) <= TITLE_W ? title.c_str() : lawName(_kind));
+    }
+    if (_view == View::CALC || _view == View::INVERSE) refreshQuestion();
+    lv_label_set_text(_footer, hint());
+    lv_obj_invalidate(_panel);
+    if (_menuOpen) lv_obj_invalidate(_overlay);
+}
+
+const char* ProbabilityApp::hint() const {
+    if (_menuOpen) return tr(S_F_MENU);
+    if (_typing) return tr(S_F_TYPING);
+    switch (_view) {
+        case View::LIST: return tr(S_F_LIST);
+        case View::PARAMS: return tr(_row + 1 == st::probParams(static_cast<Kind>(_kind)) ? S_F_PARAMS_LAST : S_F_PARAMS);
+        case View::CALC: return tr(interval() ? S_F_CALC_TWO : S_F_CALC);
+        case View::INVERSE: return tr(S_F_INVERSE);
+        case View::TABLE: return tr(S_F_TABLE);
+        case View::DETAILS: return tr(S_F_DETAILS);
+    }
+    return "";
+}
+
+// The question as in a textbook. Only its shape is built here; the numbers are
+// written into the existing nodes by refreshQuestion().
+void ProbabilityApp::buildQuestion() {
+    detach(_ask);
+    _askNumber[0] = _askNumber[1] = nullptr;
+    auto number = [&](int slot) {
+        auto n = makeNumber("0");
+        _askNumber[slot] = static_cast<NodeNumber*>(n.get());
+        return n;
+    };
+    auto inside = makeRow();
+    auto add = [&](NodePtr n) { rowOf(inside)->appendChild(std::move(n)); };
+    _askNode = makeRow();
+    rowOf(_askNode)->appendChild(makeVariable('P'));
+    const bool inverse = _view == View::INVERSE;
+    const Tail tail = static_cast<Tail>(law().tail);
+    const char unknown = discrete() ? 'k' : 'x';
+    if (inverse && tail == Tail::CENTRAL) {
+        add(makeVariable('a')); add(makeRelation(OpKind::Le)); add(makeVariable('X')); add(makeRelation(OpKind::Le)); add(makeVariable('b'));
+    } else if (inverse) {
+        add(makeVariable('X')); add(makeRelation(tail == Tail::LEFT ? OpKind::Le : OpKind::Ge)); add(makeVariable(unknown));
+    } else if (interval()) {
+        const OpKind op = question() == Q::BETWEEN ? OpKind::Le : OpKind::Lt;
+        add(number(0)); add(makeRelation(op)); add(makeVariable('X')); add(makeRelation(op)); add(number(1));
+    } else {
+        const Q q = question();
+        add(makeVariable('X'));
+        add(makeRelation(q == Q::LE ? OpKind::Le : q == Q::LT ? OpKind::Lt : q == Q::GE ? OpKind::Ge : q == Q::GT ? OpKind::Gt : OpKind::Eq));
+        add(number(0));
+    }
+    rowOf(_askNode)->appendChild(makeParen(std::move(inside)));
+    if (inverse) {
+        rowOf(_askNode)->appendChild(makeRelation(OpKind::Eq));
+        rowOf(_askNode)->appendChild(number(0));
+    }
+    _ask.setExpression(rowOf(_askNode), nullptr);
+}
+
+void ProbabilityApp::refreshQuestion() {
+    if (!_askNode) return;
+    const Law& l = law();
+    const bool inverse = _view == View::INVERSE, two = !inverse && interval();
+    const int active = two ? _end : 0;
+    for (int i = 0; i < (two ? 2 : 1); ++i) {
+        const Entry& e = inverse ? l.p : l.bound[two ? (i ? B : A) : K];
+        char text[prob::DISPLAY_CAP];
+        prob::display(e, text);
+        if (!_askNumber[i]) continue;
+        // Long numbers are shortened once typed; while typing every key shows.
+        double v;
+        if (!(_typing && i == active) && e.len > 12 && prob::evaluate(e, v) == EntryError::NONE)
+            _askNumber[i]->setValue(plain(v, 8));
+        else _askNumber[i]->setValue(e.len ? text : " ");
+    }
+    _ask.setHighlightNode(_askNumber[active], lv_color_hex(_typing ? 0x000000 : ACCENT_DARK));
+    MathCanvas::HighlightBox box;
+    box.enabled = true;
+    box.fill = lv_color_hex(_typing ? 0xFFFFFF : FOCUS_FILL);
+    box.border = lv_color_hex(ACCENT);
+    box.borderWidth = _typing ? 2 : 0;
+    box.minWidth = 14;
+    box.caret = _typing;
+    _ask.setHighlightBox(box);
+    fitCanvas(_ask, _askNode.get());
+    _ask.invalidate();
+}
+
+void ProbabilityApp::openLaw(int kind) {
+    if (kind != _kind) { _row = 0; _end = 0; _page = 0; markChanged(); }
+    _kind = kind;
+    readModel();
+    show(View::PARAMS);
+}
+
+// Calculate, Inverse, Table and Details need valid parameters; otherwise the
+// field with the problem is shown instead.
+bool ProbabilityApp::openTab(View v) {
+    if (_typing && !stopTyping(true)) return false;
+    if (!_modelOk) {
+        for (int i = st::probParams(static_cast<Kind>(_kind)) - 1; i >= 0; --i)
+            if (_parError[i] != EntryError::NONE || _check.param == i) _row = i;
+        show(View::PARAMS);
+        return false;
+    }
+    if (v == View::DETAILS && _view != v) _page = 0;
+    show(v);
+    return true;
+}
+
+bool ProbabilityApp::navigateBack() {
+    if (!_screen) return false;
+    if (_menuOpen) { _menuOpen = false; sui::setHidden(_overlay, true); show(_view); return true; }
+    if (_typing) { stopTyping(false); return true; }
+    switch (_view) {
+        case View::LIST: return false;
+        case View::PARAMS: show(View::LIST); return true;
+        case View::CALC: show(View::PARAMS); return true;
+        case View::INVERSE: case View::TABLE: case View::DETAILS: show(View::CALC); return true;
+    }
+    return false;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Typing
+// ════════════════════════════════════════════════════════════════════════════
+
+void ProbabilityApp::startTyping(bool keep) {
+    Entry& e = activeEntry();
+    _backup = e;
+    if (!keep) e.clear();
+    _typing = true;
+}
+
+// Every key is live: the field already holds what is on screen, so nothing is
+// lost by leaving it. An unfinished text only stops EXE; BACK puts the previous
+// value back in its place.
+bool ProbabilityApp::stopTyping(bool accept) {
+    if (!_typing) return true;
+    Entry& e = activeEntry();
+    double v = 0;
+    const bool good = prob::evaluate(e, v) == EntryError::NONE;
+    if (_view == View::TABLE) {
+        _typing = false;
+        if (good) {
+            double lo, hi;
+            st::probSupport(_model, lo, hi);
+            if (discrete()) v = std::round(v);
+            v = std::min(std::max(v, lo), hi);
+            if (!discrete()) {   // the grid now passes through the typed value
+                _origin = v;
+                auto index = [&](double x) { return static_cast<int32_t>(std::min(std::max(x, -1e9), 1e9)); };
+                _first = index(std::ceil((lo - _origin) / _step - 1e-9));
+                _last = index(std::floor((hi - _origin) / _step + 1e-9));
+                _sel = 0;
+            } else _sel = static_cast<int32_t>(std::min(v, 2e9));
+            _top = _sel - 2;
+            moveTable(0);
+        }
+        _goto.clear();
+        refresh();
+        return true;
+    }
+    if (!good && accept && _view != View::PARAMS) return false;   // finish it first
+    // A wrong parameter stays, with its error beside it; an emptied one comes back.
+    if (!good && (_view != View::PARAMS || (!accept && e.len == 0))) e = _backup;
+    _typing = false;
+    entryChanged();
+    return true;
+}
+
+// After any change to the active field: numbers first, then the screen.
+void ProbabilityApp::entryChanged() {
+    if (_view == View::PARAMS) readModel();
+    else if (_view == View::CALC) { if (!(activeEntry() == _backup)) law().ownBounds = 1; recompute(); }
+    else if (_view == View::INVERSE) recompute();
+    if (_view != View::TABLE) markChanged();
+    refresh();
+}
+
+// Digits, operators, DEL and AC go to the active field.
+bool ProbabilityApp::typeKey(const KeyEvent& ev) {
+    char c = 0;
+    const int digit = keyCodeDigitValue(ev.code);
+    if (digit >= 0) c = static_cast<char>('0' + digit);
+    else if (static_cast<SemanticId>(ev.semanticId) == SemanticId::percent) c = '%';
+    else switch (ev.code) {
+        case KeyCode::DOT: c = '.'; break;
+        case KeyCode::EXP: c = 'E'; break;
+        case KeyCode::ADD: c = '+'; break;
+        case KeyCode::SUB: case KeyCode::NEG: case KeyCode::NEGATE: c = '-'; break;
+        case KeyCode::MUL: c = '*'; break;
+        case KeyCode::DIV: case KeyCode::DIVIDE: case KeyCode::FRAC: c = '/'; break;
+        case KeyCode::POW: c = '^'; break;
+        case KeyCode::SQUARE: c = 's'; break;
+        case KeyCode::LPAREN: c = '('; break;
+        case KeyCode::RPAREN: c = ')'; break;
+        case KeyCode::SQRT: c = 'q'; break;
+        case KeyCode::LN: c = 'n'; break;
+        case KeyCode::LOG: c = 'g'; break;
+        case KeyCode::CONST_PI: c = 'p'; break;
+        case KeyCode::CONST_E: c = 'e'; break;
+        case KeyCode::DEL: case KeyCode::AC: break;
+        default: return false;
+    }
+    if (c && !pressed(ev)) return true;
+    if (!c && _view == View::TABLE && !_typing) return true;   // nothing to erase
+    if (!_typing) startTyping(!c && ev.code == KeyCode::DEL);
+    Entry& e = activeEntry();
+    if (c) e.add(c);
+    else if (ev.code == KeyCode::DEL) e.erase();
+    else e.clear();
+    entryChanged();
+    return true;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Keys
 // ════════════════════════════════════════════════════════════════════════════
 
 void ProbabilityApp::handleKey(const KeyEvent& ev) {
-    if (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT) return;
-
-    if (_editing) {
-        // Explicit digit map — the KeyCode enum is not ordered 0-9, so a range
-        // test (`code >= NUM_0 && code <= NUM_9`) is always false (KeyCodes.h).
-        int digit = keyCodeDigitValue(ev.code);
-        if (digit >= 0 && _editLen < 14) {
-            _editBuf[_editLen++] = static_cast<char>('0' + digit);
-            _editBuf[_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            int idx = static_cast<int>(_focus);
-            if (_paramValues[idx]) lv_label_set_text(_paramValues[idx], display);
-            return;
+    if (!_screen || (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT)) return;
+    if (_menuOpen) { keyMenu(ev); return; }
+    if (_view != View::LIST && pressed(ev)) {
+        switch (ev.code) {
+            case KeyCode::F1: openTab(View::CALC); return;
+            case KeyCode::F2: openTab(View::INVERSE); return;
+            case KeyCode::F3: openTab(View::TABLE); return;
+            case KeyCode::F4: openTab(View::DETAILS); return;
+            case KeyCode::TOOLBOX:
+                if (_typing && !stopTyping(true)) return;
+                _menuOpen = true;
+                _menuRow = 0;
+                sui::setHidden(_overlay, false);
+                sui::setHidden(_ask.obj(), true);
+                for (auto& c : _formula) sui::setHidden(c.obj(), true);
+                refresh();
+                return;
+            default: break;
         }
-        if (ev.code == KeyCode::DOT && _editLen < 14) {
-            _editBuf[_editLen++] = '.';
-            _editBuf[_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            int idx = static_cast<int>(_focus);
-            if (_paramValues[idx]) lv_label_set_text(_paramValues[idx], display);
-            return;
-        }
-        if (ev.code == KeyCode::SUB && _editLen == 0) {
-            _editBuf[_editLen++] = '-';
-            _editBuf[_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            int idx = static_cast<int>(_focus);
-            if (_paramValues[idx]) lv_label_set_text(_paramValues[idx], display);
-            return;
-        }
-        if (ev.code == KeyCode::DEL && _editLen > 0) {
-            _editBuf[--_editLen] = '\0';
-            char display[20];
-            snprintf(display, sizeof(display), ">%s_", _editBuf);
-            int idx = static_cast<int>(_focus);
-            if (_paramValues[idx]) lv_label_set_text(_paramValues[idx], display);
-            return;
-        }
-        if (ev.code == KeyCode::ENTER) {
-            finishEdit();
-            return;
-        }
-        if (ev.code == KeyCode::AC) {
-            cancelEdit();
-            return;
-        }
-        return;
     }
-
-    // Navigation mode
-    switch (ev.code) {
-        case KeyCode::UP: {
-            int f = static_cast<int>(_focus);
-            if (f > 0) {
-                _focus = static_cast<Focus>(f - 1);
-                updateFocusStyle();
-            }
-            break;
-        }
-        case KeyCode::DOWN: {
-            int f = static_cast<int>(_focus);
-            if (f < NUM_FIELDS - 1) {
-                _focus = static_cast<Focus>(f + 1);
-                updateFocusStyle();
-            }
-            break;
-        }
-        case KeyCode::ENTER:
-            startEdit();
-            break;
-        case KeyCode::LEFT:
-            // Quick decrement
-            switch (_focus) {
-                case Focus::MU:    _mu    -= 0.5; break;
-                case Focus::SIGMA: _sigma  = (_sigma > 0.5) ? _sigma - 0.5 : 0.1; break;
-                case Focus::X_VAL: _xVal  -= 0.5; break;
-            }
-            updateParamDisplay();
-            recompute();
-            break;
-        case KeyCode::RIGHT:
-            // Quick increment
-            switch (_focus) {
-                case Focus::MU:    _mu    += 0.5; break;
-                case Focus::SIGMA: _sigma += 0.5; break;
-                case Focus::X_VAL: _xVal  += 0.5; break;
-            }
-            updateParamDisplay();
-            recompute();
-            break;
-        default:
-            // Direct digit input starts a NEW value: the digit replaces the
-            // field (σ = 1, typing 1 5 gives 15, not 115). EXE still edits
-            // the current value.
-            if (keyCodeDigitValue(ev.code) >= 0) {
-                startEdit();
-                _editLen = 0;
-                _editBuf[0] = '\0';
-                handleKey(ev);  // Re-process the digit
+    switch (_view) {
+        case View::LIST: keyList(ev); break;
+        case View::PARAMS: keyParams(ev); break;
+        case View::CALC: keyCalc(ev); break;
+        case View::INVERSE: keyInverse(ev); break;
+        case View::TABLE: keyTable(ev); break;
+        case View::DETAILS:
+            if ((ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) && _page != (ev.code == KeyCode::DOWN)) {
+                _page = ev.code == KeyCode::DOWN;
+                show(View::DETAILS);
             }
             break;
     }
 }
 
+// Five discrete distributions on the left, six continuous ones on the right.
+void ProbabilityApp::keyList(const KeyEvent& ev) {
+    constexpr int LEFT = 5;
+    const bool right = _kind >= LEFT;
+    int row = right ? _kind - LEFT : _kind;
+    int next = _kind;
+    switch (ev.code) {
+        case KeyCode::UP: if (row > 0) next = _kind - 1; break;
+        case KeyCode::DOWN: if (row < (right ? KINDS - LEFT : LEFT) - 1) next = _kind + 1; break;
+        case KeyCode::LEFT: if (right) next = std::min(row, LEFT - 1); break;
+        case KeyCode::RIGHT: if (!right) next = LEFT + row; break;
+        case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) openLaw(_kind); return;
+        default: return;
+    }
+    if (next == _kind) return;
+    _kind = next;
+    _row = _end = _page = 0;
+    markChanged();
+    refresh();
+}
+
+void ProbabilityApp::keyParams(const KeyEvent& ev) {
+    const int count = st::probParams(static_cast<Kind>(_kind));
+    if (ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) {
+        const int next = _row + (ev.code == KeyCode::DOWN ? 1 : -1);
+        if (_typing) stopTyping(true);
+        if (next < 0 || next >= count) return;
+        _row = next;
+        refresh();
+        return;
+    }
+    if (sui::isExe(ev)) {
+        if (!pressed(ev)) return;
+        if (_typing) stopTyping(true);
+        if (_parError[_row] != EntryError::NONE || (!_modelOk && _check.param == _row)) return;   // the error is beside it
+        if (_row + 1 < count) { ++_row; refresh(); }
+        else openTab(View::CALC);
+        return;
+    }
+    typeKey(ev);
+}
+
+// < ≤ = ≥ > pick the question directly.
+bool ProbabilityApp::chooseQuestion(const KeyEvent& ev) {
+    Q q;
+    const auto id = static_cast<SemanticId>(ev.semanticId);
+    if (id == SemanticId::less_equal) q = Q::LE;
+    else if (id == SemanticId::greater_equal) q = Q::GE;
+    else if (ev.code == KeyCode::LESS) q = discrete() ? Q::LT : Q::LE;
+    else if (ev.code == KeyCode::GREATER) q = discrete() ? Q::GT : Q::GE;
+    else if (ev.code == KeyCode::EQUAL) q = Q::EQUAL;
+    else return false;
+    if (_typing && !stopTyping(true)) return true;
+    const Q* list = discrete() ? DISCRETE_QUESTIONS : CONTINUOUS_QUESTIONS;
+    for (int i = 0; i < (discrete() ? DISCRETE_COUNT : CONTINUOUS_COUNT); ++i) if (list[i] == q) law().question = i;
+    _end = 0;
+    markChanged();
+    show(View::CALC);
+    return true;
+}
+
+void ProbabilityApp::keyCalc(const KeyEvent& ev) {
+    if (chooseQuestion(ev)) return;
+    switch (ev.code) {
+        case KeyCode::LEFT: case KeyCode::RIGHT: {
+            if (_typing && !stopTyping(true)) return;
+            const int n = discrete() ? DISCRETE_COUNT : CONTINUOUS_COUNT;
+            law().question = static_cast<uint8_t>((law().question + (ev.code == KeyCode::RIGHT ? 1 : n - 1)) % n);
+            _end = 0;
+            markChanged();
+            show(View::CALC);
+            return;
+        }
+        case KeyCode::UP: case KeyCode::DOWN:
+            if (_typing && !stopTyping(true)) return;
+            moveBound(ev.code == KeyCode::UP ? 1 : -1);
+            return;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (!pressed(ev) || (_typing && !stopTyping(true))) return;
+            if (interval()) { _end = !_end; refresh(); }
+            return;
+        default: typeKey(ev);
+    }
+}
+
+void ProbabilityApp::keyInverse(const KeyEvent& ev) {
+    switch (ev.code) {
+        case KeyCode::LEFT: case KeyCode::RIGHT:
+            if (_typing && !stopTyping(true)) return;
+            law().tail = static_cast<uint8_t>((law().tail + (ev.code == KeyCode::RIGHT ? 1 : 2)) % 3);
+            markChanged();
+            show(View::INVERSE);
+            return;
+        case KeyCode::UP: case KeyCode::DOWN:
+            if (_typing && !stopTyping(true)) return;
+            moveProbability(ev.code == KeyCode::UP ? 1 : -1);
+            return;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (pressed(ev)) stopTyping(true);
+            return;
+        default: typeKey(ev);
+    }
+}
+
+void ProbabilityApp::keyTable(const KeyEvent& ev) {
+    int32_t by = 0;
+    switch (ev.code) {
+        case KeyCode::UP: by = -1; break;
+        case KeyCode::DOWN: by = 1; break;
+        case KeyCode::LEFT: by = -(TABLE_ROWS - 1); break;
+        case KeyCode::RIGHT: by = TABLE_ROWS - 1; break;
+        case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) stopTyping(true); return;
+        default: typeKey(ev); return;
+    }
+    if (_typing) stopTyping(true);
+    moveTable(by);
+    refresh();
+}
+
+// ── Tools menu ──────────────────────────────────────────────────────────────
+
+int ProbabilityApp::menuItems(MenuItem* out) const {
+    int n = 0;
+    if (_view != View::CALC) out[n++] = MenuItem::CALC;
+    if (_view != View::INVERSE) out[n++] = MenuItem::INVERSE;
+    if (_view != View::TABLE) out[n++] = MenuItem::TABLE;
+    if (_view != View::DETAILS) out[n++] = MenuItem::DETAILS;
+    if (_view != View::PARAMS) out[n++] = MenuItem::PARAMS;
+    out[n++] = MenuItem::LIST;
+    return n;
+}
+
+void ProbabilityApp::keyMenu(const KeyEvent& ev) {
+    MenuItem items[MAX_MENU];
+    const int n = menuItems(items);
+    switch (ev.code) {
+        case KeyCode::UP: if (_menuRow > 0) --_menuRow; break;
+        case KeyCode::DOWN: if (_menuRow < n - 1) ++_menuRow; break;
+        case KeyCode::TOOLBOX: if (pressed(ev)) navigateBack(); return;
+        case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) menuActivate(items[_menuRow]); return;
+        default: return;
+    }
+    lv_obj_invalidate(_overlay);
+}
+
+void ProbabilityApp::menuActivate(MenuItem item) {
+    _menuOpen = false;
+    sui::setHidden(_overlay, true);
+    switch (item) {
+        case MenuItem::PARAMS: show(View::PARAMS); break;
+        case MenuItem::CALC: openTab(View::CALC); break;
+        case MenuItem::INVERSE: openTab(View::INVERSE); break;
+        case MenuItem::TABLE: openTab(View::TABLE); break;
+        case MenuItem::DETAILS: openTab(View::DETAILS); break;
+        case MenuItem::LIST: show(View::LIST); break;
+    }
+}

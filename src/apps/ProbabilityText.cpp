@@ -1,0 +1,128 @@
+/*
+ * NeoCalculator - NumOS
+ * Copyright (C) 2026 Juan Ramon
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
+// ProbabilityText.cpp — see ProbabilityText.h. Kinds follow stats::ProbKind.
+
+#include "ProbabilityText.h"
+#include "StatisticsUi.h"
+
+namespace numos::probui {
+
+namespace {
+struct Text { const char* en; const char* es; };
+
+const Text TEXTS[S_COUNT] = {
+    {"Discrete", "Discretas"},
+    {"Continuous", "Continuas"},
+    {"Calculate", "Calcular"},
+    {"Inverse", "Inversa"},
+    {"Table", "Tabla"},
+    {"Details", "Detalles"},
+    {"↑↓←→ Choose   EXE Open   BACK Home", "↑↓←→ Elegir   EXE Abrir   BACK Inicio"},
+    {"0–9 Type   ↑↓ Field   EXE Next   BACK Distributions", "0–9 Escribir   ↑↓ Campo   EXE Seguir   BACK Lista"},
+    {"0–9 Type   ↑↓ Field   EXE Calculate   BACK Distributions", "0–9 Escribir   ↑↓ Campo   EXE Calcular   BACK Lista"},
+    {"EXE Accept   DEL Erase   AC Clear   BACK Stop typing", "EXE Aceptar   DEL Borrar   AC Vaciar   BACK Terminar"},
+    {"↑↓ Move   ←→ Question   0–9 Type   TOOLS Menu", "↑↓ Mover   ←→ Pregunta   0–9 Escribir   TOOLS Menú"},
+    {"↑↓ Move   EXE Other bound   ←→ Question   TOOLS Menu", "↑↓ Mover   EXE Otro límite   ←→ Pregunta   TOOLS Menú"},
+    {"0–9 Type   ↑↓ Move   ←→ Tail   TOOLS Menu", "0–9 Escribir   ↑↓ Mover   ←→ Cola   TOOLS Menú"},
+    {"↑↓ Row   ←→ Page   0–9 Go to a value   TOOLS Menu", "↑↓ Fila   ←→ Página   0–9 Ir a un valor   TOOLS Menú"},
+    {"↑↓ Numbers / Formula   TOOLS Menu   BACK Calculate", "↑↓ Datos / Fórmula   TOOLS Menú   BACK Calcular"},
+    {"↑↓ Choose   EXE Open   BACK Close", "↑↓ Elegir   EXE Abrir   BACK Cerrar"},
+    {"Type a value", "Escribe un valor"},
+    {"The expression is not finished", "La expresión está sin terminar"},
+    {"Not defined (such as a division by 0)", "No está definido (como dividir entre 0)"},
+    {"It must be a whole number", "Debe ser un número entero"},
+    {"It must be from %s to %s", "Debe estar entre %s y %s"},
+    {"It must be greater than 0", "Debe ser mayor que 0"},
+    {"With p = 0 the success never comes", "Con p = 0 el éxito no llega nunca"},
+    {"K cannot be greater than N", "K no puede ser mayor que N"},
+    {"n cannot be greater than N", "n no puede ser mayor que N"},
+    {"b must be greater than a", "b debe ser mayor que a"},
+    {"Too small next to the other value", "Demasiado pequeño frente al otro valor"},
+    {"Too far from 1 to compute with", "Demasiado lejos de 1 para calcular"},
+    {"same as %s", "igual que %s"},
+    {"A single exact value has probability 0.", "Un único valor exacto tiene probabilidad 0."},
+    {"f(%s) = %s   density, not a probability", "f(%s) = %s   densidad, no una probabilidad"},
+    {"The first bound is above the second: nothing in between", "El primer límite supera al segundo: no hay nada en medio"},
+    {"Finish typing the bound", "Termina de escribir el límite"},
+    {"The smallest k with P(X ≤ k) at least %s", "El menor k con P(X ≤ k) de al menos %s"},
+    {"The smallest k with P(X ≥ k) at most %s", "El menor k con P(X ≥ k) de como mucho %s"},
+    {"At most %s is left on each side", "Queda como mucho %s a cada lado"},
+    {"No finite value: X has no limit on that side", "Ningún valor finito: X no tiene límite por ese lado"},
+    {"Mean", "Media"},
+    {"Variance", "Varianza"},
+    {"Standard deviation", "Desviación típica"},
+    {"X can be", "X puede ser"},
+    {"z of %s", "z de %s"},
+    {"undefined: it needs %s", "no definida: necesita %s"},
+    {"In general", "En general"},
+    {"With these values", "Con estos valores"},
+    {"…", "…"},
+    {"density", "densidad"},
+    {"Tools", "Herramientas"},
+    {"Parameters", "Parámetros"},
+    {"Distributions", "Distribuciones"},
+};
+
+const Text NAMES[11] = {
+    {"Binomial", "Binomial"}, {"Geometric", "Geométrica"}, {"Hypergeometric", "Hipergeométrica"}, {"Poisson", "Poisson"},
+    {"Negative binomial", "Binomial negativa"}, {"Uniform", "Uniforme"}, {"Exponential", "Exponencial"}, {"Normal", "Normal"},
+    {"Student t", "t de Student"}, {"Chi-squared", "Ji cuadrado"}, {"Fisher F", "F de Fisher"}};
+
+const Text P_SUCCESS = {"probability of success", "probabilidad de éxito"};
+const Text DF = {"degrees of freedom", "grados de libertad"};
+const Text MEANINGS[11][3] = {
+    {{"number of trials", "número de ensayos"}, P_SUCCESS, {}},
+    {P_SUCCESS, {}, {}},
+    {{"population size", "tamaño de la población"}, {"successes in it", "éxitos en ella"}, {"number drawn", "número de extraídos"}},
+    {{"mean number of events", "media de sucesos"}, {}, {}},
+    {{"successes needed", "éxitos necesarios"}, P_SUCCESS, {}},
+    {{"lower end", "extremo inferior"}, {"upper end", "extremo superior"}, {}},
+    {{"rate (events per unit)", "sucesos por unidad"}, {}, {}},
+    {{"mean", "media"}, {"standard deviation", "desviación típica"}, {}},
+    {DF, {}, {}},
+    {DF, {}, {}},
+    {{"numerator df", "gl del numerador"}, {"denominator df", "gl del denominador"}, {}}};
+
+const Text CONVENTIONS[11] = {
+    {"X is the number of successes in n independent trials.", "X es el número de éxitos en n ensayos independientes."},
+    {"X is the trial of the first success: X ≥ 1.", "X es el ensayo del primer éxito: X ≥ 1."},
+    {"X is the number of successes among the n drawn without replacement.",
+     "X es el número de éxitos entre los n extraídos sin reposición."},
+    {"X is the number of events; λ is its mean.", "X es el número de sucesos; λ es su media."},
+    {"X is the trial of the r-th success: X ≥ r.", "X es el ensayo del éxito número r: X ≥ r."},
+    {"Every value from a to b is equally likely.", "Todos los valores de a hasta b son igual de probables."},
+    {"λ is the rate, not the mean: the mean is 1/λ.", "λ es la tasa, no la media: la media es 1/λ."},
+    {"σ is the standard deviation, not the variance.", "σ es la desviación típica, no la varianza."},
+    {"Symmetric about 0; close to N(0, 1) for a large ν.", "Simétrica respecto a 0; parecida a N(0, 1) si ν es grande."},
+    {"The sum of ν squared N(0, 1) values; X is never negative.", "Suma de ν valores N(0, 1) al cuadrado; X nunca es negativa."},
+    {"A ratio of two variances; X is never negative.", "Cociente de dos varianzas; X nunca es negativa."}};
+
+const char* pick(const Text& t) { return numos::statsui::spanish() ? t.es : t.en; }
+}  // namespace
+
+const char* tr(Str s) { return pick(TEXTS[s]); }
+const char* lawName(int kind) { return pick(NAMES[kind]); }
+const char* paramMeaning(int kind, int index) { return pick(MEANINGS[kind][index]); }
+const char* lawConvention(int kind) { return pick(CONVENTIONS[kind]); }
+
+const char* const PARAM_SYMBOL[11][3] = {{"n", "p", ""}, {"p", "", ""}, {"N", "K", "n"}, {"λ", "", ""}, {"r", "p", ""},
+                                         {"a", "b", ""}, {"λ", "", ""}, {"μ", "σ", ""}, {"ν", "", ""}, {"ν", "", ""},
+                                         {"d₁", "d₂", ""}};
+const char* const LAW_NOTATION[11] = {"B(n, p)", "G(p)", "H(N, K, n)", "Po(λ)", "NB(r, p)", "U(a, b)", "Exp(λ)", "N(μ, σ)",
+                                      "t(ν)", "χ²(ν)", "F(d₁, d₂)"};
+const char* const LAW_PREFIX[11] = {"B", "G", "H", "Po", "NB", "U", "Exp", "N", "t", "χ²", "F"};
+
+}  // namespace numos::probui

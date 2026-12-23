@@ -1,16 +1,14 @@
 # probability_smoke.numos — open the Probability app, screenshot, and ASSERT it is active.
 #
 # Phase 6A smoke test. ProbabilityApp is LVGL-native and emulator-safe: it pulls
-# only lvgl + ui::StatusBar + input/KeyCodes + KeyboardManager + a pure <cmath>
-# ProbEngine (no Giac/CAS, no LittleFS/Preferences, no heap_caps/PSRAM, no
-# sensors/WiFi). This script opens it through the emulator-only `open_app` command
+# only lvgl + the math renderer + the pure <cmath> distributions of
+# src/math/stats (no Giac/CAS, no sensors/WiFi). This script opens it through the emulator-only `open_app` command
 # (added in Phase 5A: it calls the SAME NativeHal launchApp() the launcher uses, so
 # it is deterministic and does not depend on fragile grid navigation), captures a
 # screenshot, and asserts the active app is "Probability".
 #
-# The app opens with default normal-distribution parameters mu=0, sigma=1, x=0
-# (sigma=1 != 0, so the bell-curve PDF/CDF compute has no division-by-zero). As
-# with every emulator screen, the only volatile region across runs is the StatusBar
+# The app opens on the list of distributions, with the last one used selected
+# (Normal at first). scripts/test-probability-revamp.py covers the rest. As with every emulator screen, the only volatile region across runs is the StatusBar
 # clock (HH:MM). This phase makes NO golden claim; the screenshot is a CANDIDATE for
 # human review only.
 #

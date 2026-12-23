@@ -54,10 +54,10 @@ FLOWS = {
     'grapher-hint': GRAPHER + keys('down exe sin x') + 'wait 10\nscreenshot @OUT@/grapher-hint.ppm\n',
     'grapher-add-focus': GRAPHER + keys('down') + 'wait 10\nscreenshot @OUT@/grapher-add-focus.ppm\n',
     'probability-entry': 'wait 200\nopen_app Probability\nwait 60\n'
-        + keys('100 exe') + 'assert_probability mu 100\n'
-        + keys('down 15 exe') + 'assert_probability sigma 15\n'
-        + keys('down 120 exe') + 'wait 30\nassert_probability x 120\n'
-        'assert_probability cdf 0.908788780274132\nassert_probability editing 0\n'
+        + keys('exe 100 exe') + 'assert_probability param 1 100\n'
+        + keys('15 exe') + 'assert_probability param 2 15\n'
+        + keys('120 exe') + 'wait 30\nassert_probability bound k 120\n'
+        'assert_probability result 0.908788780274132\nassert_probability typing none\n'
         'screenshot @OUT@/probability-entry.ppm\n',
     'grapher-circle-cost': GRAPHER + keys('down exe x square + shift x square = 4 exe') + 'wait 30\n'
         'giac_samples_mark\n' + keys('down down exe') + 'wait 150\nassert_giac_samples_max 400\n'

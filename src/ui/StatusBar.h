@@ -70,6 +70,7 @@ public:
 
     /** Establece el título centrado (nombre de la app activa). */
     void setTitle(const char* title);
+    void setTitleFont(const lv_font_t* font);   ///< for a title with symbols the default lacks
     const char* title() const { return _titleLabel ? lv_label_get_text(_titleLabel) : ""; }
 
     /** Nivel de batería visual (0-100). */

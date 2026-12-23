@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Probability app flows on the emulator (PROBABILITY-REVAMP-01).
+
+    python scripts/test-probability-revamp.py --bin <emulator> [--out DIR] [--only TEXT] [--jobs N]
+
+Every flow types through the physical keypad path (SHIFT and ALPHA are presses
+of their own) in its own folder, so nothing saved by one reaches another. `shot`
+takes a screenshot and first checks the layout: no text over another, nothing
+off the panel, no missing glyph, footer and formulas inside their space.
+Reference numbers: scripts/validate-probability.py (mpmath).
+"""
+import argparse, concurrent.futures, os, shutil, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+KIND = {k: i for i, k in enumerate(['binomial', 'geometric', 'hypergeometric', 'poisson', 'negbinomial', 'uniform',
+                                    'exponential', 'normal', 'student', 'chi2', 'fisher'])}
+
+
+class Flow:
+    def __init__(self, name, start=True):
+        self.name, self.lines, self.shots, self.at = name, ['wait 200'], 0, KIND['normal']
+        if start: self.do('open_app Probability', 'wait 60')
+
+    def do(self, *lines): self.lines += lines; return self
+
+    def keys(self, seq):
+        """'120 exe', 'shift+1', '1 / 6': digits one by one, SHIFT as its own key."""
+        names = {'/': 'divide', '-': 'neg', '^': 'pow', '*': 'mul', '.': 'dot', '<': 'less', '>': 'greater', '=': 'equal',
+                 '(': 'lparen', ')': 'rparen'}
+        for token in seq.split():
+            for part in token.split('+') if len(token) > 1 and '+' in token else [token]:
+                if part.replace('.', '').isdigit() and len(part) > 0:
+                    for c in part: self.do('key ' + ('dot' if c == '.' else c))
+                else: self.do('key ' + names.get(part, part))
+        return self
+
+    def check(self, *queries):
+        self.do('wait 2'); return self.do(*('assert_probability ' + q for q in queries))
+
+    def shot(self, name=''):
+        self.shots += 1
+        self.do('wait 12', 'assert_probability layout')
+        return self.do('screenshot %s-%02d%s.ppm' % (self.name, self.shots, '-' + name if name else ''))
+
+    def law(self, kind, *params):
+        """From the list: choose a distribution, type its parameters, open Calculate."""
+        k, at = KIND[kind], self.at
+        if (k >= 5) != (at >= 5):
+            self.keys('right' if k >= 5 else 'left')
+            row = at if at < 5 else at - 5
+            at = 5 + row if k >= 5 else min(row, 4)
+        self.keys(' '.join(['down'] * (k - at) if k > at else ['up'] * (at - k)))
+        self.at = k
+        self.check('kind ' + kind).keys('exe').check('view params')
+        for p in params: self.keys(str(p) + ' exe')
+        return self.check('view calc') if params else self
+
+
+def text(self): return '\n'.join(self.lines) + '\n'
+
+
+FLOWS = []
+
+
+def flow(name, **kw):
+    def wrap(fn):
+        f = Flow(name, **kw); fn(f); FLOWS.append(f); return fn
+    return wrap
+
+
+# Every distribution: the anchors, every question type, inverse, table, details.
+@flow('normal')
+def _(f):
+    f.check('view list', 'kind normal').shot('list')
+    f.law('normal').shot('params').keys('100 exe').check('param 1 100').keys('15').shot('typing').keys('exe').check('view calc', 'title N(100,_15)')
+    f.keys('120').check('typing 120').shot('typing-bound').keys('exe').check('result 0.9087887802741', 'typing none').shot('le')
+    f.keys('up').check('bound k 121').keys('down down').check('bound k 119', 'result 0.897362748167864').keys('right').check('question ge', 'complement 0.897362748167864').shot('ge')
+    f.keys('right').check('question between', 'end a').keys('90 exe').check('end b', 'bound a 90').keys('110 exe').check('end a')
+    f.check('bound b 110', 'result 0.4950149249062').shot('between')
+    f.keys('right').check('question equal', 'result 0').shot('equal').keys('right').check('question le').keys('left').check('question equal')
+    f.keys('shift+2').check('view inverse', 'tail left', 'p 0.95', 'hi 124.6728044043').shot('inverse-left')
+    f.keys('right').check('tail right', 'lo 75.3271955957').shot('inverse-right')
+    f.keys('right').check('tail central', 'lo 70.6005402319', 'hi 129.3994597681').shot('inverse-central')
+    f.keys('up').check('p 0.96').keys('down down').check('p 0.94').keys('right').check('tail left')
+    f.keys('shift+3').check('view table', 'selected 100', 'tablerow 3 100 0.0265961520267622 0.5').shot('table')
+    f.keys('120').shot('table-goto').keys('exe').check('selected 120', 'tablerow 3 120 0.0109340049783996 0.908788780274132')
+    f.keys('shift+4').check('view details', 'mean 100', 'variance 225', 'sd 15').shot('details').keys('down').check('page 2').shot('formula')
+
+
+@flow('tails')
+def _(f):
+    f.law('normal', 0, 1).keys('> 6 exe').check('question ge', 'result 9.865876450377e-10').shot('six')
+    f.keys('<').check('question le', 'complement 9.865876450377e-10').shot('one-minus')
+    f.keys('- 38 exe').check('result 2.88542835e-316 1e-3').shot('tiny').keys('> 9 exe').shot('beyond')
+    f.keys('- 2.5 exe').check('bound k -2.5').shot('negative').keys('1 / 3').shot('expression').keys('exe').check('bound k 0.333333333333333')
+
+
+@flow('binomial')
+def _(f):
+    f.law('binomial').shot('params').keys('20 exe 0.5').shot('p').keys('exe').check('view calc', 'question le')
+    f.keys('6 exe').check('result 0.05765914916992188', 'region 7').shot('le')
+    f.keys('right').check('question lt', 'result 0.020694732666015625', 'region 6').shot('lt')
+    f.keys('right').check('question equal', 'result 0.03696441650390625', 'region 1').shot('equal')
+    f.keys('right').check('question gt').keys('12 exe').check('result 0.131587982177734', 'region 8').shot('gt')
+    f.keys('right').check('question ge', 'result 0.2517223358154', 'region 9').shot('ge')
+    f.keys('right').check('question between').keys('8 exe 12 exe').check('result 0.736824035644531', 'region 5').shot('between')
+    f.keys('right').check('question open', 'result 0.496555328369141', 'region 3').shot('open')
+    f.keys('up').check('bound a 9').keys('exe up').check('bound b 13')
+    f.keys('shift+2').check('hi 14', 'reached 0.979305267333984').shot('inverse-left')
+    f.keys('right').check('lo 7', 'reached 0.942340850830078').shot('inverse-right')
+    f.keys('right').check('lo 6', 'hi 14', 'reached 0.958610534667969').shot('inverse-central')
+    f.keys('shift+3').check('selected 10', 'tablerow 3 10 0.176197052001953 0.588098526000977').shot('table')
+    f.keys('up up up right right right').check('selected 20').shot('table-end').keys('left left left left').check('selected 0').shot('table-start')
+    f.keys('shift+4').check('mean 10', 'variance 5', 'sd 2.23606797749979').shot('details').keys('down').shot('formula')
+    f.keys('back back').check('view params').keys('down 1 / 6 exe').check('param 2 0.166666666666667').keys('left left left left').check('question equal')
+    f.keys('3 exe shift+4 down').shot('formula-equal')
+
+
+@flow('geometric')
+def _(f):
+    f.law('geometric').shot('params').keys('0.2 exe').keys('3 exe').check('result 0.488').shot('le')
+    f.keys('=').check('question equal', 'result 0.128').shot('equal').keys('shift+>').check('question ge', 'result 0.64')
+    f.keys('>').check('question gt', 'result 0.512').keys('<').check('question lt', 'result 0.36').keys('shift+<').check('question le')
+    f.keys('shift+2').check('hi 14', 'reached 0.956019534889779').shot('inverse')
+    f.keys('shift+3').shot('table').keys('shift+4').check('mean 5', 'variance 20').shot('details').keys('down').shot('formula')
+
+
+@flow('hypergeometric')
+def _(f):
+    f.law('hypergeometric').shot('params').keys('50 exe 5 exe 10 exe').keys('= 2 exe').check('result 0.2098397175707').shot('equal')
+    f.keys('shift+< 1 exe').check('result 0.741899979233136', 'region 2').shot('le')
+    f.keys('shift+2').check('hi 2').shot('inverse').keys('shift+3').shot('table').keys('shift+4').check('mean 1', 'variance 0.73469387755102')
+    f.shot('details').keys('down').shot('formula')
+
+
+@flow('poisson')
+def _(f):
+    f.law('poisson').shot('params').keys('4 exe 2 exe').check('result 0.2381033055536').shot('le')
+    f.keys('shift+> 10 exe').check('result 0.00813224279693387').shot('ge')
+    f.keys('shift+2').check('hi 8', 'reached 0.978636565512016').shot('inverse').keys('shift+3').shot('table')
+    f.keys('shift+4').check('mean 4', 'variance 4', 'sd 2').shot('details').keys('down').shot('formula')
+
+
+@flow('negbinomial')
+def _(f):
+    f.law('negbinomial').shot('params').keys('3 exe 0.4 exe').keys('= 5 exe').check('result 0.13824').shot('equal')
+    f.keys('shift+<').check('result 0.31744').shot('le').keys('shift+2').check('hi 14').shot('inverse')
+    f.keys('shift+3').shot('table').keys('shift+4').check('mean 7.5', 'variance 11.25').shot('details').keys('down').shot('formula')
+
+
+@flow('uniform')
+def _(f):
+    f.law('uniform').shot('params').keys('2 exe 6 exe').keys('5 exe').check('result 0.75').shot('le')
+    f.keys('right right').check('question between').keys('3 exe 4.5 exe').check('result 0.375').shot('between')
+    f.keys('shift+4 down').shot('formula-between').keys('shift+1 left').check('question ge').keys('shift+2').check('hi 5.8').shot('inverse')
+    f.keys('shift+3').shot('table').keys('shift+4').check('mean 4', 'variance 1.33333333333333').shot('details').keys('down').shot('formula')
+
+
+@flow('exponential')
+def _(f):
+    f.law('exponential').shot('params').keys('0.5 exe').keys('3 exe').check('result 0.7768698398516').shot('le')
+    f.keys('shift+4 down').shot('formula-le').keys('shift+1 right').check('question ge', 'result 0.22313016014843').shot('ge')
+    f.keys('right 1 exe 3 exe').check('result 0.383400499564203').shot('between').keys('shift+4 down').shot('formula-between')
+    f.keys('shift+2').check('hi 5.99146454710798').shot('inverse').keys('shift+3').shot('table').keys('shift+4').check('mean 2', 'variance 4').shot('details')
+
+
+@flow('student')
+def _(f):
+    f.law('student').shot('params').keys('9 exe').keys('2.262157162798 exe').check('result 0.975 1e-10').shot('le')
+    f.keys('shift+2 0.975 exe').check('hi 2.262157162798').shot('inverse').keys('right right 0.95 exe').check('hi 2.262157162798').shot('central')
+    f.keys('shift+3').shot('table').keys('shift+4').check('mean 0', 'variance 1.28571428571429').shot('details').keys('down').shot('formula')
+    f.keys('shift+1 back 1 exe').check('param 1 1').shot('cauchy').keys('shift+4').check('mean undefined', 'variance undefined', 'sd undefined').shot('undefined')
+    f.keys('back back 2 exe shift+4').check('mean 0', 'variance undefined').shot('no-variance')
+
+
+@flow('chi2')
+def _(f):
+    f.law('chi2').shot('params').keys('4 exe').keys('shift+> 9.4877 exe').check('result 0.0500005995412347').shot('ge')
+    f.keys('shift+2').check('hi 9.487729036781').shot('inverse').keys('shift+3').shot('table').keys('shift+4').check('mean 4', 'variance 8').shot('details')
+    f.keys('down').shot('formula').keys('back back 1 exe').shot('one').keys('shift+4 down').shot('formula-one')
+
+
+@flow('fisher')
+def _(f):
+    f.law('fisher').shot('params').keys('5 exe 5 exe').keys('2 exe').check('result 0.7674886808696').shot('le')
+    f.keys('shift+2').check('hi 5.05032905763264').shot('inverse').keys('shift+3').shot('table')
+    f.keys('shift+4').check('mean 1.66666666666667', 'variance 8.88888888888889').shot('details').keys('down').shot('formula')
+    f.keys('back back down 2 exe shift+4').check('mean undefined', 'variance undefined').shot('undefined')
+
+
+# Wrong parameters: one message beside the field, and the way out.
+@flow('errors')
+def _(f):
+    def wrong(kind, row, typed, error, shot=''):
+        f.keys('back').check('view list').law(kind).keys(' '.join(['down'] * row)).keys(typed + ' exe').check('view params', 'error %d %s' % (row + 1, error))
+        if shot: f.shot(shot)
+    f.law('normal').keys('down 0 exe').check('view params', 'error 2 positive').shot('sigma')
+    f.keys('shift+1').check('view params').keys('shift+3').check('view params', 'row 2').keys('ac 2 exe').check('view calc', 'error 2 none').keys('back')
+    wrong('binomial', 0, '2.5', 'whole', 'n-whole'); f.keys('10 exe up'); wrong('binomial', 1, '1.2', 'range', 'p-range')
+    f.keys('- 0.1 exe').check('error 2 range').keys('1 / 0 exe').check('error 2 undefined').shot('undefined').keys('1 / exe').check('error 2 unfinished').shot('unfinished')
+    f.keys('ac exe').check('error 2 missing').shot('missing').keys('0.5 exe').check('view calc').keys('back')
+    f.keys('up 2000000 exe').check('error 1 range').shot('n-large').keys('10 exe').keys('0.5 exe').check('view calc').keys('back')
+    wrong('geometric', 0, '0', 'zero', 'zero-p'); f.keys('0.2 exe').check('view calc').keys('back')
+    wrong('hypergeometric', 1, '51', 'kn', 'k-above'); f.keys('5 exe'); wrong('hypergeometric', 2, '60', 'drawn', 'n-above'); f.keys('10 exe').check('view calc').keys('back')
+    wrong('poisson', 0, '- 2', 'positive', 'lambda'); f.keys('4 exe').check('view calc').keys('back')
+    wrong('negbinomial', 0, '0', 'range', 'r'); f.keys('3 exe').keys('0.5 exe').check('view calc').keys('back')
+    wrong('uniform', 1, '0', 'order', 'order'); f.keys('1 exe').check('view calc').keys('back')
+    wrong('exponential', 0, '0', 'positive'); f.keys('1 exe').check('view calc').keys('back')
+    wrong('student', 0, '0.5', 'range', 'nu'); f.keys('10 exe').check('view calc').keys('back')
+    wrong('chi2', 0, '- 1', 'range'); f.keys('4 exe').check('view calc').keys('back')
+    wrong('fisher', 1, '0', 'range', 'df'); f.keys('10 exe').check('view calc')
+    f.keys('1 / ').check('typing 1/').shot('bound-unfinished').keys('exe').check('typing 1/').keys('shift+2').check('view calc').keys('back').check('typing none').shot('bound-back')
+    f.keys('shift+2 1.5 exe').check('p 1.5').shot('p-range').keys('ac').shot('p-empty').keys('back').check('p 1.5').keys('1 exe').check('hi inf').shot('p-one').keys('0.9 exe').check('p 0.9')
+
+
+# BACK: one step at a time from everywhere, and nothing is lost.
+@flow('back')
+def _(f):
+    f.law('binomial', 20, 0.5).keys('6 exe tools').check('view menu').shot('menu').keys('back').check('view calc', 'bound k 6')
+    for tab in ('shift+2', 'shift+3', 'shift+4'):
+        f.keys(tab).keys('tools').check('view menu').keys('back back').check('view calc')
+    f.keys('tools down down exe').check('view details').keys('down').check('page 2').keys('back').check('view calc', 'result 0.05765914916992188')
+    f.keys('7').check('typing 7').keys('back').check('typing none', 'bound k 7', 'view calc').keys('back').check('view params', 'param 1 20')
+    f.keys('up 3').keys('back').check('param 1 3', 'typing none', 'view params').keys('ac back').check('param 1 3')
+    f.keys('back').check('view list', 'kind binomial').do('key back', 'wait 60', 'assert_app Menu')
+    f.do('open_app Probability', 'wait 60').check('view list', 'kind binomial').keys('exe').check('param 1 3', 'param 2 0.5').keys('exe exe').check('bound k 7')
+    f.keys('shift+3 5').check('typing 5').keys('back').check('view table', 'selected 3').keys('home').do('wait 60', 'assert_app Menu')
+    f.do('open_app Probability', 'wait 60').keys('tools').check('view list').keys('shift+2').check('view list')
+
+
+# The Spanish texts, on every screen.
+@flow('spanish', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').shot('list')
+    for kind in KIND:
+        f.law(kind).shot(kind).keys('shift+1').keys('back back')
+    f.law('normal', 100, 15).shot('calc').keys('=').shot('equal').keys('= right right right').shot('between').keys('3').shot('typing').keys('exe').shot('empty')
+    f.keys('shift+2').shot('inverse').keys('shift+3').shot('table').keys('shift+4').shot('details').keys('down').shot('formula').keys('tools').shot('menu')
+    f.keys('back back back back').law('binomial', 20, 0.5).keys('right').shot('strict').keys('shift+2').shot('inv-left').keys('right').shot('inv-right').keys('right').shot('inv-central')
+    f.keys('0 exe').keys('left left 1.2 exe').shot('p-range').keys('back back back').law('student', 2).keys('shift+4').shot('undefined')
+    f.keys('back back 0 exe').shot('error').keys('1 / 0 exe').shot('error-undefined').keys('1 / exe').shot('error-unfinished').keys('ac exe').shot('error-missing')
+
+
+# The largest accepted parameters and the settings' precision.
+@flow('limits')
+def _(f):
+    f.law('binomial', 1000000, 0.5).keys('500000 exe').check('result 0.500398942180667').shot('binomial').keys('shift+2').check('hi 500822').shot('binomial-inverse')
+    f.keys('shift+3').shot('binomial-table').keys('shift+4').shot('binomial-details').keys('down').shot('binomial-formula').keys('back back back')
+    f.law('poisson', 1000000).shot('poisson').keys('shift+3 right right').shot('poisson-table').keys('back back back')
+    f.law('hypergeometric', 1000000, 500000, 500000).shot('hypergeometric').keys('shift+4 down').shot('hypergeometric-formula').keys('back back back')
+    f.law('geometric', '0.000000001').shot('geometric').keys('shift+2').shot('geometric-inverse').keys('back back back')
+    f.law('negbinomial', 100000, '0.000000001').shot('negbinomial').keys('shift+4').shot('negbinomial-details').keys('back back back')
+    f.law('fisher', 100000, 100000).shot('fisher').keys('shift+4 down').shot('fisher-formula').keys('back back back')
+    f.law('normal', '- 1234.5678', '0.00001').shot('normal').keys('shift+2').shot('normal-inverse').keys('shift+4').shot('normal-details').keys('down').shot('normal-formula')
+
+
+@flow('precision')
+def _(f):
+    f.do('open_app Settings', 'wait 40').keys('down down exe').do('open_app Probability', 'wait 60').law('normal', 0, 1).keys('> 6 exe').shot('twelve').keys('shift+2').shot('inverse').keys('right right').shot('central').keys('shift+4').shot('details')
+    f.do('open_app Settings', 'wait 40').keys('down down exe').do('open_app Probability', 'wait 60').keys('exe exe exe').shot('six')
+
+
+def run(job):
+    f, exe, out = job
+    d = out / f.name
+    if d.exists(): shutil.rmtree(d)
+    d.mkdir(parents=True)
+    (d / 'flow.numos').write_text(text(f), encoding='utf-8')
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', NUMOS_UI_BOUNDS='1')
+    for p in ('C:/SDL2/x86_64-w64-mingw32/bin', 'C:/mingw64/bin'):
+        if os.path.isdir(p): env['PATH'] = p + os.pathsep + env['PATH']
+    try:
+        r = subprocess.run([str(exe), '--headless', '--deterministic', '--quiet', '--frames', '30000', '--script', 'flow.numos'],
+                           cwd=d, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=100)
+        log, rc = r.stdout + r.stderr, r.returncode
+    except subprocess.TimeoutExpired as e:
+        log, rc = str(e), 'timeout'
+    (d / 'log.txt').write_text(log, encoding='utf-8')
+    bad = [l for l in log.splitlines() if 'FAIL - ' in l or 'SCRIPT ERROR' in l or 'crash' in l.lower()]
+    bad += ['missing glyph: ' + l for l in log.splitlines() if l.startswith('UI_BOUNDS') and '|missing=0|' not in l and '|kind=label' in l]
+    shots = sorted(d.glob('*.ppm'))
+    if len(shots) != f.shots: bad.append('%d of %d screenshots' % (len(shots), f.shots))
+    try:
+        from PIL import Image
+        for s in shots: Image.open(s).save(s.with_suffix('.png'))
+    except ImportError: pass
+    return f.name, rc, log.count('PASS - '), bad
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--bin', type=Path, required=True)
+    ap.add_argument('--out', type=Path, default=ROOT / 'out' / 'probability-revamp' / 'flows')
+    ap.add_argument('--only', default='')
+    ap.add_argument('--jobs', type=int, default=5)
+    a = ap.parse_args()
+    out = a.out.resolve()
+    failed = total = 0
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+        for name, rc, passed, bad in pool.map(run, [(f, a.bin.resolve(), out) for f in FLOWS if a.only in f.name]):
+            ok = rc == 0 and passed > 0 and not bad
+            failed += not ok; total += passed
+            print('%-4s %-22s exit=%s checks=%d' % ('PASS' if ok else 'FAIL', name, rc, passed))
+            for b in bad[:12]: print('       ' + b[:260])
+    print('%d checks passed, %d flows failed' % (total, failed))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

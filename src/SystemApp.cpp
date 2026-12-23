@@ -712,6 +712,13 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
                 !(_statisticsApp && _statisticsApp->navigateBack())) returnToMenu();
             return;
         }
+        // Probability: BACK closes the menu, stops typing, then goes tab →
+        // Calculate → Parameters → Distributions, and leaves from there.
+        if (_mode == Mode::APP_PROBABILITY) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_probabilityApp && _probabilityApp->navigateBack())) returnToMenu();
+            return;
+        }
         if (_mode != Mode::MENU) {
 #if NUMOS_PRODUCTION_DEMO_PROFILE
             if (!unwindTopmostDemoState()) returnToMenu();

@@ -723,6 +723,7 @@ static KeyCode scriptNameToKeyCode(const std::string& raw)
     // Phase 10D: operadores de desigualdad para inecuaciones del Grapher.
     if (n == "lt" || n == "less")             return KeyCode::LESS;     // KeyCodes.h LESS
     if (n == "gt" || n == "greater")          return KeyCode::GREATER;  // KeyCodes.h GREATER
+    if (n == "equal")                         return KeyCode::EQUAL;
 
     return KeyCode::NONE;
 }
@@ -777,6 +778,8 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
                 consumed = g_regApp && g_regApp->navigateBack(); break;
             case AppMode::STATISTICS:
                 consumed = g_statsApp && g_statsApp->navigateBack(); break;
+            case AppMode::PROBABILITY:
+                consumed = g_probApp && g_probApp->navigateBack(); break;
             default: break;
         }
         if (!consumed) returnToMenu();
@@ -2065,7 +2068,7 @@ enum class ScriptCmdType : uint8_t {
     AssertRegressionModel,
     AssertRegression,
     AssertStatistics,          // assert_statistics <query>   (StatisticsApp::debugCheck)
-    AssertProbability,         // assert_probability <mu|sigma|x|cdf|editing> <value>
+    AssertProbability,         // assert_probability <query>  (ProbabilityApp::debugCheck)
     SetLocale,                 // set_locale en-US|en-GB|es-ES|es-419 (system language, as Settings sets it)
     EquationsPhysical,
     CalculationPhysical,
@@ -2618,10 +2621,8 @@ static bool loadScript(const char* path)
             sc.type = ScriptCmdType::AssertRegression;
         }
         else if (lc == "assert_probability") {
-            double expected = 0.0;
-            if (!(iss >> sc.strArg >> expected))
-                return scriptErr(path,lineNo,"assert_probability requires <mu|sigma|x|cdf|editing> <value>");
-            sc.fArgs.push_back(expected);
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Probability query required");
             sc.type = ScriptCmdType::AssertProbability;
         }
         else if (lc == "assert_statistics") {
@@ -4156,11 +4157,10 @@ static void scriptStepBegin()
             break;
         }
         case ScriptCmdType::AssertProbability: {
-            std::string actual = "app not active";
-            if (g_mode == AppMode::PROBABILITY && g_probApp &&
-                g_probApp->debugCheck(sc.strArg.c_str(), sc.fArgs[0], actual))
-                assertPass(sc.line, "probability " + sc.strArg + " = " + actual);
-            else assertFail(sc.line, "probability " + sc.strArg + " (actual " + actual + ")");
+            std::string detail = "app not active";
+            if (g_mode == AppMode::PROBABILITY && g_probApp && g_probApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Probability " + sc.strArg);
+            else assertFail(sc.line, "Probability mismatch: " + sc.strArg + " (actual " + detail + ")");
             break;
         }
         case ScriptCmdType::AssertStatistics: {

@@ -1,0 +1,54 @@
+/*
+ * NeoCalculator - NumOS
+ * Copyright (C) 2026 Juan Ramon
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
+// ProbabilityText.h — every text of the Probability app, English and Spanish.
+
+#pragma once
+
+namespace numos::probui {
+
+enum Str : int {
+    S_DISCRETE, S_CONTINUOUS,
+    S_TAB_CALC, S_TAB_INVERSE, S_TAB_TABLE, S_TAB_DETAILS,
+    // Footers: one line, at most 308 px in the 10 px font.
+    S_F_LIST, S_F_PARAMS, S_F_PARAMS_LAST, S_F_TYPING, S_F_CALC, S_F_CALC_TWO, S_F_INVERSE, S_F_TABLE, S_F_DETAILS,
+    S_F_MENU,
+    // Field errors
+    S_E_MISSING, S_E_UNFINISHED, S_E_UNDEFINED, S_E_WHOLE, S_E_RANGE, S_E_POSITIVE, S_E_ZERO_P, S_E_K_ABOVE, S_E_DRAW_ABOVE,
+    S_E_ORDER, S_E_NARROW, S_E_LARGE,
+    // Calculate
+    S_SAME_AS, S_POINT_ZERO, S_DENSITY, S_EMPTY_INTERVAL, S_UNFINISHED_BOUND,
+    // Inverse
+    S_FIRST_LEFT, S_FIRST_RIGHT, S_CENTRAL_NOTE, S_NO_END,
+    // Details
+    S_MEAN, S_VARIANCE, S_SD, S_VALUES, S_Z_OF, S_UNDEFINED, S_GENERAL, S_WITH_VALUES, S_UP_TO,
+    // Table
+    S_DENSITY_COLUMN,
+    // Menu
+    S_MENU, S_M_PARAMS, S_M_LIST,
+    S_COUNT
+};
+
+const char* tr(Str s);
+const char* lawName(int kind);
+const char* paramMeaning(int kind, int index);
+const char* lawConvention(int kind);      // what X counts and what the parameters mean
+
+// Not translated.
+extern const char* const PARAM_SYMBOL[11][3];
+extern const char* const LAW_NOTATION[11];   // B(n, p)
+extern const char* const LAW_PREFIX[11];     // B
+
+}  // namespace numos::probui

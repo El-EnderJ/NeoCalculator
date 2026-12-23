@@ -246,6 +246,11 @@ jobs:
           path: out/statistics-flows/
           if-no-files-found: ignore
 
+      # PROBABILITY-REVAMP-01: every distribution, question, inverse, table,
+      # parameter error and BACK, in English and Spanish — golden-free.
+      - name: Probability UI flows (assert-only)
+        run: python scripts/test-probability-revamp.py --bin .pio/build/emulator_pc/program --out out/probability-revamp/ci
+
       - name: Upload Linux emulator binary
         uses: actions/upload-artifact@v4
         with:

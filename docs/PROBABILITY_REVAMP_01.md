@@ -2,8 +2,8 @@
 
 Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 3 are done.
 Phase 4 (events and Bayes) is not started: it needs the owner's approval.
-No golden was changed. The calculator has not been flashed, so every number below that
-comes from the emulator or the PC says so.
+No golden was changed. The calculator was flashed on 2026-12-24, but nothing was timed or
+measured on it, so the numbers below come from the emulator, the PC or the firmware image.
 
 ## Base
 
@@ -16,6 +16,7 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `24c982e` | 2. The new app |
 | `9521b47` | 3. Missing parameter, normal approximation, store the result |
 | `993c703` | Fix: two names clashed with Arduino and FreeRTOS macros, so the firmware only builds from here |
+| `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review |
 
 ## What was wrong
 
@@ -112,23 +113,30 @@ The whole table, one row per case, is written to `out/probability-revamp/validat
 
 ## The app
 
-A list of 11 distributions in two groups, the parameters, and four tabs (SHIFT + 1 to 4):
+It follows Statistics and Regression: the app name in the status bar, equal tabs without
+numbers, a head line with the distribution in a pill, accent section headings, label on the
+left and value on the right, and a table like the data sheet. ↑ from the first line reaches
+the tabs, ←→ changes tab and ↓ or EXE goes back in. SHIFT + 1 to 4 is a shortcut.
 
 | Screen | What it does | Keys |
 |---|---|---|
-| List | Name and notation; remembers the last one and its parameters | arrows, EXE |
+| List | One list in two groups: name, notation and when to use it; remembers the last one and its parameters | ↑↓, ←→ other group, EXE |
 | Parameters | One row each with its meaning; accepts 1/6; the error is beside its field | digits, ↑↓, EXE |
-| 1 Calculate | Question, graph and result | ↑↓ bound, ←→ question, EXE other bound |
-| 2 Inverse | Left tail, right tail, central interval | ←→ tail, ↑↓ probability |
-| 3 Table | k, P(X = k), P(X ≤ k), or x, density, P(X ≤ x); starts at the mean | ↑↓ row, ←→ page, digits: go to |
-| 4 Details | Moments, support, z of the bounds; then the formula with the values | ↑↓ |
-| TOOLS | Parameters, find a parameter, approximation, store | ↑↓, EXE |
+| Calculate | Question, graph and result | On the question: ←→ changes it. ↓ or EXE goes to the bound: ←→ moves it, digits replace it |
+| Inverse | Left tail, right tail, central interval | The same: ←→ changes the tail, ↓ goes to the probability |
+| Table | k, P(X = k), P(X ≤ k), or x, density, P(X ≤ x); starts at the mean; the last line shows the selected row in full | ↑↓ row, ←→ page, digits: go to |
+| Details | Moments, support, z of the bounds; then the formula with the values | ↑↓ |
+| TOOLS | Find a parameter, approximation, store, parameters, list | ↑↓, EXE |
 
 Decisions that are not obvious:
 
 - The result is drawn first. The graph is computed 20 ms later by a timer, so holding an
   arrow never waits for it.
-- ↑↓ moves a discrete bound by 1 and a continuous one by a round step of about σ/10. The
+- From the middle of a long table, BACK returns to Calculate and SHIFT + 1 to 4 goes straight
+  to a tab, so there is no need to climb to the first row.
+- ←→ always acts on the selected thing: the tabs, the question or the bound. Typing a digit
+  goes to the bound from any of them.
+- ←→ moves a discrete bound by 1 and a continuous one by a round step of about σ/10. The
   keys `<` and `=` (and SHIFT + `<` for ≤) choose the question directly.
 - P(X = x) of a continuous variable is 0, and the density is given apart, labelled "density,
   not a probability".
@@ -146,7 +154,7 @@ Decisions that are not obvious:
 - **Store.** STO, or TOOLS, sends the result to Ans or A to F through the existing variable
   API. For a central interval ←→ chooses a or b.
 
-Code outside the app: `StatusBar::setTitleFont` (new, because the title font has no χ), BACK
+Code outside the app: BACK
 routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 (`assert_probability`). Statistics (Fisher's exact test), Regression (t p-values) and Neo
 (normal and erf) changed only to call the shared distribution code.
@@ -157,7 +165,7 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 |---|---|
 | `scripts/validate-probability.py` (mpmath, scipy) | 7,372 comparisons, 0 fail |
 | `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations) | 349 + 49 checks, 0 fail |
-| `scripts/test-probability-revamp.py` (24 emulator flows; layout and glyph audit at every screenshot; also in CI) | 793 checks, 0 fail |
+| `scripts/test-probability-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot; also in CI) | 843 checks, 0 fail |
 | `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
 | `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
 | `scripts/test-filming-regressions.py` | all pass |
@@ -168,8 +176,8 @@ app, and `settings_smoke`, where only the build number changes. Five scripts end
 error code on the base too, and in the same way. Every screenshot of the new app was opened
 and looked at, in English and Spanish.
 
-The production firmware builds: flash 6,860,985 B (+102,416), static RAM 121,800 B (+1,560).
-That is 52.3 % of the 12.5 MB application partition.
+The production firmware builds: flash 6,864,789 B (+106,220), static RAM 121,800 B (+1,560).
+That is 52.4 % of the 12.5 MB application partition.
 
 ## Memory
 
@@ -179,8 +187,8 @@ take more than on the ESP32-S3, so the device will use less.
 | Moment | Old app | New app |
 |---|---:|---:|
 | Launcher | 38,288 B | 38,288 B |
-| Probability open (every screen of the new app: 44,120 to 44,160 B) | 48,016 B | 44,160 B |
-| Highest use in the whole session | 50,896 B | 45,848 B |
+| Probability open (every screen of the new app: 44,128 to 44,168 B) | 48,016 B | 44,168 B |
+| Highest use in the whole session | 50,896 B | 45,872 B |
 | Launcher after closing it 1 time | 38,288 B | 38,312 B |
 | Launcher after closing it 10 times | 38,288 B | 38,312 B |
 | LVGL objects in the app | 26 | 17 |
@@ -192,7 +200,7 @@ Other memory, read from the firmware's symbols: the app object takes 2,272 B of 
 created at boot like every app; the state of the 11 distributions takes 1,892 B of PSRAM; the
 static buffer of the graph is 1,200 B. Tables are computed for the visible rows only, so they
 need no buffer. The free internal heap and PSRAM of the running device were **not measured**:
-the firmware prints them in its `[MEM]` lines once it is flashed.
+the firmware prints them in its `[MEM]` lines.
 
 ## Speed
 
@@ -219,7 +227,7 @@ slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1
 
 ## Not done, and known limits
 
-- Device timing, device memory and the look on the real LCD are pending: they need a flash.
+- Device timing, device memory and the look on the real LCD are pending: they need the owner.
 - `probability_smoke.ppm` and `probability_edit_smoke.ppm` show the old app. They were left
   untouched. New candidates need the owner's review.
 - A value stored in a variable has full precision until the calculator is switched off. The
@@ -237,17 +245,17 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | # | Keys | Expected |
 |---|---|---|
 | 1 | Open Probability, choose Normal. EXE, 100 EXE, 15 EXE, 120 EXE | Title N(100, 15); P(X ≤ 120) = **0.9087887803** |
-| 2 | ↑ ↓ ↓, then hold ↓ for a second, then hold ↑ | The shading follows at once and nothing blocks |
+| 2 | ↓ → ← ←, then hold → for a second, then hold ← ; ↑ | The bound moves and the shading follows at once; ↑ returns to the question |
 | 3 | → → , 90 EXE, 110 EXE | P(90 ≤ X ≤ 110) = **0.4950149249** |
 | 4 | → | P(X = …) = 0, with the density labelled "not a probability" |
 | 5 | SHIFT 2, 0.95 EXE; then → → | **124.6728044**; then 70.60054023 and 129.3994598 |
-| 6 | SHIFT 3; SHIFT 4; ↓ | Table with 100 selected; mean 100, variance 225; formula |
-| 7 | TOOLS ↓ ↓ ↓ EXE, 100 EXE, 120 EXE, 0.9 EXE | σ = **15.60608292** |
+| 6 | ↑ (the tab gets a box), →, →; ↓ ↓ | Table with 100 selected; mean 100, variance 225; formula |
+| 7 | TOOLS EXE, 100 EXE, 120 EXE, 0.9 EXE | σ = **15.60608292** |
 | 8 | TOOLS EXE | Title N(100, 15.606); result 0.9 |
 | 9 | Back to the list, Binomial, EXE, 20 EXE, 0.5 EXE, 6 EXE | P(X ≤ 6) = **0.05765914917** |
 | 10 | → →; then → → 12 EXE | P(X = 6) = **0.0369644165**; P(X ≥ 12) = **0.2517223358** |
 | 11 | SHIFT 2, 0.95 EXE | k = **14**, reaching 0.9793052673 |
-| 12 | BACK BACK ↑, 100 EXE, 0.5 EXE, → → → 55 EXE, TOOLS ↓ ↓ ↓ ↓ EXE | Exact **0.864373488**, normal **0.8643339391** |
+| 12 | BACK BACK ↑, 100 EXE, 0.5 EXE, → → → 55 EXE, TOOLS ↓ EXE | Exact **0.864373488**, normal **0.8643339391** |
 | 13 | Back to the list, Geometric, EXE, 0.2 EXE, 3 EXE; → → | **0.488**; P(X = 3) = **0.128** |
 | 14 | Back, Hypergeometric, 50 EXE, 5 EXE, 10 EXE, → → 2 EXE | P(X = 2) = **0.2098397176** |
 | 15 | Back, Poisson, 4 EXE, 2 EXE | **0.2381033056** |
@@ -261,5 +269,5 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | 23 | HOME, open Probability again | Normal is still chosen, with 0 and 1 |
 | 24 | Settings, Español, open Probability | Everything in Spanish, no boxes, nothing cut |
 
-Speed check: with F(100000, 100000), SHIFT 2 and ↑ is the slowest case. Note whether you see
+Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
 a delay.

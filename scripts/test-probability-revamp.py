@@ -317,7 +317,7 @@ def _(f):
     f.keys('exe 100 exe 15 exe 120 exe').check('title N(100,_15)', 'result 0.9087887802741').shot('1')
     f.keys('down right left left').check('bound k 119', 'result 0.897362748167864').keys('up right right 90 exe 110 exe').check('result 0.4950149249062').shot('2')
     f.keys('right').check('question equal', 'result 0').shot('2b')
-    f.keys('shift+2 0.95 exe').check('hi 124.6728044043').shot('3').keys('right right').check('lo 70.6005402319', 'hi 129.3994597681').keys('shift+3').shot('4').keys('shift+4').shot('4b').keys('down').shot('4c')
+    f.keys('shift+2 0.95 exe').check('hi 124.6728044043').shot('3').keys('right right').check('lo 70.6005402319', 'hi 129.3994597681').keys('up right').check('focus tabs', 'view table', 'selected 100').shot('4').keys('right').check('view details').shot('4b').keys('down down').check('page 2').shot('4c')
     f.keys('tools exe').check('view find').keys('100 exe 120 exe 0.9 exe').check('found 15.6060829214 1e-11').shot('5').keys('tools exe').check('view calc', 'result 0.9 1e-11').shot('5b')
     f.keys('back back').law('binomial', 20, 0.5).keys('6 exe').check('result 0.05765914916992188').keys('right right').check('result 0.03696441650390625').keys('right right 12 exe').check('question ge', 'result 0.2517223358154').shot('6')
     f.keys('shift+2 0.95 exe').check('hi 14', 'reached 0.979305267333984').shot('6b')

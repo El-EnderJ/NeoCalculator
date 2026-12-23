@@ -20,7 +20,9 @@
 #include "../Config.h"
 #include "../fonts/StixMathFont.h"
 #include "../input/generated/ProductionKeypadMap.generated.h"
+#include "../math/CalculationEngine.h"
 #include "../math/MathAST.h"
+#include "../math/VariableManager.h"
 #include "../math/stats/StatsPlots.h"
 #include <algorithm>
 #include <cmath>
@@ -174,14 +176,15 @@ void ProbabilityApp::end() {
     _statusBar.destroy();
     lv_obj_delete(_screen);
     _screen = _panel = _overlay = _footer = nullptr;
-    _menuOpen = _typing = false;
+    _menuOpen = _typing = _storing = false;
+    _notice.clear();
     _curveReady = _baseReady = _tableReady = false;
     _view = View::LIST;
 }
 
 void ProbabilityApp::load() {
     if (!_screen) begin();
-    _menuOpen = _typing = false;
+    _menuOpen = _typing = _storing = false;
     sui::setHidden(_overlay, true);
     show(View::LIST);
     _statusBar.update();
@@ -191,7 +194,7 @@ void ProbabilityApp::load() {
 void ProbabilityApp::curveTimerCb(lv_timer_t* t) {
     auto* self = static_cast<ProbabilityApp*>(lv_timer_get_user_data(t));
     lv_timer_pause(t);
-    if (!self->_screen || !self->_modelOk || (self->_view != View::CALC && self->_view != View::INVERSE)) return;
+    if (!self->_screen || !self->_modelOk || (!self->asking() && self->_view != View::INVERSE)) return;
     self->computeCurve();
     lv_obj_invalidate(self->_panel);
 }
@@ -310,6 +313,11 @@ ProbabilityApp::Entry& ProbabilityApp::activeEntry() {
         case View::PARAMS: return l.par[_row];
         case View::INVERSE: return l.p;
         case View::TABLE: return _goto;
+        case View::FIND: {
+            int fields[4];
+            findFields(fields);
+            return _find[binomialLaw()][fields[_findRow]];
+        }
         default: return l.bound[activeBound()];
     }
 }
@@ -353,11 +361,12 @@ void ProbabilityApp::autoBounds() {
 void ProbabilityApp::recompute() {
     if (!_modelOk) return;
     const Law& l = law();
-    if (_view == View::CALC || _view == View::DETAILS) {
+    if (asking() || _view == View::DETAILS) {
         for (int i = 0; i < 3; ++i) _boundError[i] = prob::evaluate(l.bound[i], _bound[i]);
         const int a = interval() ? A : K;
         if (_boundError[a] == EntryError::NONE && (!interval() || _boundError[B] == EntryError::NONE))
             _answer = st::probAsk(_model, question(), _bound[a], _bound[B]);
+        if (_view == View::APPROX) _approx = st::approximateBinomial(_model, question(), _bound[a], _bound[B]);
     } else if (_view == View::INVERSE) {
         _pError = prob::evaluate(l.p, _p);
         if (_pError == EntryError::NONE && _p >= 0 && _p <= 1) {
@@ -368,8 +377,8 @@ void ProbabilityApp::recompute() {
             }
         }
     }
-    if (_view == View::CALC || _view == View::INVERSE)
-        if (extendRange() || !_curveReady) scheduleCurve();
+    if (asking() || _view == View::INVERSE)
+        if (extendRange() || !_curveReady || _curveHasNormal != (_view == View::APPROX)) scheduleCurve();
 }
 
 double ProbabilityApp::boundStep() const {
@@ -485,7 +494,9 @@ void ProbabilityApp::scheduleCurve() {
 void ProbabilityApp::computeCurve() {
     if (!_baseReady) prepareRange();
     extendRange();
-    if (_curveReady) return;
+    const bool withNormal = _view == View::APPROX && _model.par[1] > 0 && _model.par[1] < 1;
+    if (_curveReady && _curveHasNormal == (_view == View::APPROX)) return;
+    _curveHasNormal = _view == View::APPROX;
     const double span = _hi - _lo;
     _bars = discrete() && span < GRAPH_W / 3;
     _samples = _bars ? static_cast<int>(span) + 1 : GRAPH_W / 2;
@@ -502,6 +513,17 @@ void ProbabilityApp::computeCurve() {
     const bool unbounded = !discrete() && std::isinf(st::probMass(_model, _lo));
     for (int i = unbounded ? 3 : 0; i < _samples; ++i) top = std::max(top, static_cast<double>(value[i]));
     if (!(top > 0)) top = 1;
+    if (withNormal) {   // N(np, √np(1 − p)) in the same units as the bars
+        const st::ProbMoments m = st::probMoments(_model);
+        const st::ProbModel normal{Kind::NORMAL, {m.mean, m.sd, 0}};
+        top = std::max(top, st::probMass(normal, m.mean));
+        const int pitch = _bars ? std::min(GRAPH_W / _samples, 26) : 0;
+        const int offset = _bars ? (GRAPH_W - pitch * _samples) / 2 + (pitch - 1) / 2 : 0;
+        for (int i = 0; i < GRAPH_W / 2; ++i) {
+            const double x = _bars ? _lo + static_cast<double>(2 * i - offset) / pitch : _lo + span * i / (GRAPH_W / 2 - 1);
+            _normal[i] = static_cast<uint8_t>(std::lround(st::probMass(normal, x) / top * (GRAPH_AXIS - GRAPH_TOP)));
+        }
+    }
     const int H = GRAPH_AXIS - GRAPH_TOP;
     for (int i = 0; i < _samples; ++i)
         _height[i] = static_cast<uint8_t>(std::lround(std::min(1.0, value[i] / top) * H));
@@ -565,10 +587,12 @@ void ProbabilityApp::fillRows() {
 void ProbabilityApp::show(View v) {
     _view = v;
     if (v == View::LIST) _statusBar.setTitle(sui::spanish() ? "Probabilidad" : "Probability");
-    sui::setHidden(_ask.obj(), v != View::CALC && v != View::INVERSE);
+    const bool typeset = v == View::CALC || v == View::INVERSE || v == View::FIND || v == View::APPROX;
+    sui::setHidden(_ask.obj(), !typeset);
     if (v == View::DETAILS) recompute();
     else if (v == View::TABLE) prepareTable();
-    else if (v == View::CALC || v == View::INVERSE) { buildQuestion(); recompute(); }
+    else if (v == View::FIND) { buildQuestion(); solveMissing(); }
+    else if (typeset) { buildQuestion(); recompute(); }
     if (v == View::DETAILS && _page == 1) buildFormula();
     for (auto& c : _formula) sui::setHidden(c.obj(), v != View::DETAILS || _page != 1);
     refresh();
@@ -580,13 +604,15 @@ void ProbabilityApp::refresh() {
         const std::string title = modelTitle();
         _statusBar.setTitle(_modelOk && sui::textWidth(title.c_str(), face(12)) <= TITLE_W ? title.c_str() : lawName(_kind));
     }
-    if (_view == View::CALC || _view == View::INVERSE) refreshQuestion();
-    lv_label_set_text(_footer, hint());
+    if (asking() || _view == View::INVERSE || _view == View::FIND) refreshQuestion();
+    lv_label_set_text(_footer, _notice.empty() ? hint() : _notice.c_str());
     lv_obj_invalidate(_panel);
     if (_menuOpen) lv_obj_invalidate(_overlay);
 }
 
 const char* ProbabilityApp::hint() const {
+    double a;
+    if (_storing) return tr(_view == View::INVERSE && static_cast<Tail>(law().tail) == Tail::CENTRAL && storable(a) ? S_F_STORE_TWO : S_F_STORE);
     if (_menuOpen) return tr(S_F_MENU);
     if (_typing) return tr(S_F_TYPING);
     switch (_view) {
@@ -596,6 +622,8 @@ const char* ProbabilityApp::hint() const {
         case View::INVERSE: return tr(S_F_INVERSE);
         case View::TABLE: return tr(S_F_TABLE);
         case View::DETAILS: return tr(S_F_DETAILS);
+        case View::FIND: return tr(normalLaw() ? S_F_FIND : S_F_FIND_N);
+        case View::APPROX: return tr(interval() ? S_F_APPROX_TWO : S_F_APPROX);
     }
     return "";
 }
@@ -617,6 +645,16 @@ void ProbabilityApp::buildQuestion() {
     const bool inverse = _view == View::INVERSE;
     const Tail tail = static_cast<Tail>(law().tail);
     const char unknown = discrete() ? 'k' : 'x';
+    if (_view == View::FIND) {   // P(X ≤ 120) = 0.9, or P(X ≥ 1) ≥ 0.95 for the trials
+        add(makeVariable('X'));
+        add(makeRelation(normalLaw() && !findingRight() ? OpKind::Le : OpKind::Ge));
+        add(number(0));
+        rowOf(_askNode)->appendChild(makeParen(std::move(inside)));
+        rowOf(_askNode)->appendChild(makeRelation(normalLaw() ? OpKind::Eq : OpKind::Ge));
+        rowOf(_askNode)->appendChild(number(1));
+        _ask.setExpression(rowOf(_askNode), nullptr);
+        return;
+    }
     if (inverse && tail == Tail::CENTRAL) {
         add(makeVariable('a')); add(makeRelation(OpKind::Le)); add(makeVariable('X')); add(makeRelation(OpKind::Le)); add(makeVariable('b'));
     } else if (inverse) {
@@ -641,10 +679,13 @@ void ProbabilityApp::buildQuestion() {
 void ProbabilityApp::refreshQuestion() {
     if (!_askNode) return;
     const Law& l = law();
-    const bool inverse = _view == View::INVERSE, two = !inverse && interval();
-    const int active = two ? _end : 0;
+    const bool finding = _view == View::FIND, inverse = _view == View::INVERSE, two = finding || (!inverse && interval());
+    int fields[4];
+    // The field being edited, when it is part of the question.
+    const int active = finding ? (fields[findFields(fields) - 1] == F_P && _findRow ? _findRow - 1 : -1) : two ? _end : 0;
+    const Entry* const known = _find[binomialLaw()];
     for (int i = 0; i < (two ? 2 : 1); ++i) {
-        const Entry& e = inverse ? l.p : l.bound[two ? (i ? B : A) : K];
+        const Entry& e = finding ? known[i ? F_P : F_X] : inverse ? l.p : l.bound[two ? (i ? B : A) : K];
         char text[prob::DISPLAY_CAP];
         prob::display(e, text);
         if (!_askNumber[i]) continue;
@@ -654,9 +695,10 @@ void ProbabilityApp::refreshQuestion() {
             _askNumber[i]->setValue(plain(v, 8));
         else _askNumber[i]->setValue(e.len ? text : " ");
     }
-    _ask.setHighlightNode(_askNumber[active], lv_color_hex(_typing ? 0x000000 : ACCENT_DARK));
+    if (active < 0) _ask.clearHighlightNode();
+    else _ask.setHighlightNode(_askNumber[active], lv_color_hex(_typing ? 0x000000 : ACCENT_DARK));
     MathCanvas::HighlightBox box;
-    box.enabled = true;
+    box.enabled = active >= 0;
     box.fill = lv_color_hex(_typing ? 0xFFFFFF : FOCUS_FILL);
     box.border = lv_color_hex(ACCENT);
     box.borderWidth = _typing ? 2 : 0;
@@ -691,13 +733,15 @@ bool ProbabilityApp::openTab(View v) {
 
 bool ProbabilityApp::navigateBack() {
     if (!_screen) return false;
-    if (_menuOpen) { _menuOpen = false; sui::setHidden(_overlay, true); show(_view); return true; }
+    _notice.clear();
+    if (_menuOpen) { _menuOpen = _storing = false; sui::setHidden(_overlay, true); show(_view); return true; }
     if (_typing) { stopTyping(false); return true; }
     switch (_view) {
         case View::LIST: return false;
         case View::PARAMS: show(View::LIST); return true;
         case View::CALC: show(View::PARAMS); return true;
         case View::INVERSE: case View::TABLE: case View::DETAILS: show(View::CALC); return true;
+        case View::FIND: case View::APPROX: if (_from == View::PARAMS || !_modelOk) show(View::PARAMS); else show(_from); return true;
     }
     return false;
 }
@@ -742,9 +786,9 @@ bool ProbabilityApp::stopTyping(bool accept) {
         refresh();
         return true;
     }
-    if (!good && accept && _view != View::PARAMS) return false;   // finish it first
+    if (!good && accept && _view != View::PARAMS && _view != View::FIND) return false;   // finish it first
     // A wrong parameter stays, with its error beside it; an emptied one comes back.
-    if (!good && (_view != View::PARAMS || (!accept && e.len == 0))) e = _backup;
+    if (!good && ((_view != View::PARAMS && _view != View::FIND) || (!accept && e.len == 0))) e = _backup;
     _typing = false;
     entryChanged();
     return true;
@@ -753,9 +797,10 @@ bool ProbabilityApp::stopTyping(bool accept) {
 // After any change to the active field: numbers first, then the screen.
 void ProbabilityApp::entryChanged() {
     if (_view == View::PARAMS) readModel();
-    else if (_view == View::CALC) { if (!(activeEntry() == _backup)) law().ownBounds = 1; recompute(); }
+    else if (_view == View::FIND) solveMissing();
+    else if (asking()) { if (!(activeEntry() == _backup)) law().ownBounds = 1; recompute(); }
     else if (_view == View::INVERSE) recompute();
-    if (_view != View::TABLE) markChanged();
+    if (_view != View::TABLE && _view != View::FIND) markChanged();
     refresh();
 }
 
@@ -801,6 +846,8 @@ bool ProbabilityApp::typeKey(const KeyEvent& ev) {
 
 void ProbabilityApp::handleKey(const KeyEvent& ev) {
     if (!_screen || (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT)) return;
+    if (!_notice.empty()) { _notice.clear(); refresh(); }
+    if (_storing) { keyStore(ev); return; }
     if (_menuOpen) { keyMenu(ev); return; }
     if (_view != View::LIST && pressed(ev)) {
         switch (ev.code) {
@@ -817,13 +864,15 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
                 for (auto& c : _formula) sui::setHidden(c.obj(), true);
                 refresh();
                 return;
+            case KeyCode::STO: openStore(); return;
             default: break;
         }
     }
     switch (_view) {
         case View::LIST: keyList(ev); break;
         case View::PARAMS: keyParams(ev); break;
-        case View::CALC: keyCalc(ev); break;
+        case View::CALC: case View::APPROX: keyCalc(ev); break;
+        case View::FIND: keyFind(ev); break;
         case View::INVERSE: keyInverse(ev); break;
         case View::TABLE: keyTable(ev); break;
         case View::DETAILS:
@@ -892,7 +941,7 @@ bool ProbabilityApp::chooseQuestion(const KeyEvent& ev) {
     for (int i = 0; i < (discrete() ? DISCRETE_COUNT : CONTINUOUS_COUNT); ++i) if (list[i] == q) law().question = i;
     _end = 0;
     markChanged();
-    show(View::CALC);
+    show(_view);
     return true;
 }
 
@@ -905,7 +954,7 @@ void ProbabilityApp::keyCalc(const KeyEvent& ev) {
             law().question = static_cast<uint8_t>((law().question + (ev.code == KeyCode::RIGHT ? 1 : n - 1)) % n);
             _end = 0;
             markChanged();
-            show(View::CALC);
+            show(_view);
             return;
         }
         case KeyCode::UP: case KeyCode::DOWN:
@@ -958,10 +1007,17 @@ void ProbabilityApp::keyTable(const KeyEvent& ev) {
 
 int ProbabilityApp::menuItems(MenuItem* out) const {
     int n = 0;
+    double v;
+    const bool aside = _view == View::FIND || _view == View::APPROX;   // a detour: its own actions first
+    if (_view == View::FIND && findProblem().empty()) out[n++] = MenuItem::USE;
+    if (aside && storable(v)) out[n++] = MenuItem::STORE;
     if (_view != View::CALC) out[n++] = MenuItem::CALC;
-    if (_view != View::INVERSE) out[n++] = MenuItem::INVERSE;
-    if (_view != View::TABLE) out[n++] = MenuItem::TABLE;
-    if (_view != View::DETAILS) out[n++] = MenuItem::DETAILS;
+    if (_view != View::INVERSE && !aside) out[n++] = MenuItem::INVERSE;
+    if (_view != View::TABLE && !aside) out[n++] = MenuItem::TABLE;
+    if (_view != View::DETAILS && !aside) out[n++] = MenuItem::DETAILS;
+    if (_view != View::FIND && (normalLaw() || binomialLaw())) out[n++] = MenuItem::FIND;
+    if (_view != View::APPROX && binomialLaw()) out[n++] = MenuItem::APPROX;
+    if (!aside && storable(v)) out[n++] = MenuItem::STORE;
     if (_view != View::PARAMS) out[n++] = MenuItem::PARAMS;
     out[n++] = MenuItem::LIST;
     return n;
@@ -990,5 +1046,174 @@ void ProbabilityApp::menuActivate(MenuItem item) {
         case MenuItem::TABLE: openTab(View::TABLE); break;
         case MenuItem::DETAILS: openTab(View::DETAILS); break;
         case MenuItem::LIST: show(View::LIST); break;
+        case MenuItem::FIND: openFind(); break;
+        case MenuItem::APPROX: {
+            const View from = _view;
+            if (openTab(View::APPROX) && from != View::FIND) _from = from;
+            break;
+        }
+        case MenuItem::STORE: openStore(); break;
+        case MenuItem::USE: useFound(); break;
     }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// A missing parameter: μ or σ of a normal, n of a binomial
+// ════════════════════════════════════════════════════════════════════════════
+
+int ProbabilityApp::findFields(int* out) const {
+    out[0] = binomialLaw() || !findingSigma() ? F_SECOND : F_FIRST;   // the parameter that is known
+    out[1] = F_X;
+    out[2] = F_P;
+    return 3;
+}
+
+void ProbabilityApp::openFind() {
+    Entry* e = _find[binomialLaw()];
+    const Law& l = law();
+    e[F_FIRST] = l.par[0];
+    e[F_SECOND] = l.par[1];
+    if (!e[F_X].len) {
+        if (binomialLaw()) e[F_X].set("1");
+        else e[F_X] = l.bound[K];
+        e[F_P].set(binomialLaw() ? "0.95" : "0.9");
+    }
+    if (_view != View::APPROX) _from = _view;
+    _findRow = 0;
+    show(View::FIND);
+}
+
+void ProbabilityApp::solveMissing() {
+    const Entry* e = _find[binomialLaw()];
+    int fields[4];
+    const int n = findFields(fields);
+    bool typed = true;
+    for (int i = 0; i < n; ++i) {
+        const int f = fields[i];
+        _findError[f] = prob::evaluate(e[f], _findValue[f]);
+        typed = typed && _findError[f] == EntryError::NONE;
+    }
+    if (!typed) return;
+    const double* v = _findValue;
+    if (binomialLaw()) _trials = st::solveBinomialN(v[F_X], v[F_SECOND], v[F_P]);
+    else if (findingSigma()) _solved = st::solveNormalSigma(v[F_FIRST], v[F_X], v[F_P], findingRight());
+    else _solved = st::solveNormalMu(v[F_SECOND], v[F_X], v[F_P], findingRight());
+    if (!binomialLaw()) _solved.value = tidy(_solved.value);
+}
+
+// The value found becomes the parameter, together with the one it was found for.
+void ProbabilityApp::useFound() {
+    if (!findProblem().empty()) return;
+    Law& l = law();
+    const int found = binomialLaw() || !findingSigma() ? 0 : 1;
+    l.par[found].setNumber(findAnswer());
+    l.par[1 - found] = _find[binomialLaw()][found ? F_FIRST : F_SECOND];
+    l.bound[K] = _find[binomialLaw()][F_X];   // and the question is the one that was solved
+    l.ownBounds = 1;
+    const bool right = binomialLaw() || findingRight();
+    const Q* list = discrete() ? DISCRETE_QUESTIONS : CONTINUOUS_QUESTIONS;
+    for (int i = 0; i < (discrete() ? DISCRETE_COUNT : CONTINUOUS_COUNT); ++i) if (list[i] == (right ? Q::GE : Q::LE)) l.question = i;
+    markChanged();
+    readModel();
+    openTab(View::CALC);
+}
+
+void ProbabilityApp::keyFind(const KeyEvent& ev) {
+    int fields[4];
+    const int n = findFields(fields);
+    switch (ev.code) {
+        case KeyCode::LEFT: case KeyCode::RIGHT:
+            if (!normalLaw()) return;
+            if (_typing) stopTyping(true);
+            _findMode = static_cast<uint8_t>((_findMode + (ev.code == KeyCode::RIGHT ? 1 : FIND_MODES - 1)) % FIND_MODES);
+            show(View::FIND);
+            return;
+        case KeyCode::UP: case KeyCode::DOWN: case KeyCode::ENTER: case KeyCode::EXE: {
+            const bool exe = ev.code == KeyCode::ENTER || ev.code == KeyCode::EXE;
+            if (exe && !pressed(ev)) return;
+            if (_typing) stopTyping(true);
+            const int next = _findRow + (ev.code == KeyCode::UP ? -1 : 1);
+            if (next >= 0 && next < n) _findRow = next;
+            refresh();
+            return;
+        }
+        default: typeKey(ev);
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Storing the result in Ans or A … F
+// ════════════════════════════════════════════════════════════════════════════
+
+bool ProbabilityApp::storable(double& v) const {
+    if (_view == View::FIND) { v = findAnswer(); return findProblem().empty(); }
+    if (!_modelOk) return false;
+    if (_view == View::INVERSE) {
+        const auto tail = static_cast<Tail>(law().tail);
+        v = tail == Tail::RIGHT || (tail == Tail::CENTRAL && !_storeWhich) ? _inverse.lo : _inverse.hi;
+        return _pError == EntryError::NONE && _p >= 0 && _p <= 1 && std::isfinite(v);
+    }
+    if (!asking()) return false;
+    v = _answer.value;
+    return _boundError[interval() ? A : K] == EntryError::NONE && (!interval() || _boundError[B] == EntryError::NONE);
+}
+
+void ProbabilityApp::openStore() {
+    if (_typing && !stopTyping(true)) return;
+    _storeWhich = 0;
+    double v;
+    if (!storable(v)) return;
+    _menuOpen = _storing = true;
+    _menuRow = 0;
+    sui::setHidden(_overlay, false);
+    sui::setHidden(_ask.obj(), true);
+    refresh();
+}
+
+void ProbabilityApp::store(int place) {
+    double v;
+    if (!storable(v)) return;
+    // A double, not a fraction: the exact form keeps ten decimals only. The
+    // fraction beside it is what the variable file can hold after a restart.
+    ExactVal value;
+    if (v == std::floor(v) && std::fabs(v) < 1e15) value = ExactVal::fromInt(static_cast<int64_t>(v));
+    else {
+        double den = 1;
+        while (den < 1e18 && std::fabs(v) * den < 1e14) den *= 10;
+        if (std::fabs(v) * den < 9e18) { value.num = std::llround(v * den); value.den = static_cast<int64_t>(den); }
+        value.approximate = true;
+        value.approxVal = v;
+    }
+    auto& variables = VariableManager::instance();
+    auto& engine = numos::CalculationEngine::instance();
+    if (place == 0) {
+        variables.updateAns(value);
+        engine.noteAnsRotated("");
+    } else {
+        const char name = static_cast<char>('A' + place - 1);
+        variables.setVariable(name, value);
+        engine.noteVariableStored(name);
+    }
+    variables.saveToFlash();
+    char text[96];
+    std::snprintf(text, sizeof(text), tr(S_STORED), plain(v, digits()).c_str(), place ? std::string(1, static_cast<char>('A' + place - 1)).c_str() : "Ans");
+    _menuOpen = _storing = false;
+    sui::setHidden(_overlay, true);
+    _notice = text;
+    show(_view);
+}
+
+void ProbabilityApp::keyStore(const KeyEvent& ev) {
+    constexpr int PLACES = 7;
+    const int letter = static_cast<int>(ev.semanticId) - static_cast<int>(SemanticId::alpha_A);
+    if (pressed(ev) && letter >= 0 && letter < PLACES - 1) { store(letter + 1); return; }   // ALPHA + the letter
+    switch (ev.code) {
+        case KeyCode::UP: if (_menuRow > 0) --_menuRow; break;
+        case KeyCode::DOWN: if (_menuRow < PLACES - 1) ++_menuRow; break;
+        case KeyCode::LEFT: case KeyCode::RIGHT: _storeWhich = _view == View::INVERSE && !_storeWhich; break;
+        case KeyCode::ANS: if (pressed(ev)) store(0); return;
+        case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) store(_menuRow); return;
+        default: return;
+    }
+    lv_obj_invalidate(_overlay);
 }

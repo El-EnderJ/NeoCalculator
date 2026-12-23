@@ -17,6 +17,7 @@
 // docs/PROBABILITY_REVAMP_01.md).
 //
 //   Distributions → Parameters → Calculate | Inverse | Table | Details
+//                   TOOLS: a missing parameter, normal approximation, store
 //
 // The numbers come from numos::stats (StatsProbability.h). A key press computes
 // the answer first; the graph follows from a one-shot timer, and only the rows
@@ -66,10 +67,12 @@ private:
     static constexpr int GRAPH_W = 300;       // px; one height per px or per bar
     static constexpr int TABLE_ROWS = 8;
 
-    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS };
+    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX };
     enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL };
-    enum class MenuItem : uint8_t { PARAMS, CALC, INVERSE, TABLE, DETAILS, LIST };
+    enum class MenuItem : uint8_t { PARAMS, CALC, INVERSE, TABLE, DETAILS, LIST, FIND, APPROX, STORE, USE };
     static constexpr int MAX_MENU = 10;
+    enum FindMode : uint8_t { SIGMA_LEFT, SIGMA_RIGHT, MU_LEFT, MU_RIGHT, FIND_MODES };   // P(X ≤ x) or P(X ≥ x)
+    enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // μ, σ, x, p of a normal; –, p, k, target of a binomial
     enum Bound : int { K, A, B };             // the bound of one-sided questions; the ends of an interval
 
     // Everything remembered about one distribution (kept in /probability.dat).
@@ -95,6 +98,19 @@ private:
     Entry _goto;                              // Table: the value to go to
     bool _menuOpen = false;
     int _menuRow = 0;
+    bool _storing = false;                    // the menu lists the places to store in
+    int _storeWhich = 0;                      // a or b of a central interval
+    std::string _notice;                      // "0.128 → A" in the footer until the next key
+    View _from = View::CALC;                  // where BACK goes from FIND and APPROX
+    // A missing parameter: not saved, it starts from the current distribution.
+    Entry _find[2][4];                        // [normal | binomial][FindField]
+    EntryError _findError[4] = {};
+    double _findValue[4] = {};
+    uint8_t _findMode = SIGMA_LEFT;
+    int _findRow = 0;
+    numos::stats::SolveResult1 _solved;
+    numos::stats::SolveTrials _trials;
+    numos::stats::NormalApprox _approx;
     bool _changed = false;                    // not saved yet
     bool _loaded = false;
 
@@ -118,6 +134,8 @@ private:
     int _samples = 0;                         // bars (one per value) or px columns
     bool _bars = false;
     uint8_t _height[GRAPH_W] = {};
+    uint8_t _normal[GRAPH_W / 2] = {};        // the curve over the bars of APPROX
+    bool _curveHasNormal = false;
 
     // Table: a grid x = origin + i·step and the rows on screen.
     struct TableRow { double x, mass, lower; bool valid; };
@@ -151,6 +169,22 @@ private:
     bool interval() const;
     int activeBound() const { return interval() ? (_end ? B : A) : K; }
     Entry& activeEntry();
+    bool asking() const { return _view == View::CALC || _view == View::APPROX; }
+    bool normalLaw() const { return _kind == static_cast<int>(Kind::NORMAL); }
+    bool binomialLaw() const { return _kind == static_cast<int>(Kind::BINOMIAL); }
+    // Missing parameter: the fields on screen (indices of _find) and the answer.
+    int findFields(int* out) const;
+    bool findingSigma() const { return _findMode <= SIGMA_RIGHT; }
+    bool findingRight() const { return _findMode == SIGMA_RIGHT || _findMode == MU_RIGHT; }
+    void openFind();
+    void solveMissing();
+    std::string findProblem() const;          // empty when there is an answer
+    double findAnswer() const { return normalLaw() ? _solved.value : _trials.n; }
+    void useFound();
+    // The number that STO sends to another app.
+    bool storable(double& v) const;
+    void openStore();
+    void store(int place);                    // 0 = Ans, 1…6 = A…F
     void setDefaults();
     void readModel();
     void autoBounds();
@@ -192,6 +226,8 @@ private:
     std::string menuText(MenuItem item) const;
     const char* menuKey(MenuItem item) const;
     bool chooseQuestion(const KeyEvent& ev);
+    void keyFind(const KeyEvent& ev);
+    void keyStore(const KeyEvent& ev);
 
     // ── Drawing (panel coordinates) ─────────────────────────────────────────
     void drawTabs(lv_layer_t* layer, int X, int Y);
@@ -202,6 +238,9 @@ private:
     void drawInverse(lv_layer_t* layer, int X, int Y);
     void drawTable(lv_layer_t* layer, int X, int Y);
     void drawDetails(lv_layer_t* layer, int X, int Y);
+    void drawFind(lv_layer_t* layer, int X, int Y);
+    void drawApprox(lv_layer_t* layer, int X, int Y);
+    void drawHeader(lv_layer_t* layer, int X, int Y, const char* title);
     std::string fieldError(int index) const;
     std::string modelTitle() const;
 

@@ -230,6 +230,15 @@ def _(f):
     f.do('open_app Probability', 'wait 60').keys('tools').check('view list').keys('shift+2').check('view list')
 
 
+@flow('spanish-exam', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').law('normal', 100, 15).keys('120 exe tools').shot('menu').keys('down down down exe').shot('find')
+    f.keys('down down 0.4 exe').shot('side').keys('0.5 exe').shot('half').keys('1 exe').shot('bad-p').keys('0.9 exe up 100 exe').shot('at-mean').keys('up 120 exe tools').shot('menu-find')
+    f.keys('down exe').shot('places').keys('exe').shot('stored').keys('back back back').law('binomial', 100, 0.5).keys('55 exe tools').shot('menu-binomial').keys('down down down exe').shot('trials')
+    f.keys('0 exe').shot('never').keys('up 0.5 exe 0 exe').shot('k').keys('1 exe 0 exe').shot('target').keys('0.95 exe up up 0.0000001 exe').shot('many').keys('back tools down down down down exe').shot('approx')
+    f.keys('back back up up 10 exe exe').keys('tools down down down down exe right right right right right').shot('approx-two')
+
+
 # The Spanish texts, on every screen.
 @flow('spanish', start=False)
 def _(f):
@@ -241,6 +250,58 @@ def _(f):
     f.keys('back back back back').law('binomial', 20, 0.5).keys('right').shot('strict').keys('shift+2').shot('inv-left').keys('right').shot('inv-right').keys('right').shot('inv-central')
     f.keys('0 exe').keys('left left 1.2 exe').shot('p-range').keys('back back back').law('student', 2).keys('shift+4').shot('undefined')
     f.keys('back back 0 exe').shot('error').keys('1 / 0 exe').shot('error-undefined').keys('1 / exe').shot('error-unfinished').keys('ac exe').shot('error-missing')
+
+
+# A missing parameter: μ or σ of a normal, the trials of a binomial.
+@flow('find-normal')
+def _(f):
+    f.law('normal', 100, 15).keys('120 exe tools').shot('menu').keys('down down down exe').check('view find').shot('start')
+    f.check('found 15.6060829214 1e-11').keys('back').check('view calc').keys('tools down down down exe')
+    f.keys('down 125 exe').check('row 3', 'found 19.5076036518 1e-10').keys('up 120').shot('typing').keys('exe 0.9 exe').check('found 15.6060829214 1e-11')
+    f.keys('right').shot('side').check('problem side').keys('0.1 exe').check('found 15.6060829214 1e-11').shot('right')
+    f.keys('right').check('problem none').keys('up up 15 exe').check('found 139.223273483 1e-10').shot('mu-left').keys('right').check('found 100.776726516 1e-10').shot('mu-right')
+    f.keys('left left left').keys('up up 100 exe 120 exe 0.9 exe').keys('tools').shot('menu-find').keys('exe').check('view calc', 'param 2 15.6060829214 1e-11', 'bound k 120', 'result 0.9 1e-11').shot('used')
+
+
+@flow('find-problems')
+def _(f):
+    f.law('normal', 100, 15).keys('120 exe tools down down down exe').check('view find')
+    f.keys('down down 0.5 exe').check('problem needsmean').shot('needs-mean').keys('up 100 exe').check('problem atmean').shot('at-mean')
+    f.keys('1 exe').check('problem badp').shot('bad-p').keys('0.3 exe').check('problem atmean').keys('up 120 exe').check('problem side').shot('below')
+    f.keys('1 / exe').shot('unfinished').check('found undefined').keys('ac exe').shot('missing').keys('0.9 exe').check('problem none')
+    f.keys('right right up up 0 exe').check('problem input').shot('sigma').keys('tools').shot('menu').keys('back back').check('view calc')
+
+
+@flow('find-trials')
+def _(f):
+    f.law('binomial', 10, '1 / 6').keys('tools down down down exe').check('view find', 'found 17', 'reachedn 0.95492675588967').shot('start')
+    f.keys('down 5 exe 0.9 exe').check('found 46', 'reachedn 0.90107900358624').shot('five').keys('1 exe').check('problem never').shot('never-1').keys('0 exe').check('problem badp').shot('target')
+    f.keys('0.9 exe up 2.5 exe').check('problem input').shot('k').keys('up 5 exe up up 0 exe').check('problem never').shot('never-p')
+    f.keys('up 0.0000001 exe').check('problem many').shot('many').keys('up 1.5 exe').check('problem input').shot('p').keys('up 1 / 6 exe')
+    f.check('found 46').keys('tools exe').check('view calc', 'param 1 46', 'question ge', 'bound k 5').shot('used')
+
+
+# Exact and normal approximation side by side.
+@flow('approximation')
+def _(f):
+    f.law('binomial', 100, 0.5).keys('55 exe tools').shot('menu').keys('down down down down exe').check('view approx', 'exact 0.8643734880 1e-9', 'approx 0.8643339391 1e-9').shot('le')
+    f.keys('right').check('question lt', 'approx 0.815939874653241 1e-9').shot('lt').keys('right').check('question equal').shot('equal')
+    f.keys('right right right').check('question between').keys('45 exe 55 exe').check('exact 0.728746975925 1e-9', 'approx 0.728667878107 1e-9').shot('between')
+    f.keys('up').check('bound a 46').keys('back').check('view calc', 'question between', 'bound a 46').shot('back')
+    f.keys('back up up 10 exe 0.1 exe').keys('tools').keys('down down down down exe').check('view approx').shot('poor')
+    f.keys('back back 0 exe').keys('tools down down down down exe').check('view approx').shot('p-zero')
+
+
+# Ans and A … F: full precision, then used in Calculation.
+@flow('store')
+def _(f):
+    f.law('normal', 0, 1).keys('> 6 exe sto').check('view store').shot('places').keys('down exe').check('view calc').shot('stored')
+    f.check('stored A 9.865876450376946e-10').keys('up').shot('notice-gone').keys('< 1.96 exe tools').keys('down down down down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
+    f.do('open_app Calculation', 'wait 60').keys('ans exe').do('wait 40', 'screenshot store-calc-ans.ppm').keys('ac alpha varx * 1 0 pow 1 0 exe').do('wait 40', 'screenshot store-calc-a.ppm')
+    f.shots += 2
+    f.do('open_app Probability', 'wait 60').keys('exe shift+2 right right sto').check('view store').shot('central').keys('right').shot('central-b').keys('down down exe').check('view inverse')
+    f.check('stored B 1.959963984540054').keys('0 exe').keys('left left 0 exe sto').check('view inverse').shot('nothing')
+    f.keys('back back back').check('view list').law('binomial', 20, 0.5).keys('shift+2 0.95 exe sto').keys('down down down exe').check('stored C 14').keys('sto back').check('view inverse')
 
 
 # The largest accepted parameters and the settings' precision.

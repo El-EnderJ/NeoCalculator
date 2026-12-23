@@ -21,6 +21,7 @@
 #include "../Config.h"
 #include "../fonts/StixMathFont.h"
 #include "../math/MathAST.h"
+#include "../math/VariableManager.h"
 #include "../ui/MathTextMetrics.h"
 #include "../ui/TutorFonts.h"
 #include "../math/stats/StatsPlots.h"
@@ -244,6 +245,8 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     if (_menuOpen) return;   // the menu covers it
     if (_view == View::LIST) { drawList(layer, a.x1, a.y1); return; }
     if (_view == View::PARAMS) { drawParams(layer, a.x1, a.y1); return; }
+    if (_view == View::FIND) { drawFind(layer, a.x1, a.y1); return; }
+    if (_view == View::APPROX) { drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
     drawTabs(layer, a.x1, a.y1);
     switch (_view) {
         case View::CALC: drawGraph(layer, a.x1, a.y1); drawAnswer(layer, a.x1, a.y1); break;
@@ -322,10 +325,14 @@ std::string ProbabilityApp::fieldError(int i) const {
     return "";
 }
 
-void ProbabilityApp::drawParams(lv_layer_t* layer, int X, int Y) {
-    put(layer, lawName(_kind), 14, ACCENT, LV_TEXT_ALIGN_LEFT, X + 8, Y + 2, X + 200);
-    put(layer, LAW_NOTATION[_kind], 14, MUTED, LV_TEXT_ALIGN_RIGHT, X + 200, Y + 2, X + BOX_X + BOX_W - 1);
+void ProbabilityApp::drawHeader(lv_layer_t* layer, int X, int Y, const char* title) {
+    put(layer, title, 14, ACCENT, LV_TEXT_ALIGN_LEFT, X + 8, Y + 2, X + 236);
+    put(layer, LAW_NOTATION[_kind], 14, MUTED, LV_TEXT_ALIGN_RIGHT, X + 236, Y + 2, X + BOX_X + BOX_W - 1);
     sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + 21, sui::RULE);
+}
+
+void ProbabilityApp::drawParams(lv_layer_t* layer, int X, int Y) {
+    drawHeader(layer, X, Y, lawName(_kind));
     const int count = st::probParams(static_cast<Kind>(_kind));
     for (int i = 0; i < count; ++i) {
         const int y = Y + PARAM_Y + i * PARAM_H;
@@ -421,6 +428,10 @@ void ProbabilityApp::drawGraph(lv_layer_t* layer, int X, int Y) {
             sui::drawLine(layer, left + 2 * (i - 1), base - _height[i - 1], left + 2 * i, base - _height[i], CURVE, 2);
     }
 
+    if (_curveHasNormal && _view == View::APPROX && _approx.ok)
+        for (int i = 1; i < GRAPH_W / 2; ++i)
+            sui::drawLine(layer, left + 2 * (i - 1), base - _normal[i - 1], left + 2 * i, base - _normal[i], CURVE, 2);
+
     // Axis labels on round values; whole numbers for a discrete distribution.
     const st::Axis axis = st::niceAxis(_lo, _hi, 6);
     const double step = discrete() ? std::max(1.0, axis.step) : axis.step;
@@ -503,6 +514,109 @@ void ProbabilityApp::drawAnswer(lv_layer_t* layer, int X, int Y) {
     if (discrete() && q == Question::BETWEEN_OPEN && a <= b) same = "P(" + plain(a, 10) + " ≤ X ≤ " + plain(b, 10) + ")";
     if (!same.empty()) note += (note.empty() ? "" : "   ·   ") + format(tr(S_SAME_AS), same.c_str());
     put(layer, note, 12, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + NOTE_Y, right);
+}
+
+// ── Normal approximation ────────────────────────────────────────────────────
+
+void ProbabilityApp::drawApprox(lv_layer_t* layer, int X, int Y) {
+    drawHeader(layer, X, Y, tr(S_M_APPROX));
+    const int right = X + sui::SCREEN_W - 7, middle = X + sui::SCREEN_W / 2;
+    const int first = interval() ? A : K;
+    if (_boundError[first] != EntryError::NONE || (interval() && _boundError[B] != EntryError::NONE) || !_approx.ok) {
+        put(layer, tr(_approx.ok ? S_UNFINISHED_BOUND : S_NO_NORMAL), 12, WARN_TEXT, LV_TEXT_ALIGN_CENTER, X + 6, Y + 164, right);
+        return;
+    }
+    const std::string normal = "N(" + plain(_approx.mu, 5) + ", " + plain(_approx.sigma, 4) + "):  P(";
+    const std::string from = plain(_approx.from, 9), to = plain(_approx.to, 9);
+    std::string corrected = !std::isfinite(_approx.from) ? "Y ≤ " + to : !std::isfinite(_approx.to) ? "Y ≥ " + from : from + " ≤ Y ≤ " + to;
+    if (_approx.from > _approx.to) corrected = "—";
+    // The wider half goes to the approximation, which names its curve.
+    const int split = middle - 28;
+    put(layer, tr(S_EXACT), 10, MUTED, LV_TEXT_ALIGN_CENTER, X + 6, Y + 155, split - 4);
+    put(layer, normal + corrected + ")", 10, MUTED, LV_TEXT_ALIGN_CENTER, split + 4, Y + 155, right);
+    sui::drawVLine(layer, split, Y + 158, Y + 180, sui::RULE);
+    const std::string exact = sui::fitNumber(_approx.exact, digits(), face(14), split - X - 14), about = sui::fitNumber(_approx.approx, digits(), face(14), right - split - 14);
+    drawNumber(layer, exact, 14, ACCENT_DARK, (X + 6 + split - 4 - numberWidth(exact, 14)) / 2, Y + 166);
+    drawNumber(layer, about, 14, TEXT, (split + 4 + right - numberWidth(about, 14)) / 2, Y + 166);
+    const bool good = _approx.np >= 5 && _approx.nq >= 5;
+    put(layer, format(tr(good ? S_GOOD : S_POOR), plain(_approx.np, 6).c_str(), plain(_approx.nq, 6).c_str()), 10,
+        good ? TEXT : WARN_TEXT, LV_TEXT_ALIGN_CENTER, X + 6, Y + 183, right);
+}
+
+// ── A missing parameter ─────────────────────────────────────────────────────
+
+std::string ProbabilityApp::findProblem() const {
+    int fields[4];
+    const int n = findFields(fields);
+    for (int i = 0; i < n; ++i) switch (_findError[fields[i]]) {
+        case EntryError::EMPTY: return tr(S_E_MISSING);
+        case EntryError::UNFINISHED: return tr(S_E_UNFINISHED);
+        case EntryError::UNDEFINED: return tr(S_E_UNDEFINED);
+        case EntryError::NONE: break;
+    }
+    const double* v = _findValue;
+    switch (binomialLaw() ? _trials.status : _solved.status) {
+        case st::SolveStatus::OK: return "";
+        case st::SolveStatus::BAD_P: return tr(binomialLaw() ? S_X_TARGET : S_X_BAD_P);
+        case st::SolveStatus::BAD_INPUT:
+            if (!binomialLaw()) return std::string("σ:  ") + tr(S_E_POSITIVE);
+            if (!(v[F_SECOND] >= 0 && v[F_SECOND] <= 1)) return "p:  " + format(tr(S_E_RANGE), "0", "1");
+            return tr(S_X_SUCCESSES);
+        case st::SolveStatus::WRONG_SIDE: return tr((v[F_P] < 0.5) != findingRight() ? S_X_BELOW : S_X_ABOVE);
+        case st::SolveStatus::AT_MEAN: return tr(S_X_AT_MEAN);
+        case st::SolveStatus::NEEDS_MEAN: return tr(S_X_NEEDS_MEAN);
+        case st::SolveStatus::NEVER: return tr(v[F_SECOND] == 0 ? S_X_NEVER_P : S_X_NEVER_1);
+        case st::SolveStatus::TOO_MANY: return tr(S_X_TOO_MANY);
+    }
+    return "";
+}
+
+void ProbabilityApp::drawFind(lv_layer_t* layer, int X, int Y) {
+    drawHeader(layer, X, Y, tr(normalLaw() ? S_M_FIND : S_M_FIND_N));
+    if (normalLaw()) {   // ◂ ▸: LEFT and RIGHT change what is asked
+        const int ay = Y + ASK_Y + ASK_H / 2;
+        sui::drawTriangle(layer, X + 5, ay, X + 10, ay - 5, X + 10, ay + 5, sui::FAINT);
+        sui::drawTriangle(layer, X + 314, ay, X + 309, ay - 5, X + 309, ay + 5, sui::FAINT);
+    }
+    int fields[4];
+    const int n = findFields(fields);
+    for (int i = 0; i < n; ++i) {
+        const int f = fields[i], y = Y + FIND_Y + i * FIND_H;
+        const bool focus = i == _findRow, typing = focus && _typing;
+        const Entry& e = _find[binomialLaw()][f];
+        const char* symbol = f == F_P ? (binomialLaw() ? "≥" : "P") : f == F_X ? (binomialLaw() ? "k" : "x") : PARAM_SYMBOL[_kind][f];
+        const char* meaning = f == F_X ? tr(binomialLaw() ? S_FIND_K : S_FIND_X) : f == F_P ? tr(binomialLaw() ? S_FIND_TARGET : S_FIND_P)
+                                                                                           : paramMeaning(_kind, f);
+        put(layer, symbol, 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y + 3, X + 36);
+        put(layer, meaning, 12, TEXT, LV_TEXT_ALIGN_LEFT, X + 38, y + 4, X + BOX_X - 4);
+        const int bx = X + BOX_X, bx2 = bx + BOX_W - 1;
+        sui::drawBox(layer, bx, y, bx2, y + FIND_BOX_H - 1, typing ? 0xFFFFFF : focus ? FOCUS_FILL : 0xFAFAFA, 4, focus ? 2 : 1,
+                     _findError[f] != EntryError::NONE && !typing ? WARN_TEXT : focus ? ACCENT : sui::FAINT);
+        put(layer, sui::fitTail(shown(e), face(14), BOX_W - 18), 14, TEXT, LV_TEXT_ALIGN_RIGHT, bx + 6, y + 3, bx2 - 9);
+        if (typing) sui::drawVLine(layer, bx2 - 7, y + 4, y + FIND_BOX_H - 5, ACCENT);
+    }
+    const int right = X + sui::SCREEN_W - 7;
+    const std::string problem = findProblem();
+    if (!problem.empty()) {
+        put(layer, "—", 20, sui::FAINT, LV_TEXT_ALIGN_CENTER, X + 6, Y + 145, right);
+        put(layer, problem, 12, WARN_TEXT, LV_TEXT_ALIGN_CENTER, X + 2, Y + 172, X + sui::SCREEN_W - 3);
+        return;
+    }
+    const std::string label = binomialLaw() ? "n = " : findingSigma() ? "σ = " : "μ = ", v = sui::fmt(findAnswer(), digits());
+    const int lw = sui::textWidth(label.c_str(), face(20)), x = X + (sui::SCREEN_W - lw - numberWidth(v, 20)) / 2;
+    put(layer, label, 20, MUTED, LV_TEXT_ALIGN_LEFT, x, Y + 145, x + lw);
+    drawNumber(layer, v, 20, ACCENT_DARK, x + lw, Y + 145);
+    if (binomialLaw()) {   // enough, and one trial less is not
+        const bool one = _trials.n <= std::max(1.0, _findValue[F_X]);
+        const std::string at = plain(_trials.reached, 6), before = plain(_trials.before, 6);
+        put(layer, one ? "P(X ≥ " + plain(_findValue[F_X], 7) + ") = " + at
+                       : format(tr(S_FIND_STEP), plain(_trials.n, 7).c_str(), at.c_str(), plain(_trials.n - 1, 7).c_str(), before.c_str()),
+            12, MUTED, LV_TEXT_ALIGN_CENTER, X + 2, Y + 172, X + sui::SCREEN_W - 3);
+    } else {   // how: the z of that probability, and the parameter from it
+        const double mu = findingSigma() ? _findValue[F_FIRST] : _solved.value, sigma = findingSigma() ? _solved.value : _findValue[F_SECOND];
+        put(layer, "z = " + plain((_findValue[F_X] - mu) / sigma, 8) + "      " + (findingSigma() ? "σ = (x − μ) / z" : "μ = x − z·σ"), 12, MUTED,
+            LV_TEXT_ALIGN_CENTER, X + 6, Y + 172, right);
+    }
 }
 
 // ── Inverse ─────────────────────────────────────────────────────────────────
@@ -880,15 +994,32 @@ void ProbabilityApp::drawOverlay(lv_event_t* e) {
     if (!layer || !_overlay || !_menuOpen) return;
     lv_area_t a;
     lv_obj_get_coords(_overlay, &a);
+    if (_storing) {
+        double v = 0;
+        storable(v);
+        const bool two = _view == View::INVERSE && static_cast<Tail>(law().tail) == Tail::CENTRAL;
+        const std::string value = (two ? (_storeWhich ? "b = " : "a = ") : "") + plain(v, digits());
+        put(layer, format(tr(S_STORE_IN), value.c_str()), 14, ACCENT, LV_TEXT_ALIGN_LEFT, a.x1 + 8, a.y1 + 2, a.x1 + 311);
+        sui::drawHLine(layer, a.x1, a.x2, a.y1 + 21, sui::RULE);
+        for (int i = 0; i < 7; ++i) {   // Ans, A … F with what they hold now
+            const int y = a.y1 + MENU_Y + i * MENU_H;
+            const bool focus = i == _menuRow;
+            if (focus) sui::drawBox(layer, a.x1 + 8, y, a.x1 + 311, y + MENU_H - 2, FOCUS_FILL, 4, 2, ACCENT);
+            const ExactVal now = VariableManager::instance().getVariable(i ? static_cast<char>('A' + i - 1) : VAR_ANS);
+            put(layer, i ? std::string(1, static_cast<char>('A' + i - 1)) : "Ans", 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, a.x1 + 18, y + 2, a.x1 + 80);
+            put(layer, now.ok ? plain(now.toDouble(), 8) : "…", 12, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 100, y + 3, a.x1 + 303);
+        }
+        return;
+    }
     MenuItem items[MAX_MENU];
     const int n = menuItems(items);
     put(layer, tr(S_MENU), 14, ACCENT, LV_TEXT_ALIGN_LEFT, a.x1 + 8, a.y1 + 2, a.x1 + 160);
     put(layer, modelTitle(), 12, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 160, a.y1 + 4, a.x1 + 311);
     sui::drawHLine(layer, a.x1, a.x2, a.y1 + 21, sui::RULE);
     for (int i = 0; i < n; ++i) {
-        const int y = a.y1 + 28 + i * 22;
+        const int y = a.y1 + MENU_Y + i * MENU_H;
         const bool focus = i == _menuRow;
-        if (focus) sui::drawBox(layer, a.x1 + 8, y, a.x1 + 311, y + 20, FOCUS_FILL, 4, 2, ACCENT);
+        if (focus) sui::drawBox(layer, a.x1 + 8, y, a.x1 + 311, y + MENU_H - 2, FOCUS_FILL, 4, 2, ACCENT);
         put(layer, menuText(items[i]), 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, a.x1 + 18, y + 2, a.x1 + 260);
         const char* key = menuKey(items[i]);
         if (key) put(layer, key, 10, MUTED, LV_TEXT_ALIGN_RIGHT, a.x1 + 240, y + 5, a.x1 + 303);
@@ -903,6 +1034,11 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
         case MenuItem::TABLE: return tr(S_TAB_TABLE);
         case MenuItem::DETAILS: return tr(S_TAB_DETAILS);
         case MenuItem::LIST: return tr(S_M_LIST);
+        case MenuItem::FIND: return tr(normalLaw() ? S_M_FIND : S_M_FIND_N);
+        case MenuItem::APPROX: return tr(S_M_APPROX);
+        case MenuItem::STORE: return tr(S_M_STORE);
+        case MenuItem::USE:
+            return format(tr(S_M_USE), ((binomialLaw() ? "n = " : findingSigma() ? "σ = " : "μ = ") + plain(findAnswer(), 10)).c_str());
     }
     return "";
 }
@@ -913,6 +1049,7 @@ const char* ProbabilityApp::menuKey(MenuItem item) const {
         case MenuItem::INVERSE: return "SHIFT + 2";
         case MenuItem::TABLE: return "SHIFT + 3";
         case MenuItem::DETAILS: return "SHIFT + 4";
+        case MenuItem::STORE: return "STO";
         default: return nullptr;
     }
 }
@@ -944,17 +1081,17 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
         if (std::isinf(actual) || std::isinf(w)) return actual == w;
         return w == 0 ? std::fabs(actual) <= tolerance : std::fabs(actual - w) <= tolerance * std::fabs(w);
     };
-    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details"};
+    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx"};
     static const char* const kinds[] = {"binomial", "geometric", "hypergeometric", "poisson", "negbinomial", "uniform",
                                         "exponential", "normal", "student", "chi2", "fisher"};
     static const char* const questions[] = {"le", "lt", "ge", "gt", "between", "open", "equal"};
     static const char* const errors[] = {"none", "missing", "whole", "range", "positive", "zero", "kn", "drawn", "order", "narrow", "large"};
-    if (what == "view") return expect(_menuOpen ? "menu" : views[static_cast<int>(_view)]);
+    if (what == "view") return expect(_storing ? "store" : _menuOpen ? "menu" : views[static_cast<int>(_view)]);
     if (what == "kind") return expect(kinds[_kind]);
     if (what == "question") return expect(questions[static_cast<int>(question())]);
     if (what == "tail") return expect(law().tail == 0 ? "left" : law().tail == 1 ? "right" : "central");
     if (what == "typing") return expect(_typing ? (activeEntry().len ? activeEntry().text : "empty") : "none");
-    if (what == "row") return expect(std::to_string(_row + 1));
+    if (what == "row") return expect(std::to_string((_view == View::FIND ? _findRow : _row) + 1));
     if (what == "end") return expect(_end ? "b" : "a");
     if (what == "page") return expect(std::to_string(_page + 1));
     if (what == "title") return expect(modelTitle());
@@ -990,6 +1127,19 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
         return near(r.x, x) && near(r.mass, m) && near(r.lower, c);
     }
     if (what == "selected") return number(_rows[_sel - _top].x);
+    if (what == "found") return number(findProblem().empty() ? findAnswer() : NAN);
+    if (what == "problem") {   // of the missing parameter
+        static const char* const names[] = {"none", "badp", "input", "side", "atmean", "needsmean", "never", "many"};
+        return expect(names[static_cast<int>(binomialLaw() ? _trials.status : _solved.status)]);
+    }
+    if (what == "reachedn") return number(_trials.reached);
+    if (what == "stored") {   // stored A 0.128: a variable, or # for Ans
+        char name = 0;
+        in >> name;
+        return number(VariableManager::instance().getVariable(name).toDouble(), 1e-14);
+    }
+    if (what == "exact") return number(_approx.exact);
+    if (what == "approx") return number(_approx.approx);
     if (what == "curve") return expect(_curveReady ? "ready" : "pending");
     if (what == "region") {   // how many bars are inside the question
         double from = 0, to = 0;

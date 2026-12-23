@@ -1,0 +1,265 @@
+# PROBABILITY-REVAMP-01
+
+Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 3 are done.
+Phase 4 (events and Bayes) is not started: it needs the owner's approval.
+No golden was changed. The calculator has not been flashed, so every number below that
+comes from the emulator or the PC says so.
+
+## Base
+
+The branch starts at `ffecc6b`, the build filmed for the demo. It contains Statistics,
+Regression, Matrices, the ∫ and Σ keys and the single-app partition.
+
+| Commit | Phase |
+|---|---|
+| `67ed19d` | 1. Distribution engine shared with Statistics; the old one removed |
+| `24c982e` | 2. The new app |
+| `9521b47` | 3. Missing parameter, normal approximation, store the result |
+| `993c703` | Fix: two names clashed with Arduino and FreeRTOS macros, so the firmware only builds from here |
+
+## What was wrong
+
+- `ProbEngine::erf_approx` was Abramowitz and Stegun 7.1.26, with an absolute error up to
+  1.5e-7. P(X < 120) for N(100, 15) was 0.9087887152 instead of 0.9087887803, and P(X ≥ 6)
+  for N(0, 1) had no correct digit. Its only caller was the Probability app. The file is gone.
+- The same formula was copied in `NeoScientific.h` as Neo's `erf`; it now has full precision.
+  Regression had its own incomplete beta, and Neo's `NeoStats.cpp` its own normal. All of them
+  now use the shared code.
+- The app only knew the normal distribution, one bound and one tail.
+
+## Engine
+
+`src/math/stats/StatsDistributions.*` holds the special functions and
+`src/math/stats/StatsProbability.*` the 11 distributions. Statistics and Probability use the
+same functions; there is one implementation of each in the firmware.
+
+- **Tails.** The upper tail is computed directly, never as 1 − CDF. An interval is the
+  difference on the side where nothing cancels, a direct sum, or Gauss-Legendre quadrature
+  when it is narrow.
+- **Discrete masses.** Loader's saddle-point form, so n = 1,000,000 neither overflows nor
+  loses digits.
+- **Inverses.** Cornish-Fisher start and bracketed Newton steps. A discrete inverse is the
+  smallest k with P(X ≤ k) ≥ p, and the app shows the probability really reached.
+- **Conventions, also on screen.** Geometric and negative binomial count the trial of the
+  success (k ≥ 1, k ≥ r). λ of the exponential is the rate. σ is the standard deviation.
+- **Undefined moments** are reported as undefined with the condition they need (ν > 1, ν > 2,
+  d₂ > 2, d₂ > 4).
+- **No heap** is used by any calculation; the host test counts allocations.
+
+### Limits
+
+They keep every answer immediate, and the message names them.
+
+| Parameter | Accepted |
+|---|---|
+| n (binomial), N (hypergeometric) | whole, up to 1,000,000 |
+| r (negative binomial) | whole, 1 to 100,000 |
+| p (geometric, negative binomial) | 1e-9 to 1 |
+| λ (Poisson) | above 0, up to 1,000,000 |
+| ν, d₁, d₂ | 1 to 100,000 |
+| any value | up to 1e100 in size; the spread may not be negligible next to the position |
+
+## Accuracy
+
+`python scripts/validate-probability.py` compares 7,372 values with mpmath at high precision,
+and with scipy where scipy is accurate enough. **7,372 pass, 0 fail, and no target was
+loosened.** Targets: 1e-10 for typical cases and 1e-8 for tails down to 1e-15.
+
+Worst relative error by distribution and class ("deep" is beyond the requested 1e-15):
+
+| Distribution | typical | boundary | large | narrow | tail | deep |
+|---|---|---|---|---|---|---|
+| Binomial | 3.2e-15 | 7.8e-16 | 2.5e-14 | 2.2e-15 | 6.4e-14 | 4.4e-13 |
+| Geometric | 2.1e-16 | 0 | 6.5e-16 | 1.8e-16 | 5.0e-15 | 1.0e-13 |
+| Hypergeometric | 2.2e-15 | 1.1e-15 | 7.4e-15 | 7.7e-15 | 9.6e-15 | 1.5e-13 |
+| Poisson | 2.3e-15 | 1.7e-15 | 1.3e-14 | 6.2e-15 | 9.1e-14 | 5.8e-13 |
+| Negative binomial | 7.3e-15 | 2.5e-16 | 6.3e-14 | 6.8e-13 | 1.6e-13 | 7.8e-13 |
+| Uniform | 4.3e-16 | 0 | 1.3e-16 | 0 | 7.9e-17 | 5.6e-17 |
+| Exponential | 1.8e-16 | 0 | 3.3e-16 | 8.4e-17 | 1.7e-15 | 4.6e-14 |
+| Normal | 1.0e-15 | n/a | 1.0e-15 | 1.3e-15 | 7.8e-15 | 2.5e-13 |
+| Student t | 2.3e-15 | 2.5e-17 | 3.8e-15 | 3.5e-16 | 9.6e-15 | 8.0e-11 |
+| Chi-squared | 1.4e-14 | 0 | 3.6e-15 | 2.9e-16 | 1.2e-14 | 7.2e-12 |
+| Fisher F | 3.8e-15 | 0 | 6.4e-12 | 1.1e-16 | 3.7e-13 | 3.3e-10 |
+
+Anchors. Where the difference is larger than 1e-14 it comes from the number of digits given
+in the reference.
+
+| Case | Value | Reference | Relative error | Result |
+|---|---|---|---|---|
+| N(100,15) P(X≤120) | 0.908788780274132 | 0.9087887802741 | 3.53e-14 | PASS |
+| N(100,15) P(90≤X≤110) | 0.495014924906154 | 0.4950149249062 | 9.27e-14 | PASS |
+| N(100,15) 95 % | 124.672804404272 | 124.6728044043 | 2.24e-13 | PASS |
+| N(0,1) P(X≥6) | 9.86587645037702e-10 | 9.865876450377e-10 | 1.68e-15 | PASS |
+| B(20,0.5) P(X=6) | 0.0369644165039063 | 0.03696441650391 | 1.50e-15 | PASS |
+| B(20,0.5) P(X≤6) | 0.0576591491699219 | 0.05765914916992 | 3.61e-16 | PASS |
+| B(20,0.5) P(X≥12) | 0.25172233581543 | 0.2517223358154 | 1.18e-13 | PASS |
+| B(20,0.5) inverse 0.95 | 14 | 14 | 0.00e+00 | PASS |
+| B(20,0.5) reached | 0.979305267333984 | 0.9793052673 | 3.47e-11 | PASS |
+| Poisson(4) P(X≤2) | 0.238103305553544 | 0.2381033055536 | 2.34e-13 | PASS |
+| Geometric(0.2) P(X=3) | 0.128 | 0.128 | 0.00e+00 | PASS |
+| Geometric(0.2) P(X≤3) | 0.488 | 0.488 | 0.00e+00 | PASS |
+| H(50,5,10) P(X=2) | 0.209839717570654 | 0.2098397175707 | 2.17e-13 | PASS |
+| t(9) 97.5 % | 2.26215716279821 | 2.262157162798 | 9.07e-14 | PASS |
+| χ²(4) 95 % | 9.48772903678116 | 9.487729036781 | 1.65e-14 | PASS |
+| F(5,5) P(X≤2) | 0.767488680869622 | 0.7674886808696 | 2.81e-14 | PASS |
+| Exp(0.5) P(X≤3) | 0.77686983985157 | 0.7768698398516 | 3.83e-14 | PASS |
+| σ from μ=100, P(X≤120)=0.9 | 15.6060829214476 | 15.6060829214 | 3.05e-12 | PASS |
+| B(100,0.5) P(X≤55) exact | 0.864373487963083 | 0.864373488 | 4.27e-11 | PASS |
+| B(100,0.5) P(X≤55) approx. | 0.864333939053617 | 0.8643339391 | 5.37e-11 | PASS |
+
+The whole table, one row per case, is written to `out/probability-revamp/validate/table.csv`
+(not in git; the command above recreates it).
+
+## The app
+
+A list of 11 distributions in two groups, the parameters, and four tabs (SHIFT + 1 to 4):
+
+| Screen | What it does | Keys |
+|---|---|---|
+| List | Name and notation; remembers the last one and its parameters | arrows, EXE |
+| Parameters | One row each with its meaning; accepts 1/6; the error is beside its field | digits, ↑↓, EXE |
+| 1 Calculate | Question, graph and result | ↑↓ bound, ←→ question, EXE other bound |
+| 2 Inverse | Left tail, right tail, central interval | ←→ tail, ↑↓ probability |
+| 3 Table | k, P(X = k), P(X ≤ k), or x, density, P(X ≤ x); starts at the mean | ↑↓ row, ←→ page, digits: go to |
+| 4 Details | Moments, support, z of the bounds; then the formula with the values | ↑↓ |
+| TOOLS | Parameters, find a parameter, approximation, store | ↑↓, EXE |
+
+Decisions that are not obvious:
+
+- The result is drawn first. The graph is computed 20 ms later by a timer, so holding an
+  arrow never waits for it.
+- ↑↓ moves a discrete bound by 1 and a continuous one by a round step of about σ/10. The
+  keys `<` and `=` (and SHIFT + `<` for ≤) choose the question directly.
+- P(X = x) of a continuous variable is 0, and the density is given apart, labelled "density,
+  not a probability".
+- A strict question also shows the equivalent with ≤ or ≥.
+- A result that would round to 1 is written as 1 − 9.87×10⁻¹⁰, not as 1.
+- With more than 100 visible values the bars become a curve. A bound far outside the axis is
+  marked with an arrow at the edge.
+- BACK goes back one step. While typing it keeps what is valid and restores the previous
+  value if the expression is unfinished.
+- **Missing parameter.** Normal: μ or σ from P(X ≤ x) or P(X ≥ x). Binomial: the smallest n
+  that gives P(X ≥ k) at least the target, showing n − 1 and n. If there is no solution the
+  reason is given. TOOLS puts the solution into the parameters.
+- **Normal approximation.** Exact and continuity-corrected values side by side, with np and
+  n(1 − p) and whether both are at least 5.
+- **Store.** STO, or TOOLS, sends the result to Ans or A to F through the existing variable
+  API. For a central interval ←→ chooses a or b.
+
+Code outside the app: `StatusBar::setTitleFont` (new, because the title font has no χ), BACK
+routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
+(`assert_probability`). Statistics (Fisher's exact test), Regression (t p-values) and Neo
+(normal and erf) changed only to call the shared distribution code.
+
+## Tests
+
+| Check | Result |
+|---|---|
+| `scripts/validate-probability.py` (mpmath, scipy) | 7,372 comparisons, 0 fail |
+| `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations) | 349 + 49 checks, 0 fail |
+| `scripts/test-probability-revamp.py` (24 emulator flows; layout and glyph audit at every screenshot; also in CI) | 793 checks, 0 fail |
+| `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
+| `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
+| `scripts/test-filming-regressions.py` | all pass |
+| The 240 existing emulator scripts against the base | 237 pixel-identical |
+
+The three that differ are `probability_smoke` and `probability_edit_smoke`, which show the new
+app, and `settings_smoke`, where only the build number changes. Five scripts end with an
+error code on the base too, and in the same way. Every screenshot of the new app was opened
+and looked at, in English and Spanish.
+
+The production firmware builds: flash 6,860,985 B (+102,416), static RAM 121,800 B (+1,560).
+That is 52.3 % of the 12.5 MB application partition.
+
+## Memory
+
+LVGL pool, measured in the emulator with the firmware's fixed 64 KB pool. Its 64-bit objects
+take more than on the ESP32-S3, so the device will use less.
+
+| Moment | Old app | New app |
+|---|---:|---:|
+| Launcher | 38,288 B | 38,288 B |
+| Probability open (every screen of the new app: 44,120 to 44,160 B) | 48,016 B | 44,160 B |
+| Highest use in the whole session | 50,896 B | 45,848 B |
+| Launcher after closing it 1 time | 38,288 B | 38,312 B |
+| Launcher after closing it 10 times | 38,288 B | 38,312 B |
+| LVGL objects in the app | 26 | 17 |
+
+There is no leak: the use is the same after 1 and after 10 cycles, and so are the timers and
+objects. The new app uses less because it draws its panel itself.
+
+Other memory, read from the firmware's symbols: the app object takes 2,272 B of internal heap,
+created at boot like every app; the state of the 11 distributions takes 1,892 B of PSRAM; the
+static buffer of the graph is 1,200 B. Tables are computed for the visible rows only, so they
+need no buffer. The free internal heap and PSRAM of the running device were **not measured**:
+the firmware prints them in its `[MEM]` lines once it is flashed.
+
+## Speed
+
+Measured on the development PC (`tests/host/probability_checks.cpp`), worst parameters of
+each distribution, in microseconds:
+
+| Distribution | Question | Inverse | Graph |
+|---|---:|---:|---:|
+| Binomial | 14.4 | 16.7 | 7.2 |
+| Geometric | 0.1 | 0.7 | 1.9 |
+| Hypergeometric | 23.4 | 29.6 | 17.3 |
+| Poisson | 39.1 | 40.3 | 3.8 |
+| Negative binomial | 8.5 | 17.7 | 7.4 |
+| Uniform | 0.1 | 0.0 | 0.9 |
+| Exponential | 0.1 | 0.1 | 1.6 |
+| Normal | 0.2 | 0.1 | 2.7 |
+| Student t | 4.2 | 135.8 | 23.1 |
+| Chi-squared | 9.1 | 219.6 | 5.6 |
+| Fisher F | 6.2 | 191.7 | 12.6 |
+
+**Not measured on the calculator.** It has no double-precision unit, so it will be some
+hundreds of times slower. As an estimate only: a question stays under about 25 ms, and the
+slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1 s.
+
+## Not done, and known limits
+
+- Device timing, device memory and the look on the real LCD are pending: they need a flash.
+- `probability_smoke.ppm` and `probability_edit_smoke.ppm` show the old app. They were left
+  untouched. New candidates need the owner's review.
+- A value stored in a variable has full precision until the calculator is switched off. The
+  variables file keeps a fraction, so a very small value (below about 1e-9) comes back with
+  fewer digits, and below about 1e-19 as 0. That is how the shared file works; it was not
+  changed.
+- Some older specs in `docs/specs` still mention `ProbEngine`. They are historical.
+- Phase 4 is not started.
+
+## Checklist on the calculator (15 minutes at most)
+
+English, 10 digits (the default precision). The same keys run in the emulator as the flow
+`device-checklist`. "Back to the list" means BACK until the 11 distributions appear.
+
+| # | Keys | Expected |
+|---|---|---|
+| 1 | Open Probability, choose Normal. EXE, 100 EXE, 15 EXE, 120 EXE | Title N(100, 15); P(X ≤ 120) = **0.9087887803** |
+| 2 | ↑ ↓ ↓, then hold ↓ for a second, then hold ↑ | The shading follows at once and nothing blocks |
+| 3 | → → , 90 EXE, 110 EXE | P(90 ≤ X ≤ 110) = **0.4950149249** |
+| 4 | → | P(X = …) = 0, with the density labelled "not a probability" |
+| 5 | SHIFT 2, 0.95 EXE; then → → | **124.6728044**; then 70.60054023 and 129.3994598 |
+| 6 | SHIFT 3; SHIFT 4; ↓ | Table with 100 selected; mean 100, variance 225; formula |
+| 7 | TOOLS ↓ ↓ ↓ EXE, 100 EXE, 120 EXE, 0.9 EXE | σ = **15.60608292** |
+| 8 | TOOLS EXE | Title N(100, 15.606); result 0.9 |
+| 9 | Back to the list, Binomial, EXE, 20 EXE, 0.5 EXE, 6 EXE | P(X ≤ 6) = **0.05765914917** |
+| 10 | → →; then → → 12 EXE | P(X = 6) = **0.0369644165**; P(X ≥ 12) = **0.2517223358** |
+| 11 | SHIFT 2, 0.95 EXE | k = **14**, reaching 0.9793052673 |
+| 12 | BACK BACK ↑, 100 EXE, 0.5 EXE, → → → 55 EXE, TOOLS ↓ ↓ ↓ ↓ EXE | Exact **0.864373488**, normal **0.8643339391** |
+| 13 | Back to the list, Geometric, EXE, 0.2 EXE, 3 EXE; → → | **0.488**; P(X = 3) = **0.128** |
+| 14 | Back, Hypergeometric, 50 EXE, 5 EXE, 10 EXE, → → 2 EXE | P(X = 2) = **0.2098397176** |
+| 15 | Back, Poisson, 4 EXE, 2 EXE | **0.2381033056** |
+| 16 | Back, Exponential, 0.5 EXE, 3 EXE | **0.7768698399** |
+| 17 | Back, Student t, 9 EXE, SHIFT 2, 0.975 EXE | **2.262157163** |
+| 18 | Back, Chi-squared, 4 EXE, SHIFT 2, 0.95 EXE | **9.487729037** |
+| 19 | Back, Fisher F, 5 EXE, 5 EXE, 2 EXE | **0.7674886809** |
+| 20 | Back, Normal, 0 EXE, 1 EXE, → 6 EXE | P(X ≥ 6) = **9.86587645×10⁻¹⁰** |
+| 21 | STO ↓ EXE | Footer: Stored → A |
+| 22 | BACK ↓ 0 EXE; then 1 EXE | "It must be greater than 0" beside σ; then it calculates |
+| 23 | HOME, open Probability again | Normal is still chosen, with 0 and 1 |
+| 24 | Settings, Español, open Probability | Everything in Spanish, no boxes, nothing cut |
+
+Speed check: with F(100000, 100000), SHIFT 2 and ↑ is the slowest case. Note whether you see
+a delay.

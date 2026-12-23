@@ -304,6 +304,25 @@ def _(f):
     f.keys('back back back').check('view list').law('binomial', 20, 0.5).keys('shift+2 0.95 exe sto').keys('down down down exe').check('stored C 14').keys('sto back').check('view inverse')
 
 
+# The checklist for the calculator, key by key (docs/PROBABILITY_REVAMP_01.md).
+@flow('device-checklist')
+def _(f):
+    f.keys('exe 100 exe 15 exe 120 exe').check('title N(100,_15)', 'result 0.9087887802741').shot('1')
+    f.keys('up down down').check('bound k 119', 'result 0.897362748167864').keys('right right 90 exe 110 exe').check('result 0.4950149249062').shot('2')
+    f.keys('right').check('question equal', 'result 0').shot('2b')
+    f.keys('shift+2 0.95 exe').check('hi 124.6728044043').shot('3').keys('right right').check('lo 70.6005402319', 'hi 129.3994597681').keys('shift+3').shot('4').keys('shift+4').shot('4b').keys('down').shot('4c')
+    f.keys('tools down down down exe').check('view find').keys('100 exe 120 exe 0.9 exe').check('found 15.6060829214 1e-11').shot('5').keys('tools exe').check('view calc', 'result 0.9 1e-11').shot('5b')
+    f.keys('back back').law('binomial', 20, 0.5).keys('6 exe').check('result 0.05765914916992188').keys('right right').check('result 0.03696441650390625').keys('right right 12 exe').check('question ge', 'result 0.2517223358154').shot('6')
+    f.keys('shift+2 0.95 exe').check('hi 14', 'reached 0.979305267333984').shot('6b')
+    f.keys('back back up 100 exe 0.5 exe').keys('right right right 55 exe').check('question le').keys('tools down down down down exe').check('view approx', 'exact 0.8643734880 1e-9', 'approx 0.8643339391 1e-9').shot('7')
+    f.keys('back back back').law('geometric', 0.2).keys('3 exe').check('result 0.488').keys('right right').check('result 0.128').shot('8')
+    f.keys('back back').law('hypergeometric', 50, 5, 10).keys('right right 2 exe').check('result 0.2098397175707').keys('back back').law('poisson', 4).keys('2 exe').check('result 0.2381033055536')
+    f.keys('back back').law('exponential', 0.5).keys('3 exe').check('result 0.7768698398516').keys('back back').law('student', 9).keys('shift+2 0.975 exe').check('hi 2.262157162798').shot('9')
+    f.keys('back back back').law('chi2', 4).keys('shift+2 0.95 exe').check('hi 9.487729036781').keys('back back back').law('fisher', 5, 5).keys('2 exe').check('result 0.7674886808696').shot('9b')
+    f.keys('back back').law('normal', 0, 1).keys('right 6 exe').check('question ge', 'result 9.865876450377e-10').shot('10').keys('sto down exe').check('stored A 9.865876450376946e-10').shot('10b')
+    f.keys('back down 0 exe').check('error 2 positive').shot('11').keys('1 exe').check('view calc')
+
+
 # The largest accepted parameters and the settings' precision.
 @flow('limits')
 def _(f):

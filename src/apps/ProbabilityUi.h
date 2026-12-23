@@ -39,7 +39,7 @@ inline constexpr int BODY_Y = 26;                       // under the tabs
 inline constexpr int ASK_Y = 26, ASK_H = 30;            // the question
 inline constexpr int GRAPH_X = 10, GRAPH_TOP = 62, GRAPH_AXIS = 138, GRAPH_LABELS = 142;
 inline constexpr int ANSWER_Y = 155, NOTE_Y = 180, NOTE_Y1 = 173, NOTE_Y2 = 184;
-inline constexpr int LIST_Y = 22, LIST_H = 28, LIST_X[2] = {3, 163}, LIST_W = 154;
+inline constexpr int LIST_Y = 22, LIST_ROW_H = 28, LIST_X[2] = {3, 163}, LIST_W = 154;
 inline constexpr int PARAM_Y = 26, PARAM_H = 44, BOX_X = 190, BOX_W = 122, BOX_H = 24;
 inline constexpr int FIND_Y = 60, FIND_H = 27, FIND_BOX_H = 22;   // the fields of a missing parameter
 inline constexpr int MENU_Y = 26, MENU_H = 21;

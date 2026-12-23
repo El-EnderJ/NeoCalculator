@@ -289,12 +289,12 @@ void ProbabilityApp::drawTabs(lv_layer_t* layer, int X, int Y) {
 void ProbabilityApp::drawList(lv_layer_t* layer, int X, int Y) {
     put(layer, tr(S_DISCRETE), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[0] + 4, Y + 4, X + LIST_X[0] + LIST_W);
     put(layer, tr(S_CONTINUOUS), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[1] + 4, Y + 4, X + LIST_X[1] + LIST_W);
-    sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_Y + 6 * LIST_H, sui::GRID);
+    sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_Y + 6 * LIST_ROW_H, sui::GRID);
     for (int k = 0; k < KINDS; ++k) {
         const int column = k < 5 ? 0 : 1, row = column ? k - 5 : k;
-        const int x = X + LIST_X[column], y = Y + LIST_Y + row * LIST_H;
+        const int x = X + LIST_X[column], y = Y + LIST_Y + row * LIST_ROW_H;
         const bool focus = k == _kind;
-        if (focus) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_H - 2, FOCUS_FILL, 5, 2, ACCENT);
+        if (focus) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
         put(layer, lawName(k), 12, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
         put(layer, LAW_NOTATION[k], 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 115);
         drawShape(layer, k, x + 118, y + 23, focus ? ACCENT : 0x90A4AE);
@@ -914,7 +914,7 @@ void ProbabilityApp::composeFormula(int shorter) {
     } else if (_model.kind == Kind::NORMAL || _model.kind == Kind::UNIFORM || _model.kind == Kind::EXPONENTIAL) {
         // A closed form (Φ for the normal), written for the question asked.
         const bool lower = q == Question::LE, upper = q == Question::GE, two = interval();
-        auto F = [&](bool letters, char letter, double x) -> NodePtr {   // P(X ≤ x)
+        auto cdf = [&](bool letters, char letter, double x) -> NodePtr {   // P(X ≤ x)
             auto X = [&]() { return letters ? var(letter) : n(x); };
             if (_model.kind == Kind::NORMAL)
                 return rowOf(word("Φ"), par(frac(rowOf(X(), minus(), letters ? sym("μ") : value(0)), letters ? sym("σ") : value(1, true))));
@@ -938,11 +938,11 @@ void ProbabilityApp::composeFormula(int shorter) {
                     };
                     return ex ? rowOf(z("1"), minus(), z("2")) : rowOf(z("2"), minus(), z("1"));
                 }
-                return ex ? rowOf(F(false, 'x', _bound[A]), minus(), F(false, 'x', _bound[B]))
-                          : rowOf(F(false, 'x', _bound[B]), minus(), F(false, 'x', _bound[A]));
+                return ex ? rowOf(cdf(false, 'x', _bound[A]), minus(), cdf(false, 'x', _bound[B]))
+                          : rowOf(cdf(false, 'x', _bound[B]), minus(), cdf(false, 'x', _bound[A]));
             }
-            if (ex == upper) return F(letters, 'x', _bound[K]);
-            return rowOf(num("1"), minus(), F(letters, 'x', _bound[K]));
+            if (ex == upper) return cdf(letters, 'x', _bound[K]);
+            return rowOf(num("1"), minus(), cdf(letters, 'x', _bound[K]));
         };
         if (!lower && !upper && !two) {   // P(X = x)
             general = rowOf(var('P'), par(var('X'), eq(), var('x')), eq(), num("0"));

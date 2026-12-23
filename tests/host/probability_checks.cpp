@@ -184,23 +184,43 @@ int main() {
     double worst = 0;
     const ProbModel heavy[] = {model(K::BINOMIAL, 1e6, .5), model(K::HYPERGEOMETRIC, 1e6, 5e5, 5e5), model(K::POISSON, 1e6), model(K::GEOMETRIC, 1e-9),
                                model(K::NEGBINOMIAL, 1e5, 1e-9), model(K::STUDENT, 1e5), model(K::STUDENT, 1), model(K::CHI2, 1e5), model(K::FISHER, 1e5, 1e5),
-                               model(K::FISHER, 1, 1), model(K::FISHER, 1, 1e5), model(K::FISHER, 1e5, 1), model(K::NORMAL, 0, 1)};
+                               model(K::FISHER, 1, 1), model(K::FISHER, 1, 1e5), model(K::FISHER, 1e5, 1), model(K::NORMAL, 0, 1),
+                               model(K::UNIFORM, 0, 1), model(K::EXPONENTIAL, 1)};
     volatile double sink = 0;
+    // The best of three runs: a busy PC is not a slow algorithm.
+    auto timed = [&](auto&& call) {
+        double best = 1e9;
+        for (int i = 0; i < 3; ++i) {
+            const auto t0 = std::chrono::steady_clock::now();
+            sink = sink + call();
+            best = std::min(best, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
+        }
+        worst = std::max(worst, best / 1000);
+        return best;
+    };
+    static const char* const names[PROB_KINDS] = {"Binomial", "Geometric", "Hypergeometric", "Poisson", "NegBinomial", "Uniform",
+                                                  "Exponential", "Normal", "Student", "Chi2", "F"};
+    double ask[PROB_KINDS] = {}, inverse[PROB_KINDS] = {}, graph[PROB_KINDS] = {};
     for (const ProbModel& m : heavy) {
+        const int kind = static_cast<int>(m.kind);
         const ProbMoments mo = probMoments(m);
         const double c = std::isnan(mo.mean) ? 1 : std::floor(mo.mean), s = std::isnan(mo.sd) ? 1 : std::ceil(mo.sd);
         for (double z : {-8., -1., 0., 1., 8., 1e6})
-            for (int q = 0; q < PROB_QUESTIONS; ++q) {
-                const auto t0 = std::chrono::steady_clock::now();
-                sink = sink + probAsk(m, static_cast<Q>(q), c + z * s, c + (z + 1) * s).value;
-                worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-            }
+            for (int q = 0; q < PROB_QUESTIONS; ++q)
+                ask[kind] = std::max(ask[kind], timed([&] { return probAsk(m, static_cast<Q>(q), c + z * s, c + (z + 1) * s).value; }));
         for (double p : {1e-300, 1e-15, .3, .5, .999999}) {
-            const auto t0 = std::chrono::steady_clock::now();
-            sink = sink + probInverseLeft(m, p).reached + probInverseRight(m, p).reached + probInverseCentral(m, p).reached;
-            worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+            inverse[kind] = std::max(inverse[kind], timed([&] { return probInverseLeft(m, p).reached; }));
+            inverse[kind] = std::max(inverse[kind], timed([&] { return probInverseRight(m, p).reached; }));
+            inverse[kind] = std::max(inverse[kind], timed([&] { return probInverseCentral(m, p).reached; }));
         }
+        graph[kind] = std::max(graph[kind], timed([&] {   // the 150 heights of a curve
+            double sum = 0;
+            for (int i = 0; i < 150; ++i) sum += probMass(m, std::floor(c + (i - 75) * s / 20));
+            return sum;
+        }));
     }
+    std::printf("worst case, microseconds on this PC\n%-16s %10s %10s %10s\n", "distribution", "question", "inverse", "graph");
+    for (int k = 0; k < PROB_KINDS; ++k) std::printf("%-16s %10.1f %10.1f %10.1f\n", names[k], ask[k], inverse[k], graph[k]);
     check(g_allocs == before, "no heap allocation");
     check(worst < 20, "the slowest accepted input stays under 20 ms on a PC");
     std::printf("slowest call: %.3f ms\n%d checks, %d failed\n", worst, g_pass + g_fail, g_fail);

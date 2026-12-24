@@ -935,7 +935,7 @@ no filesystem, no `heap_caps`/PSRAM, and no sensors. It opens on the **Data** ta
 no statistics are computed on open (no empty-dataset edge case).
 
 **Probability.** [`ProbabilityApp`](../src/apps/ProbabilityApp.cpp): eleven
-distributions with graph, inverse, table and details
+distributions with graph, inverse, table and details, and events with a tree and Bayes
 ([PROBABILITY_REVAMP_01.md](PROBABILITY_REVAMP_01.md)), backed by the pure `<cmath>`
 [`StatsProbability`](../src/math/stats/StatsProbability.cpp). It opens on the list of
 distributions with the last one used selected. `assert_probability <query>` reads its state.

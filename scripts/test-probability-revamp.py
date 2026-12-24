@@ -411,6 +411,8 @@ def _(f):
     f.keys('back back back').law('chi2', 4).keys('shift+2 0.95 exe').check('hi 9.487729036781').keys('back back back').law('fisher', 5, 5).keys('2 exe').check('result 0.7674886808696').shot('9b')
     f.keys('back back').law('normal', 0, 1).keys('right 6 exe').check('question ge', 'result 9.865876450377e-10').shot('10').keys('sto down exe').check('stored A 9.865876450376946e-10').shot('10b')
     f.keys('back down 0 exe').check('error 2 positive').shot('11').keys('1 exe').check('view calc')
+    f.keys('back back').events().ev('result 0.6').keys('right right').ev('result 0.75').shot('12').keys('down down down right right right right').ev('fact independent', 'result 0.5').shot('13').keys('shift+2').ev('result 0.021')
+    f.keys('shift+3').ev('result 0.238095238095238').keys('right right').ev('result 0.476190476190476').keys('tools exe shift+2 0.01 exe 0.95 exe 0.05 exe').ev('result 0.059').keys('shift+3').ev('result 0.161016949152542').shot('14')
 
 
 # The largest accepted parameters and the settings' precision.

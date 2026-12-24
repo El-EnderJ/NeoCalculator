@@ -1,7 +1,6 @@
 # PROBABILITY-REVAMP-01
 
-Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 3 are done.
-Phase 4 (events and Bayes) is not started: it needs the owner's approval.
+Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4 are done.
 No golden was changed. The calculator was flashed on 2026-12-24, but nothing was timed or
 measured on it, so the numbers below come from the emulator, the PC or the firmware image.
 
@@ -17,6 +16,7 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `9521b47` | 3. Missing parameter, normal approximation, store the result |
 | `993c703` | Fix: two names clashed with Arduino and FreeRTOS macros, so the firmware only builds from here |
 | `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review. The list with drawings came back afterwards, at the owner's request |
+| `3372e43` | 4. Events, tree and Bayes |
 
 ## What was wrong
 
@@ -154,6 +154,28 @@ Decisions that are not obvious:
 - **Store.** STO, or TOOLS, sends the result to Ans or A to F through the existing variable
   API. For a central interval ←→ chooses a or b.
 
+### Events, tree and Bayes
+
+Events is the sixth entry of the left column. The numbers come from
+`src/math/stats/StatsEvents.*`; the screens are in `src/apps/ProbabilityEvents.cpp`.
+
+| Screen | What it does | Keys |
+|---|---|---|
+| Events | P(A), P(B) and a third fact: P(A∩B), P(A∪B), P(A\|B), P(B\|A), independent or exclusive. 12 questions, the diagram with that part filled in, and whether A and B are independent | On the question or the third fact: ←→ changes it. ↑↓ and EXE move |
+| Tree | 2 or 3 branches; the values are typed on the drawing, the last branch is what the others leave; P(B) with its sum | digits, arrows, EXE next, TOOLS 2 or 3 branches |
+| Bayes | P(Aᵢ\|B) and P(Aᵢ\|not B) from the tree, each branch before and after, with the operation written out | ←→ question |
+| TOOLS in Events | All 12 probabilities together and P(A)·P(B) | BACK |
+
+- Changing the third fact keeps the same events: its value follows from the one that was
+  typed, and that one comes back exactly as it was.
+- An impossible value says which values are possible with those P(A) and P(B).
+- A condition of probability 0 gives "not defined", never a number.
+- Independence is P(A∩B) = P(A)·P(B) to 1e-11, so typed decimals compare as expected and a
+  value rounded by hand (0.333 for 1/3) does not.
+- `/probability.dat` is now version 2: the events follow the distributions. A file of the
+  previous version is read and keeps its data.
+- Not included: three events at once, more than 3 branches, names for the events.
+
 Code outside the app: BACK
 routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 (`assert_probability`). Statistics (Fisher's exact test), Regression (t p-values) and Neo
@@ -165,7 +187,8 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 |---|---|
 | `scripts/validate-probability.py` (mpmath, scipy) | 7,372 comparisons, 0 fail |
 | `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations) | 349 + 49 checks, 0 fail |
-| `scripts/test-probability-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot; also in CI) | 843 checks, 0 fail |
+| `tests/host/probability_events_checks.cpp` (events, tree and Bayes against counting whole groups; run by the previous script) | 227,330 checks, 0 fail, worst relative error 2.2e-15 |
+| `scripts/test-probability-revamp.py` (30 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,136 checks, 0 fail |
 | `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
 | `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
 | `scripts/test-filming-regressions.py` | all pass |
@@ -176,8 +199,8 @@ app, and `settings_smoke`, where only the build number changes. Five scripts end
 error code on the base too, and in the same way. Every screenshot of the new app was opened
 and looked at, in English and Spanish.
 
-The production firmware builds: flash 6,864,373 B (+105,804), static RAM 121,800 B (+1,560).
-That is 52.4 % of the 12.5 MB application partition.
+The production firmware builds: flash 6,888,961 B (+130,392), static RAM 121,800 B (+1,560).
+That is 52.6 % of the 12.5 MB application partition.
 
 ## Memory
 
@@ -187,8 +210,8 @@ take more than on the ESP32-S3, so the device will use less.
 | Moment | Old app | New app |
 |---|---:|---:|
 | Launcher | 38,288 B | 38,288 B |
-| Probability open (every screen of the new app: 44,128 to 44,168 B) | 48,016 B | 44,168 B |
-| Highest use in the whole session | 50,896 B | 45,872 B |
+| Probability open (every screen of the new app: 44,120 to 44,168 B) | 48,016 B | 44,168 B |
+| Highest use in the whole session | 50,896 B | 46,176 B |
 | Launcher after closing it 1 time | 38,288 B | 38,312 B |
 | Launcher after closing it 10 times | 38,288 B | 38,312 B |
 | LVGL objects in the app | 26 | 17 |
@@ -235,7 +258,6 @@ slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1
   fewer digits, and below about 1e-19 as 0. That is how the shared file works; it was not
   changed.
 - Some older specs in `docs/specs` still mention `ProbEngine`. They are historical.
-- Phase 4 is not started.
 
 ## Checklist on the calculator (15 minutes at most)
 
@@ -268,6 +290,11 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | 22 | BACK ↓ 0 EXE; then 1 EXE | "It must be greater than 0" beside σ; then it calculates |
 | 23 | HOME, open Probability again | Normal is still chosen, with 0 and 1 |
 | 24 | Settings, Español, open Probability | Everything in Spanish, no boxes, nothing cut |
+| 25 | In the list, left column, ↓ to Events, EXE; then → → | P(A∪B) = **0.6**; P(A\|B) = **0.75**, 0.3 / 0.4 |
+| 26 | ↓ ↓ ↓ → → → → | Independent: P(A\|B) = **0.5** |
+| 27 | SHIFT 2 | Tree of 3 branches, P(B) = **0.021** |
+| 28 | SHIFT 3; → → | P(A₁\|B) = **0.2380952381**; P(A₃\|B) = **0.4761904762** |
+| 29 | TOOLS EXE, SHIFT 2, 0.01 EXE 0.95 EXE 0.05 EXE, SHIFT 3 | P(B) = **0.059**; P(A₁\|B) = **0.1610169492** |
 
 Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
 a delay.

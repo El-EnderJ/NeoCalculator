@@ -38,6 +38,14 @@ int main() {
     value("5%", .05);            value("n(e)", 1);           value("g(1000)", 3);        value("7/2/7", .5);
     value("1/6*3", .5);          value("(1/3", 1. / 3);      value("10-4-3", 3);         value(".5", .5);
     value("0", 0);               value("6E2", 600);          value("4*-2", -8);          value("e", std::exp(1.));
+    value("10C3", 120);          value("10P3", 720);         value("5!", 120);            value("0!", 1);
+    value("10C3/2^10", 120. / 1024); value("4C2*48C3/52C5", 6. * 17296 / 2598960); value("2*5C2", 20); value("2(5C2)", 20);
+    value("-5C2", -10);          value("1-5C2", -9);         value("3!!", 720);           value("5!/3!", 20);
+    value("4C2s", 1);            value("(2+3)C(1+1)", 10);   value("6C3C2", 190);         value("3C5", 0);
+    value("2^3!", 64);           value("170!/169!", 170);    value("3!s", 36);            value("1000C2", 499500);
+    error("5C", EntryError::UNFINISHED); error("5.5C2", EntryError::UNDEFINED); error("5C1.5", EntryError::UNDEFINED);
+    error("(1-2)!", EntryError::UNDEFINED); error("171!", EntryError::UNDEFINED); error("2000C1000", EntryError::UNDEFINED);
+    text("C3", "3");  text("10C-3", "10C3");  text("5C*", "5C");  text("!", "");  text("5!", "5!");  text("10P3", "10P3");
     error("", EntryError::EMPTY);     error("-", EntryError::UNFINISHED);   error("12/", EntryError::UNFINISHED);
     error("2E", EntryError::UNFINISHED); error("2E-", EntryError::UNFINISHED); error("1/0", EntryError::UNDEFINED);
     error("q(1-2)", EntryError::UNDEFINED); error("9E999", EntryError::UNDEFINED); error("(", EntryError::UNFINISHED);

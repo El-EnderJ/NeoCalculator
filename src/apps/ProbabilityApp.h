@@ -17,8 +17,8 @@
 // docs/PROBABILITY_REVAMP_01.md).
 //
 //   Distributions → Parameters → Calculate | Inverse | Table | Details
-//                   TOOLS: a missing parameter, normal approximation, store
-//   Events → two events | tree | Bayes (ProbabilityEvents.cpp)
+//                   TOOLS: a missing parameter, approximations, aX + bY, store
+//   Events → two events | tree | Bayes | counting (ProbabilityEvents.cpp)
 //
 // The numbers come from numos::stats (StatsProbability.h). A key press computes
 // the answer first; the graph follows from a one-shot timer, and only the rows
@@ -35,6 +35,7 @@
 #include "../ui/MathRenderer.h"
 #include "../input/KeyCodes.h"
 #include "../math/cas/PSRAMAllocator.h"
+#include "../math/stats/StatsCounting.h"
 #include "../math/stats/StatsEvents.h"
 #include "../math/stats/StatsProbability.h"
 #include <iosfwd>
@@ -70,11 +71,11 @@ private:
     static constexpr int GRAPH_W = 300;       // px; one height per px or per bar
     static constexpr int TABLE_ROWS = 7;
 
-    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, EVENTS, TREE, BAYES, ALL };
+    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, SUM, EVENTS, TREE, BAYES, COUNT, ALL };
     enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL, OUTER };
     static constexpr int TAILS = 4;
     enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it. TABS is the method in APPROX
-    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, STORE, USE, ALL, BRANCHES };
+    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, SUM, STORE, USE, ALL, BRANCHES };
     static constexpr int MAX_MENU = 7;
     enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // the parameters, the bound and its probability
     struct FindShape {                        // what one mode of a missing parameter asks for
@@ -111,6 +112,10 @@ private:
         uint8_t branch = 0;                   // Bayes: P(Aᵢ | B), then P(Aᵢ | not B)
         uint8_t selected = 0;                 // Events was the last choice in the list
         uint8_t reserved[2] = {};
+        // Added in version 4 of the file: only at the end.
+        Entry n, k;                           // counting
+        uint8_t counted = 0;                  // CountKind: the chosen line
+        uint8_t spare[3] = {};
     };
 
     // ── State ───────────────────────────────────────────────────────────────
@@ -129,7 +134,7 @@ private:
     bool _storing = false;                    // the menu lists the places to store in
     int _storeWhich = 0;                      // a or b of a central interval
     std::string _notice;                      // "0.128 → A" in the footer until the next key
-    View _from = View::CALC;                  // where BACK goes from FIND and APPROX
+    View _from = View::CALC;                  // where BACK goes from a detour()
     // A missing parameter: not saved, it starts from the current distribution.
     Entry _find[4];                           // [FindField]
     int _findKind = -1;                       // the distribution they belong to
@@ -140,6 +145,20 @@ private:
     numos::stats::SolveResult1 _solved;
     numos::stats::SolveTrials _trials;
     numos::stats::Approximation _approx;
+    // aX + bY: X is the current distribution, Y another of its family. Not saved.
+    Entry _sum[4];                            // a, b and the parameters of Y
+    int _sumKind = -1;                        // the distribution they belong to
+    EntryError _sumError[4] = {};
+    numos::stats::ProbCheck _sumCheck;        // of Y
+    double _sumValue[2] = {};                 // a, b
+    int _sumRow = 0;
+    bool _sumOk = false;
+    numos::stats::SumOfTwo _sumLaw;
+    int _countRow = 0;                        // n, k, the list
+    EntryError _countError[2] = {};
+    double _countValue[2] = {};
+    numos::stats::Count _counts[numos::stats::COUNT_KINDS];
+    bool _countOk = false;
     int _eventRow = 0, _treeRow = 0;          // the field: P(A), P(B), fact; P(A₁), P(A₂), P(B | Aᵢ)
     EntryError _eventError[3] = {}, _treeError[5] = {};
     numos::stats::TwoEvents _two;
@@ -216,6 +235,15 @@ private:
     std::string findProblem() const;          // empty when there is an answer
     double findAnswer() const { return finding().trials ? _trials.n : _solved.value; }
     void useFound();
+    // aX + bY
+    static bool canSum(int kind) { return kind == static_cast<int>(Kind::NORMAL) || kind == static_cast<int>(Kind::BINOMIAL) || kind == static_cast<int>(Kind::POISSON); }
+    int sumFields() const { return 2 + numos::stats::probParams(static_cast<Kind>(_kind)); }
+    void openSum();
+    void recomputeSum();
+    void useSum();
+    std::string sumName() const;              // 3X − 2Y
+    std::string sumTitle(int digits) const;   // N(170, 25)
+    std::string sumError() const;
     // The number that STO sends to another app.
     bool storable(double& v) const;
     void openStore();
@@ -246,7 +274,9 @@ private:
     bool eventsView() const { return _view >= View::EVENTS; }
     bool onEvents() const { return !_events.empty() && _events[0].selected; }
     // Views where a wrong value stays in its field with the error beside it.
-    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::EVENTS || _view == View::TREE; }
+    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::SUM || _view == View::EVENTS || _view == View::TREE || _view == View::COUNT; }
+    // Reached from TOOLS, over the tab it was opened from.
+    static bool detour(View v) { return v == View::FIND || v == View::APPROX || v == View::SUM; }
     void openEvents(View v, Focus focus = Focus::ASK);
     void recomputeEvents();
     Entry* eventEntry();                      // null when nothing can be typed
@@ -256,6 +286,7 @@ private:
     bool eventResult(double& v) const;
     std::string eventError() const;           // of the first wrong field; empty when all is fine
     std::string treeError() const;
+    std::string countError() const;
 
     // ── Views and keys ──────────────────────────────────────────────────────
     void show(View v);
@@ -291,6 +322,8 @@ private:
     void keyEvents(const KeyEvent& ev);
     void keyTree(const KeyEvent& ev);
     void keyBayes(const KeyEvent& ev);
+    void keyCount(const KeyEvent& ev);
+    void keySum(const KeyEvent& ev);
     const char* eventsHint() const;
 
     // ── Drawing (panel coordinates) ─────────────────────────────────────────
@@ -311,11 +344,13 @@ private:
     void drawFind(lv_layer_t* layer, int X, int Y);
     void drawApprox(lv_layer_t* layer, int X, int Y);
     void drawSteps(lv_layer_t* layer, int X, int Y);
+    void drawSum(lv_layer_t* layer, int X, int Y);
     void drawEvents(lv_layer_t* layer, int X, int Y);
     void drawTwoEvents(lv_layer_t* layer, int X, int Y);
     void drawVenn(lv_layer_t* layer, int X, int Y);
     void drawTree(lv_layer_t* layer, int X, int Y);
     void drawBayes(lv_layer_t* layer, int X, int Y);
+    void drawCount(lv_layer_t* layer, int X, int Y);
     void drawAll(lv_layer_t* layer, int X, int Y);
     void drawEventAsk(lv_layer_t* layer, int X, int Y, const std::string& name, bool typeset);
     void drawEventAnswer(lv_layer_t* layer, int X, int Y, double v);

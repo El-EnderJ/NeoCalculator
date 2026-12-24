@@ -652,4 +652,34 @@ Approximation approximate(const ProbModel& m, ApproxMethod method, ProbQuestion 
     return r;
 }
 
+// ── aX + bY ─────────────────────────────────────────────────────────────────
+
+SumOfTwo sumOfTwo(const ProbModel& x, const ProbModel& y, double a, double b) {
+    SumOfTwo s;
+    const ProbMoments mx = probMoments(x), my = probMoments(y);
+    s.mean = a * mx.mean + b * my.mean;
+    s.sd = std::hypot(a * mx.sd, b * my.sd);
+    s.variance = a * a * mx.variance + b * b * my.variance;
+    if (a == 0 && b == 0) return s;
+    const bool onlyX = a == 1 && b == 0, onlyY = a == 0 && b == 1;
+    s.model.kind = x.kind;
+    if (x.kind == ProbKind::NORMAL) {
+        s.model.par[0] = s.mean;
+        s.model.par[1] = s.sd;
+    } else if (onlyX || onlyY) {
+        s.model = onlyX ? x : y;
+    } else if (a != 1 || b != 1) {
+        s.law = SumLaw::ONLY_SUM;
+        return s;
+    } else if (x.kind == ProbKind::BINOMIAL) {
+        if (x.par[1] != y.par[1]) { s.law = SumLaw::OTHER_P; return s; }
+        s.model.par[0] = x.par[0] + y.par[0];
+        s.model.par[1] = x.par[1];
+    } else {
+        s.model.par[0] = x.par[0] + y.par[0];
+    }
+    s.law = checkModel(s.model).ok() ? SumLaw::KNOWN : SumLaw::TOO_LARGE;
+    return s;
+}
+
 }  // namespace numos::stats

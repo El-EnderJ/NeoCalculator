@@ -137,8 +137,8 @@ void drawNumber(lv_layer_t* layer, const std::string& s, int px, uint32_t color,
     sui::drawText(layer, m.c_str(), f, color, LV_TEXT_ALIGN_LEFT, x, y, x + w + 2, y + h);
     if (!e.empty()) {
         const lv_font_t* small = face(raised(px));
-        const int ex = x + w + 1, lift = px >= 20 ? 3 : 2;
-        sui::drawText(layer, e.c_str(), small, color, LV_TEXT_ALIGN_LEFT, ex, y - lift, ex + 60, y - lift + lv_font_get_line_height(small));
+        const int ex = x + w + 1, lift = px >= 20 ? 3 : px >= 14 ? 2 : 0;
+        sui::drawText(layer, e.c_str(), small, color, LV_TEXT_ALIGN_LEFT, ex, y - lift, ex + sui::textWidth(e.c_str(), small) + 2, y - lift + lv_font_get_line_height(small));
     }
 #ifdef NATIVE_SIM
     record(s, f, x, y, x + numberWidth(s, px) - 1, y + h - 1, false);
@@ -280,6 +280,7 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     if (eventsView()) { drawEvents(layer, a.x1, a.y1); return; }
     if (_view == View::PARAMS) { drawParams(layer, a.x1, a.y1); return; }
     if (_view == View::FIND) { drawFind(layer, a.x1, a.y1); return; }
+    if (_view == View::SUM) { drawSum(layer, a.x1, a.y1); return; }
     if (_view == View::APPROX) { drawHead(layer, a.x1, a.y1, ""); drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
     if (_view != View::TABLE) drawHead(layer, a.x1, a.y1, _view == View::DETAILS ? lawName(_kind) : "");
     switch (_view) {
@@ -305,11 +306,11 @@ std::string ProbabilityApp::modelTitle() const {
 
 void ProbabilityApp::drawTabs(lv_layer_t* layer, int X, int Y) {
     constexpr Str LAW_TABS[4] = {S_TAB_CALC, S_TAB_INVERSE, S_TAB_TABLE, S_TAB_DETAILS};
-    constexpr Str EVENT_TABS[3] = {S_EVENTS, S_TAB_TREE, S_TAB_BAYES};
+    constexpr Str EVENT_TABS[4] = {S_EVENTS, S_TAB_TREE, S_TAB_BAYES, S_TAB_COUNT};
     const Str* const NAMES = eventsView() ? EVENT_TABS : LAW_TABS;
-    const int count = eventsView() ? 3 : 4, active = static_cast<int>(tab()) - static_cast<int>(eventsView() ? View::EVENTS : View::CALC);
+    const int active = static_cast<int>(tab()) - static_cast<int>(eventsView() ? View::EVENTS : View::CALC);
     const bool focus = _focus == Focus::TABS && tab() == _view && !_menuOpen;
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; i < 4; ++i) {
         const int x1 = X + 2 + i * sui::TAB_W, x2 = x1 + sui::TAB_W - 5;
         if (i == active && focus) sui::drawBox(layer, x1, Y, x2, Y + sui::TAB_H - 1, FOCUS_FILL, 4, 2, ACCENT);
         put(layer, tr(NAMES[i]), 14, i == active ? ACCENT : MUTED, LV_TEXT_ALIGN_CENTER, x1, Y + 2, x2);
@@ -712,6 +713,83 @@ void ProbabilityApp::drawFind(lv_layer_t* layer, int X, int Y) {
 }
 
 // ── Inverse ─────────────────────────────────────────────────────────────────
+
+// ── aX + bY ─────────────────────────────────────────────────────────────────
+
+std::string ProbabilityApp::sumName() const {
+    std::string s;
+    if (_sumValue[0] == 0 && _sumValue[1] == 0) return "0";
+    for (int i = 0; i < 2; ++i) {
+        const double v = _sumValue[i];
+        if (v == 0) continue;   // 0X + 2Y is 2Y
+        s += s.empty() ? (v < 0 ? "−" : "") : v < 0 ? " − " : " + ";
+        if (std::fabs(v) != 1) s += plain(std::fabs(v), 6);
+        s += i ? 'Y' : 'X';
+    }
+    return s;
+}
+
+std::string ProbabilityApp::sumTitle(int d) const {
+    std::string s = std::string(LAW_PREFIX[_kind]) + "(";
+    for (int i = 0; i < st::probParams(_sumLaw.model.kind); ++i) s += (i ? ", " : "") + plain(_sumLaw.model.par[i], d);
+    return s + ")";
+}
+
+std::string ProbabilityApp::sumError() const {
+    for (int i = 0; i < sumFields(); ++i) switch (_sumError[i]) {
+        case EntryError::EMPTY: return tr(S_E_MISSING);
+        case EntryError::UNFINISHED: return tr(S_E_UNFINISHED);
+        case EntryError::UNDEFINED: return tr(S_E_UNDEFINED);
+        case EntryError::NONE: break;
+    }
+    return _sumCheck.ok() ? "" : std::string(PARAM_SYMBOL[_kind][_sumCheck.param]) + ":  " + checkText(_sumCheck);
+}
+
+void ProbabilityApp::drawSum(lv_layer_t* layer, int X, int Y) {
+    put(layer, "X ~ " + modelTitle(), 10, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + TITLE_Y, X + 180);
+    put(layer, tr(S_SUM_INDEPENDENT), 10, MUTED, LV_TEXT_ALIGN_RIGHT, X + 180, Y + TITLE_Y, X + 302);
+    for (int i = 0; i < sumFields(); ++i) {
+        const bool focus = i == _sumRow, wrong = _sumError[i] != EntryError::NONE || (!_sumCheck.ok() && _sumCheck.param == i - 2);
+        const std::string meaning = i < 2 ? format(tr(S_SUM_TIMES), i ? "Y" : "X") : format(tr(S_SUM_OF_Y), paramMeaning(_kind, i - 2));
+        drawField(layer, X, Y + ITEMS_Y + i * ITEM_PITCH, i < 2 ? (i ? "b" : "a") : PARAM_SYMBOL[_kind][i - 2], meaning.c_str(), _sum[i], focus, wrong && !(focus && _typing));
+    }
+    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + SUM_Y - 3, sui::RULE);
+    const std::string error = sumError();
+    const bool known = error.empty() && _sumLaw.law == st::SumLaw::KNOWN;
+    const std::string name = error.empty() ? sumName() : "aX + bY";
+    put(layer, name, 14, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + SUM_Y + 4, X + 150);
+    if (known) {
+        const int room = ROW_X2 - ROW_X1 - 10 - sui::textWidth(name.c_str(), face(14));
+        std::string s;
+        int px = 20;
+        for (int d = digits(); d >= 4 && sui::textWidth((s = sumTitle(d)).c_str(), face(20)) > room; --d) {}
+        for (int d = digits(); d >= 3 && sui::textWidth(s.c_str(), face(px)) > room; --d) { px = 14; s = sumTitle(d); }
+        put(layer, s, px, ACCENT_DARK, LV_TEXT_ALIGN_RIGHT, X + ROW_X2 - room, Y + SUM_Y + (px == 20 ? 0 : 4), X + ROW_X2);
+    } else put(layer, "—", 20, sui::FAINT, LV_TEXT_ALIGN_RIGHT, X + 200, Y + SUM_Y, X + ROW_X2);
+    if (!error.empty()) { put(layer, error, 12, WARN_TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + SUM_Y + 26, X + ROW_X2); return; }
+    if (_sumLaw.law == st::SumLaw::CONSTANT) { put(layer, tr(S_SUM_ZERO), 12, WARN_TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + SUM_Y + 26, X + ROW_X2); return; }
+    // The mean, the variance and σ always follow, whatever the law.
+    std::string part[3];
+    int w[3];
+    for (int d = 8; d >= 2; --d) {
+        part[0] = std::string(tr(S_MEAN)) + " " + plain(_sumLaw.mean, d);
+        part[1] = std::string(tr(S_VARIANCE)) + " " + plain(_sumLaw.variance, d);
+        part[2] = "σ " + plain(_sumLaw.sd, d);
+        int all = 0;
+        for (int i = 0; i < 3; ++i) all += w[i] = sui::textWidth(part[i].c_str(), face(12));
+        if (all <= ROW_X2 - ROW_X1 - 30) break;
+    }
+    const int y = Y + SUM_Y + 26, middle = (X + ROW_X1 + w[0] + X + ROW_X2 - w[2] - w[1]) / 2;
+    put(layer, part[0], 12, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, y, X + ROW_X1 + w[0]);
+    put(layer, part[1], 12, TEXT, LV_TEXT_ALIGN_LEFT, middle, y, middle + w[1]);
+    put(layer, part[2], 12, TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X2 - w[2] - 1, y, X + ROW_X2);
+    std::string why = normalLaw() ? "μ = aμ₁ + bμ₂     σ² = a²σ₁² + b²σ₂²" : tr(binomialLaw() ? S_SUM_BINOMIAL : S_SUM_POISSON);
+    if (_sumLaw.law == st::SumLaw::ONLY_SUM) why = tr(S_SUM_ONLY);
+    if (_sumLaw.law == st::SumLaw::OTHER_P) why = tr(S_SUM_OTHER_P);
+    if (_sumLaw.law == st::SumLaw::TOO_LARGE) why = tr(S_X_OUTSIDE);
+    if (known && (_sumValue[0] == 0 || _sumValue[1] == 0)) why.clear();   // only one variable left: nothing was added
+    if (!why.empty()) put(layer, why, 12, known ? MUTED : WARN_TEXT, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + SUM_Y + 43, X + ROW_X2);
+}
 
 void ProbabilityApp::drawInverse(lv_layer_t* layer, int X, int Y) {
     const int right = X + sui::SCREEN_W - 7;
@@ -1192,10 +1270,12 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
             return format(tr(S_M_FIND), what.c_str());
         }
         case MenuItem::APPROX: return tr(approxMethods(_kind) > 1 ? S_M_APPROX : S_M_APPROX_BINOMIAL);
+        case MenuItem::SUM: return tr(S_M_SUM);
         case MenuItem::STORE: return tr(S_M_STORE);
         case MenuItem::ALL: return tr(S_M_ALL);
         case MenuItem::BRANCHES: return format(tr(S_M_BRANCHES), 5 - _events[0].branches);
         case MenuItem::USE:
+            if (_view == View::SUM) return format(tr(S_M_USE), sumTitle(6).c_str());
             return format(tr(S_M_USE), (std::string(PARAM_SYMBOL[_kind][finding().param]) + " = " + plain(findAnswer(), 10)).c_str());
     }
     return "";
@@ -1230,7 +1310,7 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
         if (std::isinf(actual) || std::isinf(w)) return actual == w;
         return w == 0 ? std::fabs(actual) <= tolerance : std::fabs(actual - w) <= tolerance * std::fabs(w);
     };
-    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "events", "tree", "bayes", "all"};
+    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "sum", "events", "tree", "bayes", "count", "all"};
     static const char* const kinds[] = {"binomial", "geometric", "hypergeometric", "poisson", "negbinomial", "uniform",
                                         "exponential", "normal", "student", "chi2", "fisher"};
     static const char* const questions[] = {"le", "lt", "ge", "gt", "between", "open", "equal"};
@@ -1294,6 +1374,15 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
     }
     if (what == "exact") return number(_approx.exact);
     if (what == "approx") return number(_approx.approx);
+    if (what == "sum") {   // sum name|law|mean|variance|sd|row|status …
+        static const char* const names[] = {"known", "constant", "onlysum", "otherp", "large"};
+        in >> what;
+        if (what == "name") return expect(sumName());
+        if (what == "law") return expect(_sumOk && _sumLaw.law == st::SumLaw::KNOWN ? sumTitle(12) : "none");
+        if (what == "row") return expect(std::to_string(_sumRow + 1));
+        if (what == "status") return expect(_sumOk ? names[static_cast<int>(_sumLaw.law)] : "error");
+        return number(!_sumOk ? NAN : what == "mean" ? _sumLaw.mean : what == "sd" ? _sumLaw.sd : _sumLaw.variance);
+    }
     if (what == "curve") return expect(_curveReady ? "ready" : "pending");
     if (what == "region") {   // how many bars are inside the question
         double from = 0, to = 0;

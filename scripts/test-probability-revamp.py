@@ -309,9 +309,9 @@ def _(f):
 # Tabs, BACK, the list of all, storing, and what is kept after leaving.
 @flow('events-keys')
 def _(f):
-    f.events().keys('up').check('focus tabs').shot('tabs').keys('left').check('view events').keys('right').check('view tree', 'focus tabs').shot('tree').keys('right right').check('view bayes', 'focus tabs').shot('bayes')
+    f.events().keys('up').check('focus tabs').shot('tabs').keys('left').check('view events').keys('right').check('view tree', 'focus tabs').shot('tree').keys('right right right').check('view count', 'focus tabs').keys('left').check('view bayes', 'focus tabs').shot('bayes')
     f.keys('exe').check('focus ask').keys('up back').check('view events', 'focus ask').keys('up back').check('view events', 'focus ask')
-    f.keys('shift+4').check('view events').keys('tools').check('view menu').shot('menu').keys('exe').check('view all').shot('all').keys('5 right').check('view all', 'typing none').keys('back').check('view events')
+    f.keys('shift+4').check('view count').keys('back').check('view events').keys('tools').check('view menu').shot('menu').keys('exe').check('view all').shot('all').keys('5 right').check('view all', 'typing none').keys('back').check('view events')
     f.keys('sto').check('view store').shot('store').keys('down down exe').check('stored B 0.6').shot('stored').keys('right').ev('question both')
     f.keys('down 0.95 back').check('typing none').ev('error 3factrange').shot('back-typing').keys('up up').check('focus tabs').keys('down down 0.5 exe').ev('error none')
     f.keys('0.45 exe').do('key back', 'wait 4').check('view list').do('key back', 'wait 60', 'assert_app Menu')
@@ -328,6 +328,56 @@ def _(f):
     f.keys('down 0.8 exe 0.7 exe left').shot('not-exclusive').keys('up up 0.5 exe 0.4 exe right 0.3 exe tools').shot('menu').keys('exe').shot('all').keys('back up').shot('tabs')
     f.keys('down shift+2').shot('tree').keys('down 0.7 exe').shot('sum').keys('shift+3').shot('bayes-wrong').keys('shift+2 left 0.3 exe shift+3').shot('bayes').keys('left').shot('bayes-not').keys('tools').shot('branches')
     f.keys('exe shift+2 exe 0 exe 0 exe shift+3').shot('never')
+
+
+# Counting: the five answers, exact or as mantissa and exponent, and its errors.
+@flow('counting')
+def _(f):
+    f.events().keys('shift+4').check('view count').ev('countrow n', 'count 1 120', 'count 2 720', 'count 3 220', 'count 4 1000', 'count 5 3628800', 'result 120').shot('first')
+    f.keys('49').shot('typing').keys('exe').ev('countrow k').keys('6 exe').ev('countrow 1', 'count 1 13983816', 'result 13983816').shot('lottery')
+    f.keys('up').ev('countrow k').keys('down down').ev('countrow 2', 'result 10068347520').shot('ordered').keys('down').ev('countrow 3', 'result 25827165').shot('repeated').keys('down').ev('countrow 4', 'result 13841287201').shot('power')
+    f.keys('down').ev('countrow 5', 'count 5 6.0828186E62').shot('factorial').keys('down').ev('countrow 5').keys('sto').check('view store').shot('store').keys('down exe').check('stored A 6.082818640342675e62 1e-13', 'view count').shot('stored')
+    f.keys('5').check('typing 5').ev('countrow n').keys('exe 8 exe').ev('countrow 5', 'count 1 0', 'count 2 0', 'count 3 495', 'count 4 390625').keys('up up up up').ev('countrow 1', 'result 0').shot('few')
+    f.keys('up').ev('countrow k').keys('up').ev('countrow n').keys('up').check('focus tabs').shot('tabs').keys('right').check('view count').keys('left').check('view bayes').keys('right down').check('view count', 'focus ask').ev('countrow n')
+    f.keys('1000 exe 500 exe').ev('count 1 2.7028824E299').shot('large').keys('up up 1000000 exe 500000 exe').ev('count 1 7.8995788E301026', 'count 5 8.2639317E5565708').shot('largest').keys('down down down').shot('largest-power').keys('down').shot('largest-factorial').keys('sto').check('view count').keys('up up up up')
+    f.keys('2.5 exe').ev('counterror n', 'result undefined').shot('whole').keys('3 exe').ev('counterror n').keys('up up 1000001 exe').ev('counterror n').shot('range').keys('up 9 exe ac exe').ev('counterror k').shot('missing').keys('0 exe').ev('counterror k')
+    f.keys('0 exe').ev('counterror none', 'count 1 1', 'count 3 1', 'count 4 1', 'count 5 1').shot('empty').keys('down down').shot('empty-repeated').keys('up up up up 9 exe').ev('count 2 1', 'count 5 362880').shot('zero')
+    f.keys('exe 67 exe 33 exe').ev('count 1 14226520737620288370').shot('full').keys('up up 5 ac back').check('typing none').ev('count 1 14226520737620288370').keys('back').check('view events').keys('home').do('wait 60')
+    f.do('open_app Probability', 'wait 60').check('kind events').keys('exe shift+4').ev('count 1 14226520737620288370')
+
+
+# 10C3, 10P3 and 5! typed in a field with the keys of the keypad.
+@flow('counting-keys')
+def _(f):
+    f.law('binomial').keys('10 exe 10 shift+8 3 / 2 ^ 10').check('typing 10C3/2^10').shot('typing').keys('exe').check('param 2 0.1171875').keys('back').shot('value')
+    f.keys('6 shift+7 2').check('typing 6P2').keys('exe').check('error 2 range').shot('range').keys('5 shift+8 exe').check('error 2 unfinished').keys('4 shift+8 2 * 48 shift+8 3 / 52 shift+8 5 exe').check('param 2 %.15g' % (6 * 17296 / 2598960), 'view calc').shot('hand')
+    f.keys('back up 5 shift+* exe').check('param 1 120').keys('0.5 exe').keys('5 shift+8 2 exe').check('bound k 10').shot('bound').keys('back back')
+    f.events().keys('3 shift+* / 10 exe').ev('error none').shot('event')
+
+
+# aX + bY for the three families, and the sum taken to Calculate.
+@flow('sum')
+def _(f):
+    f.law('normal', 100, 15).keys('tools').shot('menu').keys('down exe').check('view sum', 'sum name X_+_Y', 'sum law N(200,_21.2132034356)', 'sum row 1').shot('start')
+    f.keys('3 exe').keys('- 2 exe').keys('65 exe 20').check('typing 20').shot('typing').keys('exe').check('sum name 3X_−_2Y', 'sum law N(170,_60.207972894)', 'sum mean 170', 'sum variance 3625', 'sum sd 60.2079728939615').shot('normal')
+    f.keys('tools').shot('use').keys('exe').check('view calc', 'param 1 170', 'param 2 60.207972894').shot('used').keys('back back').check('view list')
+    f.law('normal', 0, 1).keys('tools down exe').check('sum row 1', 'sum name 3X_−_2Y').keys('0 exe').check('sum name −2Y', 'sum law N(-130,_40)'.replace('-', '−')).shot('one').keys('0 exe').check('sum status constant', 'sum name 0').shot('zero')
+    f.keys('up 0.5 exe').check('sum name 0.5Y').keys('0 exe 0 exe').check('sum status error').shot('sigma').keys('ac exe').check('sum status error').shot('missing').keys('1 / 3 exe').check('sum status known').keys('back').check('view calc').keys('back back')
+    f.law('binomial', 20, 0.5).keys('tools down down exe').check('sum law B(40,_0.5)').shot('binomial').keys('down down 30 exe').check('sum law B(50,_0.5)', 'sum variance 12.5').keys('0.4 exe').check('sum status otherp', 'sum mean 22', 'sum variance 12.2').shot('other-p')
+    f.keys('0.5 exe up up up 2 exe').check('sum status onlysum', 'sum mean 35', 'sum variance 27.5').shot('only-sum').keys('up 1 exe down 999999 exe').check('sum status large').shot('large').keys('up 30.5 exe').check('sum status error').shot('whole').keys('up 30 exe tools exe').check('view calc', 'param 1 50').shot('binomial-used')
+    f.keys('tools down exe').check('view approx').keys('tools').shot('menu-approx').keys('back back').check('view calc').keys('back back')
+    f.law('poisson', 4).keys('tools down exe').check('sum law Po(8)').shot('poisson').keys('down down 2.5 exe').check('sum law Po(6.5)').keys('up up - 1 exe').check('sum status onlysum', 'sum mean -1.5', 'sum variance 6.5').shot('difference')
+    f.keys('up 1 exe tools exe').check('view calc').keys('back back').law('normal', 1234567.891, 0.123456789).keys('tools down exe').keys('up up up 1234.56789 exe - 9876.54321 exe 98765.4321 exe 0.00123456 exe').shot('long')
+
+
+# Counting and aX + bY in Spanish.
+@flow('spanish-5b', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').events().shot('list-events').keys('shift+4').shot('count').keys('down down down').shot('ordered').keys('down').shot('repeated').keys('down').shot('power').keys('down').shot('factorial')
+    f.keys('up up up up up up 2 exe').shot('few').keys('up 2.5 exe').shot('whole').keys('up 1000001 exe').shot('range').keys('up ac exe').shot('missing').keys('back back')
+    f.law('normal', 100, 15).keys('tools').shot('menu').keys('down exe').shot('normal').keys('0 exe 0 exe').shot('zero').keys('back back back')
+    f.law('binomial', 20, 0.5).keys('tools down down exe').shot('binomial').keys('up down down 30 exe 0.4 exe').shot('other-p').keys('0.5 exe up up up up 2 exe').shot('only-sum').keys('tools').shot('menu-sum').keys('back back back back')
+    f.law('poisson', 4).keys('tools down exe').shot('poisson').keys('down 1000000 exe').shot('large')
 
 
 # The Spanish texts, on every screen.
@@ -437,7 +487,7 @@ def _(f):
 @flow('store')
 def _(f):
     f.law('normal', 0, 1).keys('> 6 exe sto').check('view store').shot('places').keys('down exe').check('view calc').shot('stored')
-    f.check('stored A 9.865876450376946e-10').keys('down').shot('notice-gone').keys('< 1.96 exe tools').keys('down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
+    f.check('stored A 9.865876450376946e-10').keys('down').shot('notice-gone').keys('< 1.96 exe tools').keys('down down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
     f.do('open_app Calculation', 'wait 60').keys('ans exe').do('wait 40', 'screenshot store-calc-ans.ppm').keys('ac alpha varx * 1 0 pow 1 0 exe').do('wait 40', 'screenshot store-calc-a.ppm')
     f.shots += 2
     f.do('open_app Probability', 'wait 60').keys('exe shift+2 right right sto').check('view store').shot('central').keys('right').shot('central-b').keys('down down exe').check('view inverse')
@@ -473,6 +523,13 @@ def _(f):
     f.keys('back back up 100 exe 0.02 exe 3 exe tools down exe up right right').check('method poisson', 'exact 0.858961563398295 1e-12', 'approx 0.857123460498547 1e-12', 'reliable yes').shot('32')
     f.keys('left').check('method plain', 'approx 0.762474737973023 1e-12', 'reliable no').shot('33').keys('back back back')
     f.law('exponential', 1).keys('tools exe 2 exe 0.9 exe').check('found 1.15129254649702 1e-11').shot('34')
+
+
+@flow('device-checklist-5b')
+def _(f):
+    f.events().keys('shift+4 49 exe 6 exe').ev('count 1 13983816', 'countrow 1').shot('35').keys('down').ev('result 10068347520').shot('36').keys('back back')
+    f.law('binomial', 10, '0.5').keys('back down 10 shift+8 3 / 2 ^ 10 exe').check('param 2 0.1171875').shot('37').keys('back back')
+    f.law('normal', 100, 15).keys('tools down exe 3 exe').keys('- 2 exe 65 exe 20 exe').check('sum law N(170,_60.207972894)').shot('38').keys('tools exe 200 exe').check('result 0.690854139576676').shot('39')
 
 
 # The largest accepted parameters and the settings' precision.

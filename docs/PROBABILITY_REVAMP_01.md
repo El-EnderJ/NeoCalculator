@@ -1,6 +1,6 @@
 # PROBABILITY-REVAMP-01
 
-Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4 and 5A are done.
+Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4, 5A and 5B are done.
 No golden was changed. The calculator was flashed on 2026-12-24, but nothing was timed or
 measured on it, so the numbers below come from the emulator, the PC or the firmware image.
 
@@ -17,7 +17,8 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `993c703` | Fix: two names clashed with Arduino and FreeRTOS macros, so the firmware only builds from here |
 | `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review. The list with drawings came back afterwards, at the owner's request |
 | `3372e43` | 4. Events, tree and Bayes |
-| the commit `feat(probability): approximations, outer tails…` | 5A. More approximations, two outer tails, both steps of a discrete inverse, more missing parameters |
+| `d5e09a8` | 5A. More approximations, two outer tails, both steps of a discrete inverse, more missing parameters |
+| the commit `feat(probability): counting, aX + bY…` | 5B. Counting, nCr, nPr and ! in every field and in Calculation, aX + bY |
 
 ## What was wrong
 
@@ -194,6 +195,26 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 (`assert_probability`). Statistics (Fisher's exact test), Regression (t p-values) and Neo
 (normal and erf) changed only to call the shared distribution code.
 
+### Counting and aX + bY (5B)
+
+- **Counting** is the fourth tab of Events. From n and k it gives combinations, permutations,
+  both with repetition, and n!, all at once; ↑↓ choose one, which is written large with its
+  formula and what it means, and STO stores it. `StatsCounting.*` keeps every digit up to
+  1.8e19 (a 64-bit whole number). Beyond that it gives a mantissa and an exponent, so 1000! is
+  4.023872601·10^2567. n and k go up to 1,000,000. A result made of more than 2,000 factors
+  comes from log-gamma and shows 8 digits.
+- **In every number field** SHIFT 8 (nCr), SHIFT 7 (nPr) and SHIFT × (!) work: `10C3/2^10`.
+  They come after powers and before ×.
+- **In Calculation** SHIFT 8 and SHIFT 7 did nothing: the keypad sent them without a key code.
+  They now insert `binomial(n, k)` and `perm(n, k)`. The embedded Giac leaves `perm` without
+  evaluating, so it is computed as binomial(n, k) · k!.
+- **aX + bY**, in TOOLS of the normal, binomial and Poisson: X is the current distribution and Y
+  another of the same family, independent of it. The mean, the variance and σ always appear.
+  The distribution appears when it is known: always for two normals, and for X + Y of two
+  Poisson or two binomials with the same p. Otherwise the screen says why. TOOLS uses the
+  result as the current distribution.
+- The saved file is version 4 (n and k added at the end). Older files are still read.
+
 ## Tests
 
 | Check | Result |
@@ -201,7 +222,7 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 | `scripts/validate-probability.py` (mpmath, scipy) | 7,372 comparisons, 0 fail |
 | `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations; each parameter found gives back its probability to 1e-11) | 1,884 + 49 checks, 0 fail |
 | `tests/host/probability_events_checks.cpp` (events, tree and Bayes against counting whole groups; run by the previous script) | 227,330 checks, 0 fail, worst relative error 2.2e-15 |
-| `scripts/test-probability-revamp.py` (35 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,376 checks, 0 fail |
+| `scripts/test-probability-revamp.py` (40 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,629 checks, 0 fail |
 | `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
 | `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
 | `scripts/test-filming-regressions.py` | all pass |
@@ -313,6 +334,12 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | 32 | BACK BACK ↑, 100 EXE, 0.02 EXE, 3 EXE, TOOLS ↓ EXE, ↑ → → | Exact **0.8589615634**, Poisson **0.8571234605**, reliable |
 | 33 | ← | Normal without ±0.5: **0.762474738**, not reliable |
 | 34 | Back to the list, Exponential, 1 EXE, TOOLS EXE, 2 EXE, 0.9 EXE | λ = **1.151292546** |
+| 35 | Back to the list, Events, SHIFT 4, 49 EXE 6 EXE | Combinations = **13983816** |
+| 36 | ↓ | Permutations = **10068347520** |
+| 37 | Back to the list, Binomial, ↓, 10 SHIFT 8 3 ÷ 2 ^ 10 | p = 10C3/2^10 = **0.1171875** |
+| 38 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ EXE, 3 EXE, −2 EXE, 65 EXE, 20 EXE | 3X − 2Y: **N(170, 60.20797289)** |
+| 39 | TOOLS EXE, 200 EXE | P(X ≤ 200) = **0.6908541396** |
+| 40 | Calculation: SHIFT 8, 10 → 3 EXE; then AC, SHIFT 7, 10 → 3 EXE | **120**; **720** |
 
 Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
 a delay.

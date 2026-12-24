@@ -16,6 +16,7 @@
 // ProbabilityEntry.cpp — see ProbabilityEntry.h.
 
 #include "ProbabilityEntry.h"
+#include "../math/stats/StatsCounting.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -59,19 +60,36 @@ struct Parser {
         return v;
     }
     double product() {
-        double v = signedPower();
+        double v = signedCount();
         for (;;) {
-            if (*p == '*') { ++p; v *= signedPower(); }
+            if (*p == '*') { ++p; v *= signedCount(); }
             else if (*p == '/') {
                 ++p;
-                const double w = signedPower();
+                const double w = signedCount();
                 if (error == EntryError::NONE && w == 0) return fail(EntryError::UNDEFINED);
                 v /= w;
             }
-            else if (startsValue(*p)) v *= power();   // 2π, 3(4)
+            else if (startsValue(*p)) v *= count();   // 2π, 3(4)
             else return v;
             if (error != EntryError::NONE) return 0;
         }
+    }
+    double signedCount() {
+        if (*p == '-') { ++p; return -signedCount(); }
+        if (*p == '+') { ++p; return signedCount(); }
+        return count();
+    }
+    // 10C3 and 10P3 come before × and after powers: 2·5C2 = 20, 4C2² = 4C4.
+    double count() {
+        double v = power();
+        while (*p == 'C' || *p == 'P') {
+            const char op = *p++;
+            const double k = power();
+            if (error != EntryError::NONE) return 0;
+            v = op == 'C' ? stats::combinations(v, k) : stats::permutations(v, k);
+            if (!std::isfinite(v)) return fail(EntryError::UNDEFINED);
+        }
+        return v;
     }
     double signedPower() {
         if (*p == '-') { ++p; return -signedPower(); }
@@ -80,7 +98,8 @@ struct Parser {
     }
     double power() {
         double v = primary();
-        for (; *p == 's' || *p == '%'; ++p) v = *p == 's' ? v * v : v / 100;
+        for (; *p == 's' || *p == '%' || *p == '!'; ++p) v = *p == 's' ? v * v : *p == '%' ? v / 100 : stats::factorial(v);
+        if (error == EntryError::NONE && !std::isfinite(v)) return fail(EntryError::UNDEFINED);
         if (*p == '^') { ++p; v = std::pow(v, signedPower()); }
         return v;
     }
@@ -130,10 +149,12 @@ bool Entry::add(char c) {
         if (!inNumber) { if (len + 2 > CAP) return false; text[len++] = '0'; }
     } else if (c == 'E') {
         if (!inNumber || t.exponent || !(isDigit(last) || last == '.')) return false;
-    } else if (c == 's' || c == '%' || c == '^' || c == '*' || c == '/') {
-        if (!len || std::strchr("+-*/^(Eqng", last)) return false;   // nothing to act on
+    } else if (std::strchr("s%!CP^*/", c)) {
+        if (!len || std::strchr("+-*/^(EqngCP", last)) return false;   // nothing to act on
     } else if (c == '+') {
-        if (!len || std::strchr("+-*/^(E", last)) return false;
+        if (!len || std::strchr("+-*/^(ECP", last)) return false;
+    } else if (c == '-') {
+        if (last == 'C' || last == 'P') return false;
     } else if (c == ')') {
         int open = 0;
         for (int i = 0; i < len; ++i) open += text[i] == '(' ? 1 : text[i] == ')' ? -1 : 0;

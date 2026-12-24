@@ -143,4 +143,22 @@ struct Approximation {
 };
 Approximation approximate(const ProbModel& m, ApproxMethod method, ProbQuestion q, double a, double b);
 
+// ── aX + bY, with X and Y independent and of the same family ────────────────
+// The mean and the variance always follow. The law is known for two normals,
+// and for X + Y of two Poisson or two binomials with the same p.
+enum class SumLaw : uint8_t {
+    KNOWN,         // `model` is the law
+    CONSTANT,      // a = b = 0
+    ONLY_SUM,      // discrete: a and b must both be 1
+    OTHER_P,       // binomials with different p
+    TOO_LARGE      // the law exists beyond the limits of its parameters
+};
+struct SumOfTwo {
+    SumLaw law = SumLaw::CONSTANT;
+    ProbModel model;
+    double mean = 0, variance = 0, sd = 0;
+};
+/// Both models must pass checkModel; for normal, binomial and Poisson only.
+SumOfTwo sumOfTwo(const ProbModel& x, const ProbModel& y, double a, double b);
+
 }  // namespace numos::stats

@@ -446,6 +446,24 @@ void CalculationApp::handleKey(const KeyEvent& ev) {
         refreshExpression();
         return;
     }
+    if (semantic == numos::input::SemanticId::combination ||
+        semantic == numos::input::SemanticId::permutation) {
+        // SHIFT + 8 (nCr) and SHIFT + 7 (nPr) on the production keypad, also
+        // semantics with no KeyCode: binomial(n, k) as in Toolbox, and perm(n, k).
+        startEntryAfterResult(EntryStart::Fresh);
+        auto call = vpam::makeCall(semantic == numos::input::SemanticId::combination ? "binomial" : "perm");
+        for (int i = 0; i < 2; ++i) {
+            auto slot = vpam::makeRow();
+            static_cast<vpam::NodeRow*>(slot.get())->appendChild(vpam::makeEmpty());
+            static_cast<vpam::NodeCall*>(call.get())->appendArgument(std::move(slot));
+        }
+        auto* first = static_cast<vpam::NodeRow*>(call->child(0));
+        _cursor.insertPrepared(std::move(call), first);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
     if (semantic == numos::input::SemanticId::pow10) {
         if (_cursor.insertPowerOfTen()) clearResult();
         _statusBar.update();

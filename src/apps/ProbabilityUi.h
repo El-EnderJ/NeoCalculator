@@ -57,6 +57,8 @@ inline constexpr int EV_FIELD_Y = 54, EV_FIELD_X2 = 158, EV_NOTE_Y = 119;
 inline constexpr int VENN_X1 = 166, VENN_X2 = 306, VENN_Y1 = 55, VENN_Y2 = 149, VENN_R = 34, VENN_CX[2] = {217, 255};
 inline constexpr int TREE_TOP = 46, TREE_BOTTOM = 136, TREE_PRIOR = 48, TREE_GIVEN = 146, TREE_BOX = 44;
 inline constexpr int BAYES_Y = 70, BAYES_PITCH = 22, BAYES_X = 36, BAYES_W = 205;
+inline constexpr int SUM_Y = 135;
+inline constexpr int COUNT_FIELD_Y = 27, COUNT_RULE = 71, COUNT_Y = 74, COUNT_PITCH = 15;
 inline constexpr int ALL_Y = 44, ALL_PITCH = 17, ALL_X[2] = {10, 168}, ALL_X2[2] = {150, 306};
 inline constexpr int FORMULA_Y[2] = {65, 137}, FORMULA_H = 58;
 

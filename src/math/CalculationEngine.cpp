@@ -333,6 +333,16 @@ struct Serializer {
             case NodeType::Call: {
                 const auto* call=static_cast<const vpam::NodeCall*>(n);
                 if(!inputCall(call->name().c_str(),call->childCount())) return fail("unsupported input function");
+                if(call->name()=="perm") {
+                    // WHY: the embedded Giac parses perm() but leaves it unevaluated.
+                    out+="(binomial(";
+                    if(!emitSlot(call->child(0),"incomplete function argument")) return false;
+                    out+=',';
+                    if(!emitSlot(call->child(1),"incomplete function argument")) return false;
+                    out+=")*factorial(";
+                    if(!emitSlot(call->child(1),"incomplete function argument")) return false;
+                    out+="))"; return true;
+                }
                 out+=call->name(); out+='(';
                 for(int i=0;i<call->childCount();++i) {
                     if(i) out+=',';

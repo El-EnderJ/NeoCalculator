@@ -24,7 +24,7 @@
 namespace numos::prob {
 
 // One byte per key: digits . E(×10ˣ) + - * / ^ ( ) and e, p = π, q = √, n = ln,
-// g = log, s = ², % . The text is stored and saved exactly as typed.
+// g = log, s = ², %, ! and C, P (10C3 = combinations, 10P3 = permutations). The text is stored and saved exactly as typed.
 struct Entry {
     static constexpr int CAP = 22;
     char text[CAP + 1] = {};

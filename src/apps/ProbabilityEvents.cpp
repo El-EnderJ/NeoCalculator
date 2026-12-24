@@ -15,8 +15,8 @@
 //  - Moments that do not exist or are not finite are NaN.
 
 // ProbabilityEvents.cpp — the Events part of the Probability app: two events
-// with their diagram, the tree with total probability, and Bayes. The numbers
-// come from numos::stats (StatsEvents.h).
+// with their diagram, the tree with total probability, Bayes, and counting. The
+// numbers come from numos::stats (StatsEvents.h, StatsCounting.h).
 
 #include "ProbabilityApp.h"
 #include "ProbabilityUi.h"
@@ -29,6 +29,7 @@ using namespace numos::probui;
 namespace st = numos::stats;
 namespace prob = numos::prob;
 namespace sui = numos::statsui;
+using st::CountKind;
 using st::EventAnswer;
 using st::EventError;
 using st::EventFact;
@@ -55,6 +56,22 @@ std::string fitted(double v, int px, int width, int most = 6) {
     return "…";
 }
 
+// A count for a place `width` px wide: all its digits, or mantissa and exponent.
+std::string countText(const st::Count& c, int px, int width) {
+    if (c.exact) {
+        const std::string all = std::to_string(static_cast<unsigned long long>(c.whole));
+        if (sui::textWidth(all.c_str(), face(px)) <= width) return all;
+    }
+    std::string s;
+    for (int d = std::min(digits(), c.digits); d >= 2; --d) {
+        std::string m = sui::fmt(c.mantissa, d);
+        int e = c.exponent;
+        if (m == "10") { m = "1"; ++e; }   // 9.9999999 rounded up
+        if (numberWidth(s = m + "e" + std::to_string(e), px) <= width) break;
+    }
+    return s;
+}
+
 std::string rangeText() { return format(tr(S_E_RANGE), "0", "1"); }
 
 std::string entryError(prob::EntryError e) {
@@ -79,13 +96,14 @@ void numos::probui::drawRing(lv_layer_t* layer, int cx, int cy, int r, uint32_t 
 void ProbabilityApp::openEvents(View v, Focus focus) {
     if (_typing && !stopTyping(true)) return;
     _focus = focus;
-    if (v == View::EVENTS && _view == View::LIST) _eventRow = _treeRow = 0;
+    if (v == View::EVENTS && _view == View::LIST) _eventRow = _treeRow = _countRow = 0;
     show(v);
 }
 
 ProbabilityApp::Entry* ProbabilityApp::eventEntry() {
     Events& e = _events[0];
     if (_view == View::TREE) return _treeRow < GIVEN ? &e.prior[_treeRow] : &e.given[_treeRow - GIVEN];
+    if (_view == View::COUNT) return _countRow == 0 ? &e.n : _countRow == 1 ? &e.k : nullptr;
     if (_view != View::EVENTS) return nullptr;
     const int row = _focus == Focus::BOUND ? _eventRow : 0;   // from the question, typing goes to P(A)
     if (row < 2) return &e.p[row];
@@ -119,6 +137,15 @@ void ProbabilityApp::recomputeEvents() {
     _tree = _treeOk ? st::solveTree(e.branches, prior, given) : st::EventTree{};
     _tree.branches = e.branches;
     _treeOk = _treeOk && _tree.ok();
+
+    if (_view != View::COUNT) return;
+    _countOk = true;
+    for (int i = 0; i < 2; ++i) {
+        double& v = _countValue[i];
+        _countError[i] = prob::evaluate(i ? e.k : e.n, v);
+        _countOk = _countOk && _countError[i] == EntryError::NONE && v >= 0 && v <= st::COUNT_MAX && v == std::floor(v);
+    }
+    if (_countOk) for (int i = 0; i < st::COUNT_KINDS; ++i) _counts[i] = st::countWays(static_cast<CountKind>(i), _countValue[0], _countValue[1]);
 }
 
 // Another way of giving the same information: the value follows from the one
@@ -152,6 +179,7 @@ bool ProbabilityApp::eventResult(double& v) const {
     v = NAN;
     if (_view == View::EVENTS && _twoOk) v = st::askEvents(_two, static_cast<EventQuestion>(e.question)).value;
     if (_view == View::TREE && _treeOk) v = _tree.total;
+    if (_view == View::COUNT && _countOk) v = _counts[e.counted].value();
     if (_view == View::BAYES && _treeOk) v = st::posterior(_tree, e.branch % e.branches, e.branch < e.branches);
     return std::isfinite(v);
 }
@@ -172,6 +200,17 @@ std::string ProbabilityApp::treeError() const {
     return _tree.error == EventError::RANGE ? rangeText() : _tree.error == EventError::SUM_ABOVE_ONE ? tr(S_E_BRANCHES) : "";
 }
 
+std::string ProbabilityApp::countError() const {
+    for (int i = 0; i < 2; ++i) {
+        const std::string name = i ? "k:  " : "n:  ";
+        if (_countError[i] != EntryError::NONE) return name + entryError(_countError[i]);
+        const double v = _countValue[i];
+        if (!(v >= 0 && v <= st::COUNT_MAX)) return name + format(tr(S_E_RANGE), "0", plain(st::COUNT_MAX, 7).c_str());
+        if (v != std::floor(v)) return name + tr(S_E_WHOLE);
+    }
+    return "";
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Keys
 // ════════════════════════════════════════════════════════════════════════════
@@ -181,6 +220,7 @@ const char* ProbabilityApp::eventsHint() const {
         case View::EVENTS: return tr(_focus != Focus::BOUND ? S_F_EVENTS : _eventRow == 2 ? S_F_EV_FACT : S_F_EV_FIELD);
         case View::TREE: return tr(S_F_TREE);
         case View::BAYES: return tr(S_F_BAYES);
+        case View::COUNT: return tr(_countRow == 2 ? S_F_CT_LIST : S_F_CT_FIELD);
         default: return tr(S_F_ALL);
     }
 }
@@ -258,6 +298,37 @@ void ProbabilityApp::keyBayes(const KeyEvent& ev) {
     refresh();
 }
 
+// n, k, then the five answers; the chosen one is written large and stored.
+void ProbabilityApp::keyCount(const KeyEvent& ev) {
+    Events& e = _events[0];
+    const bool list = _countRow == 2;
+    switch (ev.code) {
+        case KeyCode::UP:
+            if (list && e.counted > 0) { --e.counted; markChanged(); break; }
+            if (!pressed(ev)) return;
+            if (_typing) stopTyping(true);
+            if (_countRow == 0) { setFocus(Focus::TABS); return; }
+            --_countRow;
+            break;
+        case KeyCode::DOWN:
+            if (list) { if (e.counted + 1 < st::COUNT_KINDS) { ++e.counted; markChanged(); } break; }
+            if (!pressed(ev)) return;
+            if (_typing) stopTyping(true);
+            ++_countRow;
+            break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (!pressed(ev)) return;
+            if (_typing) stopTyping(true);
+            if (!list) ++_countRow;
+            break;
+        default:
+            if (list) _countRow = 0;   // typing starts again with n
+            if (!typeKey(ev) && list) _countRow = 2;
+            return;
+    }
+    refresh();
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Drawing (panel coordinates)
 // ════════════════════════════════════════════════════════════════════════════
@@ -267,6 +338,7 @@ void ProbabilityApp::drawEvents(lv_layer_t* layer, int X, int Y) {
         case View::EVENTS: drawTwoEvents(layer, X, Y); break;
         case View::TREE: drawTree(layer, X, Y); break;
         case View::BAYES: drawBayes(layer, X, Y); break;
+        case View::COUNT: drawCount(layer, X, Y); break;
         default: drawAll(layer, X, Y); break;
     }
 }
@@ -484,6 +556,54 @@ void ProbabilityApp::drawBayes(lv_layer_t* layer, int X, int Y) {
     put(layer, plain(_tree.prior[chosen], 6) + " · " + plain(given, 6) + " / " + plain(bottom, 6), 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + 60, Y + NOTE_Y, X + ROW_X2 - 1);
 }
 
+void ProbabilityApp::drawCount(lv_layer_t* layer, int X, int Y) {
+    const Events& e = _events[0];
+    const bool here = _focus != Focus::TABS;
+    const std::string error = _typing ? "" : countError();
+    for (int i = 0; i < 2; ++i) {
+        const bool wrong = !error.empty() && error[0] == (i ? 'k' : 'n');
+        drawField(layer, X, Y + COUNT_FIELD_Y + i * ITEM_PITCH, i ? "k" : "n", tr(i ? S_CT_K : S_CT_N), i ? e.k : e.n, here && _countRow == i, wrong);
+    }
+    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + COUNT_RULE, sui::RULE);
+    sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + ANSWER_Y - 4, sui::RULE);
+    if (!error.empty()) put(layer, error, 12, WARN_TEXT, LV_TEXT_ALIGN_LEFT, X + 12, Y + COUNT_Y + 2, X + ROW_X2);
+    for (int i = 0; i < st::COUNT_KINDS && error.empty(); ++i) {
+        const int y = Y + COUNT_Y + i * COUNT_PITCH;
+        const bool chosen = i == e.counted;
+        if (chosen) sui::drawBox(layer, X + 4, y, X + 309, y + COUNT_PITCH - 1, FOCUS_FILL, 3, here && _countRow == 2 ? 1 : 0, ACCENT);
+        const char* const name = tr(static_cast<Str>(S_CT_C + i));
+        const int w = sui::textWidth(name, face(12));
+        put(layer, name, 12, chosen ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y, X + 12 + w);
+        if (!_countOk) continue;
+        const std::string value = countText(_counts[i], 12, 302 - 12 - w - 12);
+        drawNumber(layer, value, 12, chosen ? ACCENT_DARK : TEXT, X + 302 - numberWidth(value, 12), y);
+    }
+    if (!_countOk) { put(layer, "—", 20, sui::FAINT, LV_TEXT_ALIGN_RIGHT, X + 220, Y + ANSWER_Y, X + ROW_X2); return; }
+    const std::string value = countText(_counts[e.counted], 20, ROW_X2 - ROW_X1);
+    const int left = X + ROW_X2 - numberWidth(value, 20);
+    drawNumber(layer, value, 20, ACCENT_DARK, left, Y + ANSWER_Y);
+    // The formula with these numbers, when there is room beside the answer.
+    const double n = _countValue[0], k = _countValue[1];
+    const auto s = [](double v) { return plain(v, 7); };
+    const auto kind = static_cast<CountKind>(e.counted);
+    const bool few = k > n && (kind == CountKind::COMBINATIONS || kind == CountKind::PERMUTATIONS);
+    std::string formula, raised;
+    switch (kind) {
+        case CountKind::COMBINATIONS: formula = s(n) + "! / (" + s(k) + "! · " + s(n - k) + "!)"; break;
+        case CountKind::PERMUTATIONS: formula = s(n) + "! / " + s(n - k) + "!"; break;
+        case CountKind::REPEATED_COMBINATIONS: if (n > 0) formula = s(n + k - 1) + "! / (" + s(k) + "! · " + s(n - 1) + "!)"; break;
+        case CountKind::REPEATED_PERMUTATIONS: formula = s(n); raised = s(k); break;
+        case CountKind::FACTORIAL: formula = s(n) + "!"; break;
+    }
+    if (few) formula = "k > n";
+    const int w = sui::textWidth(formula.c_str(), face(14)), up = sui::textWidth(raised.c_str(), face(10)), x = X + ROW_X1;
+    if (x + w + up + 8 <= left) {
+        put(layer, formula, 14, TEXT, LV_TEXT_ALIGN_LEFT, x, Y + ANSWER_Y + 4, x + w);
+        put(layer, raised, 10, TEXT, LV_TEXT_ALIGN_LEFT, x + w + 1, Y + ANSWER_Y + 1, x + w + up + 2);
+    }
+    put(layer, tr(few ? S_CT_FEW : static_cast<Str>(S_CT_C_NOTE + e.counted)), 12, few ? WARN_TEXT : MUTED, LV_TEXT_ALIGN_LEFT, X + ROW_X1, Y + NOTE_Y, X + ROW_X2);
+}
+
 void ProbabilityApp::drawAll(lv_layer_t* layer, int X, int Y) {
     const auto heading = [&](const char* s, int y) {
         const int w = sui::textWidth(s, face(10));
@@ -526,6 +646,15 @@ bool ProbabilityApp::debugEvents(std::istream& in, std::string& detail) {
     if (what == "row") return expect(std::to_string((_view == View::TREE ? _treeRow : _eventRow) + 1));
     if (what == "independent") return expect(st::eventsIndependent(_two) ? "yes" : "no");
     if (what == "exclusive") return expect(st::eventsExclusive(_two) ? "yes" : "no");
+    if (what == "countrow") return expect(_countRow == 0 ? "n" : _countRow == 1 ? "k" : std::to_string(e.counted + 1));
+    if (what == "counterror") return expect(countError().empty() ? "none" : countError().substr(0, 1));
+    if (what == "count") {   // count 1…5: all its digits, or 8 of them and the exponent
+        int i = 0;
+        in >> i;
+        if (i < 1 || i > st::COUNT_KINDS || !_countOk) { detail = "no count"; return false; }
+        const st::Count& c = _counts[i - 1];
+        return expect(c.exact ? std::to_string(static_cast<unsigned long long>(c.whole)) : format("%.7fE%d", c.mantissa, static_cast<int>(c.exponent)));
+    }
     if (what == "error" || what == "treeerror") {   // the field and its problem, or none
         const bool tree = what == "treeerror";
         const EntryError* const typed = tree ? _treeError : _eventError;

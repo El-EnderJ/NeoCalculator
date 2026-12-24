@@ -266,6 +266,34 @@ int main() {
 
     // Nothing above allocates, and no accepted input is slow.
     long before = g_allocs;
+    // aX + bY: the law, against the sum over every way of adding up.
+    auto convolution = [](const ProbModel& x, const ProbModel& y, const ProbModel& s, int last) {
+        double off = 0;
+        for (int k = 0; k <= last; ++k) {
+            double p = 0;
+            for (int i = 0; i <= k; ++i) p += probMass(x, i) * probMass(y, k - i);
+            off = std::max(off, std::fabs(p / probMass(s, k) - 1));
+        }
+        return off;
+    };
+    {
+        const ProbModel b1 = model(K::BINOMIAL, 20, .3), b2 = model(K::BINOMIAL, 35, .3), p1 = model(K::POISSON, 4), p2 = model(K::POISSON, 2.5);
+        SumOfTwo s = sumOfTwo(b1, b2, 1, 1);
+        check(s.law == SumLaw::KNOWN && s.model.par[0] == 55 && s.model.par[1] == .3, "B(20, p) + B(35, p) = B(55, p)");
+        check(convolution(b1, b2, s.model, 55) < 1e-12, "binomial sum against the convolution");
+        near(s.mean, 16.5, "mean of the binomial sum"); near(s.variance, 11.55, "variance of the binomial sum");
+        s = sumOfTwo(p1, p2, 1, 1);
+        check(s.law == SumLaw::KNOWN && s.model.par[0] == 6.5 && convolution(p1, p2, s.model, 60) < 1e-12, "Poisson sum against the convolution");
+        s = sumOfTwo(p1, p2, 1, -1);
+        check(s.law == SumLaw::ONLY_SUM, "a difference of Poisson is not Poisson"); near(s.mean, 1.5, "its mean"); near(s.variance, 6.5, "its variance");
+        check(sumOfTwo(b1, model(K::BINOMIAL, 5, .4), 1, 1).law == SumLaw::OTHER_P, "binomials with different p");
+        check(sumOfTwo(b1, model(K::BINOMIAL, 5, .4), 1, 0).model.par[0] == 20, "1X + 0Y is X");
+        check(sumOfTwo(model(K::BINOMIAL, 6e5, .3), model(K::BINOMIAL, 6e5, .3), 1, 1).law == SumLaw::TOO_LARGE, "beyond the limit of n");
+        s = sumOfTwo(model(K::NORMAL, 100, 15), model(K::NORMAL, 65, 20), 3, -2);
+        check(s.law == SumLaw::KNOWN, "normals, any a and b"); near(s.model.par[0], 170, "3X − 2Y: mean"); near(s.model.par[1], std::sqrt(3625.), "3X − 2Y: σ");
+        check(sumOfTwo(model(K::NORMAL, 0, 1), model(K::NORMAL, 0, 1), 0, 0).law == SumLaw::CONSTANT, "0X + 0Y is a number");
+    }
+
     double worst = 0;
     const ProbModel heavy[] = {model(K::BINOMIAL, 1e6, .5), model(K::HYPERGEOMETRIC, 1e6, 5e5, 5e5), model(K::POISSON, 1e6), model(K::GEOMETRIC, 1e-9),
                                model(K::NEGBINOMIAL, 1e5, 1e-9), model(K::STUDENT, 1e5), model(K::STUDENT, 1), model(K::CHI2, 1e5), model(K::FISHER, 1e5, 1e5),

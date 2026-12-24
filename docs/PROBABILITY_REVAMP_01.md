@@ -176,7 +176,7 @@ app, and `settings_smoke`, where only the build number changes. Five scripts end
 error code on the base too, and in the same way. Every screenshot of the new app was opened
 and looked at, in English and Spanish.
 
-The production firmware builds: flash 6,864,789 B (+106,220), static RAM 121,800 B (+1,560).
+The production firmware builds: flash 6,864,373 B (+105,804), static RAM 121,800 B (+1,560).
 That is 52.4 % of the 12.5 MB application partition.
 
 ## Memory

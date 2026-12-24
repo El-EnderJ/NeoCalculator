@@ -18,6 +18,7 @@
 //
 //   Distributions → Parameters → Calculate | Inverse | Table | Details
 //                   TOOLS: a missing parameter, normal approximation, store
+//   Events → two events | tree | Bayes (ProbabilityEvents.cpp)
 //
 // The numbers come from numos::stats (StatsProbability.h). A key press computes
 // the answer first; the graph follows from a one-shot timer, and only the rows
@@ -34,7 +35,9 @@
 #include "../ui/MathRenderer.h"
 #include "../input/KeyCodes.h"
 #include "../math/cas/PSRAMAllocator.h"
+#include "../math/stats/StatsEvents.h"
 #include "../math/stats/StatsProbability.h"
+#include <iosfwd>
 
 class ProbabilityApp {
 public:
@@ -67,10 +70,10 @@ private:
     static constexpr int GRAPH_W = 300;       // px; one height per px or per bar
     static constexpr int TABLE_ROWS = 7;
 
-    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX };
+    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, EVENTS, TREE, BAYES, ALL };
     enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL };
     enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it
-    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, STORE, USE };
+    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, STORE, USE, ALL, BRANCHES };
     static constexpr int MAX_MENU = 7;
     enum FindMode : uint8_t { SIGMA_LEFT, SIGMA_RIGHT, MU_LEFT, MU_RIGHT, FIND_MODES };   // P(X ≤ x) or P(X ≥ x)
     enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // μ, σ, x, p of a normal; –, p, k, target of a binomial
@@ -87,9 +90,24 @@ private:
         uint8_t reserved = 0;
     };
     struct Saved;
+    // Everything remembered about events, saved after the distributions.
+    struct Events {
+        Entry p[2];                           // P(A), P(B)
+        Entry known[4];                       // the third fact, one entry per kind of number
+        Entry prior[2];                       // the tree: P(A₁), P(A₂)
+        Entry given[3];                       // P(B | Aᵢ)
+        uint8_t fact = 0;                     // EventFact
+        uint8_t source = 0;                   // the number that was typed: the others follow from it
+        uint8_t question = 0;                 // EventQuestion
+        uint8_t branches = 3;
+        uint8_t branch = 0;                   // Bayes: P(Aᵢ | B), then P(Aᵢ | not B)
+        uint8_t selected = 0;                 // Events was the last choice in the list
+        uint8_t reserved[2] = {};
+    };
 
     // ── State ───────────────────────────────────────────────────────────────
     std::vector<Law, cas::PSRAMAllocator<Law>> _laws;   // one per distribution, allocated once
+    std::vector<Events, cas::PSRAMAllocator<Events>> _events;   // one
     int _kind = static_cast<int>(Kind::NORMAL);
     View _view = View::LIST;
     Focus _focus = Focus::ASK;
@@ -113,6 +131,11 @@ private:
     numos::stats::SolveResult1 _solved;
     numos::stats::SolveTrials _trials;
     numos::stats::NormalApprox _approx;
+    int _eventRow = 0, _treeRow = 0;          // the field: P(A), P(B), fact; P(A₁), P(A₂), P(B | Aᵢ)
+    EntryError _eventError[3] = {}, _treeError[5] = {};
+    numos::stats::TwoEvents _two;
+    numos::stats::EventTree _tree;
+    bool _twoOk = false, _treeOk = false;
     bool _changed = false;                    // not saved yet
     bool _loaded = false;
 
@@ -201,6 +224,20 @@ private:
     void prepareTable();
     void fillRows();
     void moveTable(int32_t rows);
+    // Events
+    bool eventsView() const { return _view >= View::EVENTS; }
+    bool onEvents() const { return !_events.empty() && _events[0].selected; }
+    // Views where a wrong value stays in its field with the error beside it.
+    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::EVENTS || _view == View::TREE; }
+    void openEvents(View v, Focus focus = Focus::ASK);
+    void recomputeEvents();
+    Entry* eventEntry();                      // null when nothing can be typed
+    void eventEntryChanged();
+    void changeFact(int direction);
+    void toggleBranches();
+    bool eventResult(double& v) const;
+    std::string eventError() const;           // of the first wrong field; empty when all is fine
+    std::string treeError() const;
 
     // ── Views and keys ──────────────────────────────────────────────────────
     void show(View v);
@@ -233,6 +270,10 @@ private:
     bool chooseQuestion(const KeyEvent& ev);
     void keyFind(const KeyEvent& ev);
     void keyStore(const KeyEvent& ev);
+    void keyEvents(const KeyEvent& ev);
+    void keyTree(const KeyEvent& ev);
+    void keyBayes(const KeyEvent& ev);
+    const char* eventsHint() const;
 
     // ── Drawing (panel coordinates) ─────────────────────────────────────────
     void drawTabs(lv_layer_t* layer, int X, int Y);
@@ -250,6 +291,15 @@ private:
     void drawDetails(lv_layer_t* layer, int X, int Y);
     void drawFind(lv_layer_t* layer, int X, int Y);
     void drawApprox(lv_layer_t* layer, int X, int Y);
+    void drawEvents(lv_layer_t* layer, int X, int Y);
+    void drawTwoEvents(lv_layer_t* layer, int X, int Y);
+    void drawVenn(lv_layer_t* layer, int X, int Y);
+    void drawTree(lv_layer_t* layer, int X, int Y);
+    void drawBayes(lv_layer_t* layer, int X, int Y);
+    void drawAll(lv_layer_t* layer, int X, int Y);
+    void drawEventAsk(lv_layer_t* layer, int X, int Y, const std::string& name, bool typeset);
+    void drawEventAnswer(lv_layer_t* layer, int X, int Y, double v);
+    bool debugEvents(std::istream& in, std::string& detail);
     std::string fieldError(int index) const;
     std::string modelTitle() const;
 

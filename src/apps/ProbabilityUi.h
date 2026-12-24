@@ -20,7 +20,9 @@
 
 #include "StatisticsUi.h"
 #include "ProbabilityText.h"
+#include "ProbabilityEntry.h"
 #include "../ui/MathRenderer.h"
+#include <cstdio>
 #include <string>
 
 namespace numos::probui {
@@ -50,6 +52,12 @@ inline constexpr int PARAM_PITCH = 37;                       // a field and the 
 inline constexpr int FIND_ASK_Y = 41, FIND_ASK_X1 = 14, FIND_ASK_X2 = 305, FIND_Y = 70, FIND_ANSWER_Y = 141;
 inline constexpr int TABLE_Y = 44, TABLE_BOTTOM = 177;       // rows of statsui::ROW_H; the detail line below
 inline constexpr int TABLE_X[4] = {0, 82, 197, 311};
+// Events: the fields and the diagram, the tree, the bars of Bayes.
+inline constexpr int EV_FIELD_Y = 54, EV_FIELD_X2 = 158, EV_NOTE_Y = 119;
+inline constexpr int VENN_X1 = 166, VENN_X2 = 306, VENN_Y1 = 55, VENN_Y2 = 149, VENN_R = 34, VENN_CX[2] = {217, 255};
+inline constexpr int TREE_TOP = 46, TREE_BOTTOM = 136, TREE_PRIOR = 48, TREE_GIVEN = 146, TREE_BOX = 44;
+inline constexpr int BAYES_Y = 70, BAYES_PITCH = 22, BAYES_X = 36, BAYES_W = 205;
+inline constexpr int ALL_Y = 44, ALL_PITCH = 17, ALL_X[2] = {10, 168}, ALL_X2[2] = {150, 306};
 inline constexpr int FORMULA_Y[2] = {65, 137}, FORMULA_H = 58;
 
 int digits();                          // significant digits, from Settings
@@ -68,6 +76,21 @@ void drawNumber(lv_layer_t* layer, const std::string& s, int px, uint32_t color,
 // leaves its box or lacks a glyph.
 void put(lv_layer_t* layer, const std::string& s, int px, uint32_t color, lv_text_align_t align,
          int x1, int y, int x2, int lines = 1);
+
+// "P(A_1|~B)" in the letters of a formula: ~ puts a line over the next letter,
+// _ makes a subscript. For the names of events, which need no layout.
+int mathWidth(const char* s, int px);  // 12, 14 or 18
+void drawMath(lv_layer_t* layer, const char* s, int px, uint32_t color, int x, int y);
+
+template <class... A>
+std::string format(const char* pattern, A... a) {
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), pattern, a...);
+    return buf;
+}
+void drawRing(lv_layer_t* layer, int cx, int cy, int r, uint32_t color);
+std::string shown(const prob::Entry& e);   // as the user sees it
+std::string percent(double p);             // "24.6 %"; more digits when tiny or nearly 100
 
 // Puts an expression between x1 and x2 (centred, or at the right) in the largest
 // faces that fit: 0, 1 or 2 for 18, 14 or 12 px, 3 when none does.

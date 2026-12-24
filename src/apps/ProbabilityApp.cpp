@@ -228,6 +228,7 @@ struct ProbabilityApp::Saved {
 namespace {
 constexpr const char* STATE_PATH = "/probability.dat";
 constexpr const char* STATE_TEMP = "/probability.tmp";
+constexpr uint8_t STATE_VERSION = 2;   // 1 had no events after the distributions
 constexpr char STATE_MAGIC[4] = {'P', 'R', 'B', '1'};
 
 uint32_t checksum(const void* data, size_t size) {   // FNV-1a
@@ -243,6 +244,14 @@ void ProbabilityApp::setDefaults() {
         for (int i = 0; i < 3; ++i) _laws[k].par[i].set(DEFAULTS[k][i]);
         _laws[k].p.set("0.95");
     }
+    _events.assign(1, Events{});
+    Events& e = _events[0];
+    const char* const p[] = {"0.5", "0.4"}, *const known[] = {"0.3", "0.6", "0.75", "0.6"}, *const given[] = {"0.01", "0.02", "0.05"};
+    for (int i = 0; i < 2; ++i) e.p[i].set(p[i]);
+    for (int i = 0; i < 4; ++i) e.known[i].set(known[i]);
+    e.prior[0].set("0.5");
+    e.prior[1].set("0.3");
+    for (int i = 0; i < 3; ++i) e.given[i].set(given[i]);
 }
 
 void ProbabilityApp::loadState() {
@@ -255,20 +264,36 @@ void ProbabilityApp::loadState() {
     if (!file) return;
     Saved head{};
     const size_t body = KINDS * sizeof(Law);
-    bool good = file.size() == sizeof(head) + body &&
-                file.read(reinterpret_cast<uint8_t*>(&head), sizeof(head)) == sizeof(head) &&
-                std::memcmp(head.magic, STATE_MAGIC, 4) == 0 && head.version == 1 && head.laws == KINDS &&
+    const size_t size = file.size();
+    bool good = file.read(reinterpret_cast<uint8_t*>(&head), sizeof(head)) == sizeof(head) &&
+                size == sizeof(head) + body + (head.version > 1 ? sizeof(Events) + sizeof(uint32_t) : 0) &&
+                std::memcmp(head.magic, STATE_MAGIC, 4) == 0 && head.version >= 1 && head.version <= STATE_VERSION && head.laws == KINDS &&
                 head.lawSize == sizeof(Law) && head.kind < KINDS &&
                 file.read(reinterpret_cast<uint8_t*>(_laws.data()), body) == body &&
                 checksum(_laws.data(), body) == head.sum;
+    Events events;
+    uint32_t sum = 0;
+    const bool hasEvents = good && head.version > 1 &&
+                           file.read(reinterpret_cast<uint8_t*>(&events), sizeof(events)) == sizeof(events) &&
+                           file.read(reinterpret_cast<uint8_t*>(&sum), sizeof(sum)) == sizeof(sum) &&
+                           checksum(&events, sizeof(events)) == sum;
     file.close();
     for (const Law& l : _laws) {   // nothing read from flash may index out of bounds
         for (const Entry* e : {&l.par[0], &l.par[1], &l.par[2], &l.bound[0], &l.bound[1], &l.bound[2], &l.p})
             good = good && e->len <= Entry::CAP && e->text[e->len] == '\0';
         good = good && l.question < DISCRETE_COUNT && l.tail <= static_cast<uint8_t>(Tail::CENTRAL);
     }
-    if (good) _kind = head.kind;
-    else setDefaults();
+    bool goodEvents = hasEvents && events.fact < st::EVENT_FACTS && events.source < st::EVENT_NUMBERS && events.question < st::EVENT_QUESTIONS &&
+                      events.branches >= 2 && events.branches <= st::MAX_BRANCHES && events.branch < 2 * events.branches;
+    auto fine = [&](const Entry& e) { goodEvents = goodEvents && e.len <= Entry::CAP && e.text[e.len] == '\0'; };
+    for (const Entry& e : events.p) fine(e);
+    for (const Entry& e : events.known) fine(e);
+    for (const Entry& e : events.prior) fine(e);
+    for (const Entry& e : events.given) fine(e);
+    if (good) {
+        _kind = head.kind;
+        if (goodEvents) _events[0] = events;
+    } else setDefaults();
 #endif
 }
 
@@ -281,16 +306,19 @@ void ProbabilityApp::saveState() {
     const size_t body = KINDS * sizeof(Law);
     Saved head{};
     std::memcpy(head.magic, STATE_MAGIC, 4);
-    head.version = 1;
+    head.version = STATE_VERSION;
     head.kind = static_cast<uint8_t>(_kind);
     head.laws = KINDS;
     head.lawSize = sizeof(Law);
     head.sum = checksum(_laws.data(), body);
+    const uint32_t sum = checksum(_events.data(), sizeof(Events));
     if (LittleFS.exists(STATE_TEMP)) LittleFS.remove(STATE_TEMP);
     auto file = LittleFS.open(STATE_TEMP, "w");
     if (!file) return;
     const bool complete = file.write(reinterpret_cast<const uint8_t*>(&head), sizeof(head)) == sizeof(head) &&
-                          file.write(reinterpret_cast<const uint8_t*>(_laws.data()), body) == body;
+                          file.write(reinterpret_cast<const uint8_t*>(_laws.data()), body) == body &&
+                          file.write(reinterpret_cast<const uint8_t*>(_events.data()), sizeof(Events)) == sizeof(Events) &&
+                          file.write(reinterpret_cast<const uint8_t*>(&sum), sizeof(sum)) == sizeof(sum);
     file.close();
     if (!complete) { LittleFS.remove(STATE_TEMP); return; }
     if (LittleFS.exists(STATE_PATH)) LittleFS.remove(STATE_PATH);
@@ -316,6 +344,7 @@ ProbabilityApp::Entry& ProbabilityApp::activeEntry() {
         case View::PARAMS: return l.par[_row];
         case View::INVERSE: return l.p;
         case View::TABLE: return _goto;
+        case View::EVENTS: case View::TREE: if (Entry* e = eventEntry()) return *e; return _goto;   // typeKey() asks first
         case View::FIND: {
             int fields[4];
             findFields(fields);
@@ -592,7 +621,8 @@ void ProbabilityApp::show(View v) {
     const bool typeset = v == View::CALC || v == View::INVERSE || v == View::FIND || v == View::APPROX;
     sui::setHidden(_ask.obj(), !typeset);
     lv_obj_set_y(_ask.obj(), PANEL_Y + (v == View::FIND ? FIND_ASK_Y : ASK_Y));
-    if (v == View::DETAILS) recompute();
+    if (eventsView()) recomputeEvents();
+    else if (v == View::DETAILS) recompute();
     else if (v == View::TABLE) prepareTable();
     else if (v == View::FIND) { buildQuestion(); solveMissing(); }
     else if (typeset) { buildQuestion(); recompute(); }
@@ -614,7 +644,8 @@ const char* ProbabilityApp::hint() const {
     if (_storing) return tr(_view == View::INVERSE && static_cast<Tail>(law().tail) == Tail::CENTRAL && storable(a) ? S_F_STORE_TWO : S_F_STORE);
     if (_menuOpen) return tr(S_F_MENU);
     if (_typing) return tr(S_F_TYPING);
-    if (_focus == Focus::TABS && tab() == _view) return tr(S_F_TABS);
+    if (_focus == Focus::TABS && tab() == _view) return tr(eventsView() ? S_F_EV_TABS : S_F_TABS);
+    if (eventsView()) return eventsHint();
     const bool bound = _focus == Focus::BOUND;
     switch (_view) {
         case View::LIST: return tr(S_F_LIST);
@@ -625,6 +656,7 @@ const char* ProbabilityApp::hint() const {
         case View::DETAILS: return tr(S_F_DETAILS);
         case View::FIND: return tr(normalLaw() ? S_F_FIND : S_F_FIND_N);
         case View::APPROX: return tr(!bound ? S_F_APPROX : interval() ? S_F_APPROX_TWO : S_F_APPROX_BOUND);
+        default: break;
     }
     return "";
 }
@@ -737,6 +769,7 @@ bool ProbabilityApp::openTab(View v, Focus focus) {
 }
 
 ProbabilityApp::View ProbabilityApp::tab() const {
+    if (eventsView()) return _view == View::ALL ? View::EVENTS : _view;
     auto isTab = [](View v) { return v >= View::CALC && v <= View::DETAILS; };
     return isTab(_view) ? _view : _view == View::FIND || _view == View::APPROX ? (isTab(_from) ? _from : View::CALC) : View::CALC;
 }
@@ -752,7 +785,7 @@ bool ProbabilityApp::navigateBack() {
     _notice.clear();
     if (_menuOpen) { _menuOpen = _storing = false; sui::setHidden(_overlay, true); show(_view); return true; }
     if (_typing) { stopTyping(false); return true; }
-    if (_view == View::CALC && _focus == Focus::TABS) { setFocus(Focus::ASK); return true; }
+    if ((_view == View::CALC || _view == View::EVENTS) && _focus == Focus::TABS) { setFocus(Focus::ASK); return true; }
     _focus = Focus::ASK;
     _end = 0;
     switch (_view) {
@@ -760,6 +793,8 @@ bool ProbabilityApp::navigateBack() {
         case View::PARAMS: show(View::LIST); return true;
         case View::CALC: show(View::PARAMS); return true;
         case View::INVERSE: case View::TABLE: case View::DETAILS: show(View::CALC); return true;
+        case View::EVENTS: show(View::LIST); return true;
+        case View::TREE: case View::BAYES: case View::ALL: openEvents(View::EVENTS); return true;
         case View::FIND: case View::APPROX: if (_from == View::PARAMS || !_modelOk) show(View::PARAMS); else show(_from); return true;
     }
     return false;
@@ -774,7 +809,7 @@ void ProbabilityApp::startTyping(bool keep) {
     _backup = e;
     if (!keep) e.clear();
     _typing = true;
-    if (asking() || _view == View::INVERSE) _focus = Focus::BOUND;
+    if (asking() || _view == View::INVERSE || _view == View::EVENTS) _focus = Focus::BOUND;
 }
 
 // Every key is live: the field already holds what is on screen, so nothing is
@@ -806,9 +841,9 @@ bool ProbabilityApp::stopTyping(bool accept) {
         refresh();
         return true;
     }
-    if (!good && accept && _view != View::PARAMS && _view != View::FIND) return false;   // finish it first
+    if (!good && accept && !formView()) return false;   // finish it first
     // A wrong parameter stays, with its error beside it; an emptied one comes back.
-    if (!good && ((_view != View::PARAMS && _view != View::FIND) || (!accept && e.len == 0))) e = _backup;
+    if (!good && (!formView() || (!accept && e.len == 0))) e = _backup;
     _typing = false;
     entryChanged();
     return true;
@@ -818,6 +853,7 @@ bool ProbabilityApp::stopTyping(bool accept) {
 void ProbabilityApp::entryChanged() {
     if (_view == View::PARAMS) readModel();
     else if (_view == View::FIND) solveMissing();
+    else if (eventsView()) eventEntryChanged();
     else if (asking()) { if (!(activeEntry() == _backup)) law().ownBounds = 1; recompute(); }
     else if (_view == View::INVERSE) recompute();
     if (_view != View::TABLE && _view != View::FIND) markChanged();
@@ -850,6 +886,7 @@ bool ProbabilityApp::typeKey(const KeyEvent& ev) {
         default: return false;
     }
     if (c && !pressed(ev)) return true;
+    if (eventsView() && !eventEntry()) return true;   // nothing to type here
     if (!c && _view == View::TABLE && !_typing) return true;   // nothing to erase
     if (!_typing) startTyping(!c && ev.code == KeyCode::DEL);
     Entry& e = activeEntry();
@@ -870,6 +907,10 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
     if (_storing) { keyStore(ev); return; }
     if (_menuOpen) { keyMenu(ev); return; }
     if (_view != View::LIST && pressed(ev)) {
+        if (eventsView() && ev.code >= KeyCode::F1 && ev.code <= KeyCode::F4) {
+            if (ev.code != KeyCode::F4) openEvents(static_cast<View>(static_cast<int>(View::EVENTS) + static_cast<int>(ev.code) - static_cast<int>(KeyCode::F1)));
+            return;
+        }
         switch (ev.code) {
             case KeyCode::F1: openTab(View::CALC); return;
             case KeyCode::F2: openTab(View::INVERSE); return;
@@ -896,6 +937,10 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
         case View::FIND: keyFind(ev); break;
         case View::INVERSE: keyInverse(ev); break;
         case View::TABLE: keyTable(ev); break;
+        case View::EVENTS: keyEvents(ev); break;
+        case View::TREE: keyTree(ev); break;
+        case View::BAYES: keyBayes(ev); break;
+        case View::ALL: break;
         case View::DETAILS:
             if (ev.code == KeyCode::UP && _page == 0) { if (pressed(ev)) setFocus(Focus::TABS); }
             else if ((ev.code == KeyCode::UP || ev.code == KeyCode::DOWN) && _page != (ev.code == KeyCode::DOWN)) {
@@ -908,30 +953,35 @@ void ProbabilityApp::handleKey(const KeyEvent& ev) {
 
 void ProbabilityApp::keyTabs(const KeyEvent& ev) {
     const int t = static_cast<int>(_view);
+    auto open = [&](int to) { if (eventsView()) openEvents(static_cast<View>(to), Focus::TABS); else openTab(static_cast<View>(to), Focus::TABS); };
     switch (ev.code) {
-        case KeyCode::LEFT: if (_view != View::CALC) openTab(static_cast<View>(t - 1), Focus::TABS); return;
-        case KeyCode::RIGHT: if (_view != View::DETAILS) openTab(static_cast<View>(t + 1), Focus::TABS); return;
+        case KeyCode::LEFT: if (_view != View::CALC && _view != View::EVENTS) open(t - 1); return;
+        case KeyCode::RIGHT: if (_view != View::DETAILS && _view != View::BAYES) open(t + 1); return;
         case KeyCode::DOWN: setFocus(Focus::ASK); return;
         case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) setFocus(Focus::ASK); return;
         default: return;
     }
 }
 
-// Five discrete distributions on the left, six continuous ones on the right.
+// Five discrete distributions and Events on the left, six continuous ones on the right.
 void ProbabilityApp::keyList(const KeyEvent& ev) {
-    const bool right = _kind >= FIRST_CONTINUOUS;
-    int row = right ? _kind - FIRST_CONTINUOUS : _kind;
-    int next = _kind;
+    constexpr int ROWS = 6;
+    static_assert(KINDS - FIRST_CONTINUOUS == ROWS && FIRST_CONTINUOUS == ROWS - 1, "both columns have six rows");
+    bool right = !onEvents() && _kind >= FIRST_CONTINUOUS;
+    int row = onEvents() ? ROWS - 1 : right ? _kind - FIRST_CONTINUOUS : _kind;
     switch (ev.code) {
-        case KeyCode::UP: if (row > 0) next = _kind - 1; break;
-        case KeyCode::DOWN: if (row < (right ? KINDS - FIRST_CONTINUOUS : FIRST_CONTINUOUS) - 1) next = _kind + 1; break;
-        case KeyCode::LEFT: if (right) next = std::min(row, FIRST_CONTINUOUS - 1); break;
-        case KeyCode::RIGHT: if (!right) next = FIRST_CONTINUOUS + row; break;
-        case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) openLaw(_kind); return;
+        case KeyCode::UP: if (row == 0) return; --row; break;
+        case KeyCode::DOWN: if (row == ROWS - 1) return; ++row; break;
+        case KeyCode::LEFT: if (!right) return; right = false; break;
+        case KeyCode::RIGHT: if (right) return; right = true; break;
+        case KeyCode::ENTER: case KeyCode::EXE:
+            if (!pressed(ev)) return;
+            if (onEvents()) openEvents(View::EVENTS); else openLaw(_kind);
+            return;
         default: return;
     }
-    if (next == _kind) return;
-    _kind = next;
+    _events[0].selected = !right && row == ROWS - 1;
+    if (!onEvents()) _kind = right ? FIRST_CONTINUOUS + row : row;
     _row = _end = _page = 0;
     markChanged();
     refresh();
@@ -1054,6 +1104,13 @@ void ProbabilityApp::keyTable(const KeyEvent& ev) {
 int ProbabilityApp::menuItems(MenuItem* out) const {
     int n = 0;
     double v;
+    if (eventsView()) {
+        if (_view == View::EVENTS && _twoOk) out[n++] = MenuItem::ALL;
+        if (_view == View::TREE || _view == View::BAYES) out[n++] = MenuItem::BRANCHES;
+        if (storable(v)) out[n++] = MenuItem::STORE;
+        out[n++] = MenuItem::LIST;
+        return n;
+    }
     const bool aside = _view == View::FIND || _view == View::APPROX;   // a detour: its own actions first
     if (_view == View::FIND && findProblem().empty()) out[n++] = MenuItem::USE;
     if (aside && storable(v)) out[n++] = MenuItem::STORE;
@@ -1094,6 +1151,8 @@ void ProbabilityApp::menuActivate(MenuItem item) {
         }
         case MenuItem::STORE: openStore(); break;
         case MenuItem::USE: useFound(); break;
+        case MenuItem::ALL: openEvents(View::ALL); break;
+        case MenuItem::BRANCHES: toggleBranches(); break;
     }
 }
 
@@ -1186,6 +1245,7 @@ void ProbabilityApp::keyFind(const KeyEvent& ev) {
 // ════════════════════════════════════════════════════════════════════════════
 
 bool ProbabilityApp::storable(double& v) const {
+    if (eventsView()) return eventResult(v);
     if (_view == View::FIND) { v = findAnswer(); return findProblem().empty(); }
     if (!_modelOk) return false;
     if (_view == View::INVERSE) {

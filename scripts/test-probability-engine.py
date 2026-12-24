@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build and run the Probability host checks (engine and typed expressions) (PROBABILITY-REVAMP-01).
+"""Build and run the Probability host checks (engine, typed expressions, events and tree) (PROBABILITY-REVAMP-01).
 
     python scripts/test-probability-engine.py [--out DIR] [--cxx g++]
 
@@ -17,7 +17,8 @@ a = ap.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 stats = ['src/math/stats/StatsDistributions.cpp', 'src/math/stats/StatsProbability.cpp']
 failed = False
-for name, sources in (('probability_checks', stats), ('probability_entry_checks', ['src/apps/ProbabilityEntry.cpp'])):
+for name, sources in (('probability_checks', stats), ('probability_entry_checks', ['src/apps/ProbabilityEntry.cpp']),
+                      ('probability_events_checks', ['src/math/stats/StatsEvents.cpp'])):
     exe = a.out / (name + '.exe')
     cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-D_USE_MATH_DEFINES', '-I', str(ROOT / 'src'),
            *(str(ROOT / f) for f in sources), str(ROOT / 'tests' / 'host' / (name + '.cpp')), '-o', str(exe)]

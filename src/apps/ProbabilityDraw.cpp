@@ -188,25 +188,57 @@ int auditProblems(std::string& detail) {
 }
 #endif
 
-}  // namespace numos::probui
-
-namespace {
-
-template <class... A>
-std::string format(const char* pattern, A... a) {
-    char buf[160];
-    std::snprintf(buf, sizeof(buf), pattern, a...);
-    return buf;
-}
-
 std::string shown(const prob::Entry& e) {
     char text[prob::DISPLAY_CAP];
     prob::display(e, text);
     return text;
 }
 
-// "24.6 %"; more digits when the percentage is tiny or nearly 100.
 std::string percent(double p) { return plain(p * 100, 6) + " %"; }
+
+namespace {
+struct MathName { std::string text; int bars = 0, bar[4][2] = {}; };   // bars: from … to, px
+
+const lv_font_t* mathFace(int px) { return px >= 18 ? &stix_math_18 : px >= 14 ? formulaFace14() : &stix_math_12; }
+
+MathName mathName(const char* s, const lv_font_t* f) {
+    MathName m;
+    bool bar = false;
+    for (; *s; ++s) {
+        if (*s == '~') { bar = true; continue; }
+        const int from = bar ? sui::textWidth(m.text.c_str(), f) : 0;
+        switch (*s) {
+            case 'A': m.text += "\xF0\x9D\x90\xB4"; break;   // mathematical italics
+            case 'B': m.text += "\xF0\x9D\x90\xB5"; break;
+            case 'P': m.text += "\xF0\x9D\x91\x83"; break;
+            case '_': m.text += std::string("\xE2\x82") + static_cast<char>(0x80 + *++s - '0'); break;
+            default: m.text += *s;
+        }
+        if (bar && m.bars < 4) { m.bar[m.bars][0] = from; m.bar[m.bars++][1] = sui::textWidth(m.text.c_str(), f); }
+        bar = false;
+    }
+    return m;
+}
+}  // namespace
+
+int mathWidth(const char* s, int px) { const lv_font_t* f = mathFace(px); return sui::textWidth(mathName(s, f).text.c_str(), f); }
+
+void drawMath(lv_layer_t* layer, const char* s, int px, uint32_t color, int x, int y) {
+    const lv_font_t* f = mathFace(px);
+    const MathName m = mathName(s, f);
+    const lv_font_t* beside = face(px >= 18 ? 20 : px);   // on the same line as a put() with the same y
+    const int w = sui::textWidth(m.text.c_str(), f), baseline = y + lv_font_get_line_height(beside) - beside->base_line, cap = px * 2 / 3;
+    const int top = baseline - lv_font_get_line_height(f) + f->base_line;
+    sui::drawText(layer, m.text.c_str(), f, color, LV_TEXT_ALIGN_LEFT, x, top, x + w + 4, top + lv_font_get_line_height(f));
+    for (int i = 0; i < m.bars; ++i) sui::drawHLine(layer, x + m.bar[i][0] + px / 6, x + m.bar[i][1] - 1, baseline - cap - 3, color);
+#ifdef NATIVE_SIM
+    record(m.text, f, x, baseline - cap - (m.bars ? 3 : 0), x + w - 1, baseline + px / 4, false);
+#endif
+}
+
+}  // namespace numos::probui
+
+namespace {
 
 // Heights of a small bar chart or curve that suggests each distribution's shape.
 constexpr uint8_t SHAPES[11][9] = {
@@ -245,6 +277,7 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     if (_view == View::LIST) { drawList(layer, a.x1, a.y1); return; }
     drawTabs(layer, a.x1, a.y1);
     if (_menuOpen) return;   // the menu covers the rest
+    if (eventsView()) { drawEvents(layer, a.x1, a.y1); return; }
     if (_view == View::PARAMS) { drawParams(layer, a.x1, a.y1); return; }
     if (_view == View::FIND) { drawFind(layer, a.x1, a.y1); return; }
     if (_view == View::APPROX) { drawHead(layer, a.x1, a.y1, ""); drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
@@ -271,10 +304,12 @@ std::string ProbabilityApp::modelTitle() const {
 }
 
 void ProbabilityApp::drawTabs(lv_layer_t* layer, int X, int Y) {
-    constexpr Str NAMES[4] = {S_TAB_CALC, S_TAB_INVERSE, S_TAB_TABLE, S_TAB_DETAILS};
-    const int active = static_cast<int>(tab()) - static_cast<int>(View::CALC);
+    constexpr Str LAW_TABS[4] = {S_TAB_CALC, S_TAB_INVERSE, S_TAB_TABLE, S_TAB_DETAILS};
+    constexpr Str EVENT_TABS[3] = {S_EVENTS, S_TAB_TREE, S_TAB_BAYES};
+    const Str* const NAMES = eventsView() ? EVENT_TABS : LAW_TABS;
+    const int count = eventsView() ? 3 : 4, active = static_cast<int>(tab()) - static_cast<int>(eventsView() ? View::EVENTS : View::CALC);
     const bool focus = _focus == Focus::TABS && tab() == _view && !_menuOpen;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < count; ++i) {
         const int x1 = X + 2 + i * sui::TAB_W, x2 = x1 + sui::TAB_W - 5;
         if (i == active && focus) sui::drawBox(layer, x1, Y, x2, Y + sui::TAB_H - 1, FOCUS_FILL, 4, 2, ACCENT);
         put(layer, tr(NAMES[i]), 14, i == active ? ACCENT : MUTED, LV_TEXT_ALIGN_CENTER, x1, Y + 2, x2);
@@ -309,12 +344,21 @@ void ProbabilityApp::drawList(lv_layer_t* layer, int X, int Y) {
     for (int k = 0; k < KINDS; ++k) {
         const int column = k < FIRST_CONTINUOUS ? 0 : 1, row = column ? k - FIRST_CONTINUOUS : k;
         const int x = X + LIST_X[column], y = Y + LIST_Y + row * LIST_ROW_H;
-        const bool focus = k == _kind;
+        const bool focus = k == _kind && !onEvents();
         if (focus) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
         put(layer, lawName(k), 12, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
         put(layer, LAW_NOTATION[k], 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 115);
         drawShape(layer, k, x + 118, y + 23, focus ? ACCENT : 0x90A4AE);
     }
+    // Events take the place left under the discrete ones.
+    const int x = X + LIST_X[0], y = Y + LIST_Y + FIRST_CONTINUOUS * LIST_ROW_H;
+    const uint32_t ink = onEvents() ? ACCENT : 0x90A4AE;
+    if (onEvents()) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
+    else sui::drawHLine(layer, x + 4, x + LIST_W - 5, y - 1, sui::GRID);
+    put(layer, tr(S_EVENTS), 12, onEvents() ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
+    put(layer, tr(S_EVENTS_USE), 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 117);
+    drawRing(layer, x + 128, y + 14, 8, ink);
+    drawRing(layer, x + 139, y + 14, 8, ink);
 }
 
 std::string ProbabilityApp::fieldError(int i) const {
@@ -1058,7 +1102,7 @@ void ProbabilityApp::drawOverlay(lv_event_t* e) {
     }
     MenuItem items[MAX_MENU];
     const int n = menuItems(items);
-    put(layer, tr(S_MENU) + std::string("  ·  ") + (_view == View::PARAMS ? lawName(_kind) : pillText()), 10, MUTED, LV_TEXT_ALIGN_LEFT, a.x1 + 10, a.y1 + TITLE_Y, a.x1 + 300);
+    put(layer, tr(S_MENU) + std::string("  ·  ") + (eventsView() ? std::string(tr(S_EVENTS)) : _view == View::PARAMS ? lawName(_kind) : pillText()), 10, MUTED, LV_TEXT_ALIGN_LEFT, a.x1 + 10, a.y1 + TITLE_Y, a.x1 + 300);
     for (int i = 0; i < n; ++i) {
         const int y = a.y1 + ITEMS_Y + i * ITEM_PITCH;
         const bool focus = i == _menuRow;
@@ -1077,6 +1121,8 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
         case MenuItem::FIND: return tr(normalLaw() ? S_M_FIND : S_M_FIND_N);
         case MenuItem::APPROX: return tr(S_M_APPROX);
         case MenuItem::STORE: return tr(S_M_STORE);
+        case MenuItem::ALL: return tr(S_M_ALL);
+        case MenuItem::BRANCHES: return format(tr(S_M_BRANCHES), 5 - _events[0].branches);
         case MenuItem::USE:
             return format(tr(S_M_USE), ((binomialLaw() ? "n = " : findingSigma() ? "σ = " : "μ = ") + plain(findAnswer(), 10)).c_str());
     }
@@ -1112,13 +1158,14 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
         if (std::isinf(actual) || std::isinf(w)) return actual == w;
         return w == 0 ? std::fabs(actual) <= tolerance : std::fabs(actual - w) <= tolerance * std::fabs(w);
     };
-    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx"};
+    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "events", "tree", "bayes", "all"};
     static const char* const kinds[] = {"binomial", "geometric", "hypergeometric", "poisson", "negbinomial", "uniform",
                                         "exponential", "normal", "student", "chi2", "fisher"};
     static const char* const questions[] = {"le", "lt", "ge", "gt", "between", "open", "equal"};
     static const char* const errors[] = {"none", "missing", "whole", "range", "positive", "zero", "kn", "drawn", "order", "narrow", "large"};
     if (what == "view") return expect(_storing ? "store" : _menuOpen ? "menu" : views[static_cast<int>(_view)]);
-    if (what == "kind") return expect(kinds[_kind]);
+    if (what == "kind") return expect(onEvents() ? "events" : kinds[_kind]);
+    if (what == "events") return debugEvents(in, detail);
     if (what == "question") return expect(questions[static_cast<int>(question())]);
     if (what == "tail") return expect(law().tail == 0 ? "left" : law().tail == 1 ? "right" : "central");
     if (what == "typing") return expect(_typing ? (activeEntry().len ? activeEntry().text : "empty") : "none");

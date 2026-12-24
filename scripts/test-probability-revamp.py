@@ -14,6 +14,7 @@ import argparse, concurrent.futures, os, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+EVENTS = 11
 KIND = {k: i for i, k in enumerate(['binomial', 'geometric', 'hypergeometric', 'poisson', 'negbinomial', 'uniform',
                                     'exponential', 'normal', 'student', 'chi2', 'fisher'])}
 
@@ -44,16 +45,22 @@ class Flow:
         self.do('wait 12', 'assert_probability layout')
         return self.do('screenshot %s-%02d%s.ppm' % (self.name, self.shots, '-' + name if name else ''))
 
+    def pick(self, k):
+        """In the list: 0-4 and Events (EVENTS) on the left, 5-10 on the right."""
+        place = lambda i: (0, 5) if i == EVENTS else (0, i) if i < 5 else (1, i - 5)
+        (column, row), (to_column, to_row) = place(self.at), place(k)
+        if column != to_column: self.keys('right' if to_column else 'left')
+        self.keys(' '.join(['down'] * (to_row - row) if to_row > row else ['up'] * (row - to_row)))
+        self.at = k
+        return self
+
+    def events(self): return self.pick(EVENTS).check('kind events').keys('exe').check('view events')
+
+    def ev(self, *queries): return self.check(*('events ' + q for q in queries))
+
     def law(self, kind, *params):
         """From the list: choose a distribution, type its parameters, open Calculate."""
-        k, at = KIND[kind], self.at
-        if (k >= 5) != (at >= 5):
-            self.keys('right' if k >= 5 else 'left')
-            row = at if at < 5 else at - 5
-            at = 5 + row if k >= 5 else min(row, 4)
-        self.keys(' '.join(['down'] * (k - at) if k > at else ['up'] * (at - k)))
-        self.at = k
-        self.check('kind ' + kind).keys('exe').check('view params')
+        self.pick(KIND[kind]).check('kind ' + kind).keys('exe').check('view params')
         for p in params: self.keys(str(p) + ' exe')
         return self.check('view calc') if params else self
 
@@ -248,6 +255,78 @@ def _(f):
     f.keys('exe down').check('page 2').keys('up').check('page 1', 'focus ask').keys('up').check('focus tabs').keys('back').check('view calc', 'focus ask')
     f.keys('up back').check('view calc', 'focus ask').keys('up tools').check('view menu').shot('menu').keys('back').check('focus tabs')
     f.keys('exe down 1').check('typing 1').keys('right').check('typing none', 'bound k 1', 'question le').keys('back').check('view params')
+
+
+# Two events: every question, every way of giving the third fact, every error.
+@flow('events')
+def _(f):
+    f.events().check('focus ask').ev('fact both', 'question either', 'result 0.6', 'independent no', 'exclusive no').shot('either')
+    for name, value in (('both', .3), ('agivenb', .75), ('bgivena', .6), ('onlya', .2), ('onlyb', .1), ('neither', .4), ('one', .3),
+                        ('agivennotb', 1 / 3), ('bgivennota', .2), ('nota', .5), ('notb', .6)):
+        f.keys('right').ev('question ' + name, 'result %.15g' % value).shot(name)
+    f.keys('right').ev('question either').keys('left').ev('question notb').keys('right')
+    f.keys('down').check('focus bound').ev('row 1').shot('field').keys('down down').ev('row 3').keys('down').ev('row 3').shot('fact')
+    for name, value in (('either', .6), ('agivenb', .75), ('bgivena', .6)): f.keys('right').ev('fact ' + name, 'known %g' % value, 'result 0.6').shot('fact-' + name)
+    f.keys('right').ev('fact independent', 'result 0.7', 'independent yes').shot('independent').keys('7').check('typing none')
+    f.keys('right').ev('fact exclusive', 'result 0.9', 'exclusive yes').shot('exclusive').keys('right').ev('fact both', 'known 0.3')
+    f.keys('0.2').check('typing 0.2').shot('typing').keys('exe').check('focus ask').ev('independent yes', 'result 0.7').shot('product')
+    f.keys('1 / 3').check('typing 1/3', 'focus bound').ev('row 1').keys('exe').ev('row 2', 'result 0.533333333333333').shot('third')
+    f.keys('back').check('view list', 'kind events').shot('list').keys('exe').ev('result 0.533333333333333')
+
+
+@flow('events-errors')
+def _(f):
+    f.events().keys('down down down 0.45 exe').ev('error 3factrange', 'result undefined').shot('above').keys('up').check('focus tabs').keys('down down down down right').ev('fact either').keys('0.45 exe').ev('error 3factrange').shot('union')
+    f.keys('0.8 exe').ev('row 2', 'error 3factrange').keys('0.7 exe left').ev('fact both').keys('0.4 exe').ev('error 3factrange').shot('below')
+    f.keys('down down down right right right right right').ev('fact exclusive', 'error 3notexclusive').shot('exclusive').keys('up up 1.2 exe').ev('error 1range').shot('range')
+    f.keys('up ac exe').ev('error 1missing').shot('missing').keys('up 1 / 0 exe').ev('error 1undefined').shot('undefined').keys('up 1 / exe').ev('error 1unfinished').shot('unfinished')
+    f.keys('up 0.5 exe 0 exe').ev('row 3').keys('right').ev('fact both').keys('0 exe').ev('error none').keys('right right').ev('question agivenb', 'result undefined').shot('no-condition')
+    f.keys('down down down right right').ev('fact agivenb').keys('0.5 exe').ev('error 3condition').shot('condition')
+    f.keys('tools').check('view menu').shot('menu').keys('back').check('view events').keys('sto').check('view events')
+    f.keys('down 0.123456789012 exe 0.98765432101 exe left left').ev('fact both').keys('0.12 exe').ev('error none').shot('long').keys('tools exe').check('view all').shot('long-all')
+
+
+# The tree and Bayes, with 2 and 3 branches.
+@flow('tree')
+def _(f):
+    f.events().keys('shift+2').check('view tree').ev('row 1', 'branches 3', 'last 0.2', 'result 0.021').shot('three')
+    f.keys('exe').ev('row 3').keys('exe').ev('row 2').keys('exe').ev('row 4').keys('exe').ev('row 5').shot('last').keys('exe').ev('row 5')
+    f.keys('left').ev('row 2').keys('left').ev('row 2').keys('right').ev('row 4').keys('up').ev('row 3').keys('up').check('focus tabs').keys('down').check('focus ask')
+    f.keys('0.123456789').shot('typing').keys('exe').ev('row 2').keys('1 / 3').shot('typing-prior').keys('exe').ev('last 0.166666666666667').shot('fractions')
+    f.keys('left 0.7 exe').ev('treeerror 2sum', 'result undefined').shot('sum').keys('left ac exe').ev('treeerror 2missing').shot('missing').keys('left 0.3 exe 1.5 exe').ev('treeerror 4range').shot('range')
+    f.keys('shift+3').check('view bayes').ev('result undefined').shot('bayes-wrong').keys('shift+2 up 0.02 exe').ev('treeerror none')
+    f.keys('up up 0.01 exe').ev('result 0.021').keys('shift+3').check('view bayes').ev('bayes 1', 'result 0.238095238095238').shot('bayes-1')
+    f.keys('right').ev('bayes 2', 'result 0.285714285714286').keys('right').ev('bayes 3', 'result 0.476190476190476').shot('bayes-3')
+    f.keys('right').ev('bayes 1not', 'result 0.505617977528090').shot('bayes-not').keys('right right right').ev('bayes 1').keys('left').ev('bayes 3not').keys('right')
+    f.keys('tools').shot('menu').keys('exe').check('view bayes').ev('branches 2', 'bayes 1').shot('bayes-two').keys('shift+2').ev('row 1', 'last 0.5').shot('two')
+    f.keys('0.01 exe 0.95 exe 0.05 exe').ev('result 0.059').shot('test').keys('shift+3').ev('result 0.161016949152542').shot('bayes-test')
+    f.keys('sto down exe').check('stored A 0.161016949152542 1e-12', 'view bayes').shot('stored').keys('back').check('view events').keys('back').check('view list')
+    f.keys('exe shift+2 exe 0 exe 0 exe').ev('result 0').shot('never').keys('shift+3').ev('result undefined').shot('bayes-never').keys('7 exe').check('view bayes', 'typing none')
+    f.keys('shift+2 0.000000001 exe').shot('small').keys('shift+3').shot('bayes-small')
+
+
+# Tabs, BACK, the list of all, storing, and what is kept after leaving.
+@flow('events-keys')
+def _(f):
+    f.events().keys('up').check('focus tabs').shot('tabs').keys('left').check('view events').keys('right').check('view tree', 'focus tabs').shot('tree').keys('right right').check('view bayes', 'focus tabs').shot('bayes')
+    f.keys('exe').check('focus ask').keys('up back').check('view events', 'focus ask').keys('up back').check('view events', 'focus ask')
+    f.keys('shift+4').check('view events').keys('tools').check('view menu').shot('menu').keys('exe').check('view all').shot('all').keys('5 right').check('view all', 'typing none').keys('back').check('view events')
+    f.keys('sto').check('view store').shot('store').keys('down down exe').check('stored B 0.6').shot('stored').keys('right').ev('question both')
+    f.keys('down 0.95 back').check('typing none').ev('error 3factrange').shot('back-typing').keys('up up').check('focus tabs').keys('down down 0.5 exe').ev('error none')
+    f.keys('0.45 exe').do('key back', 'wait 4').check('view list').do('key back', 'wait 60', 'assert_app Menu')
+    f.do('open_app Probability', 'wait 60').check('view list', 'kind events').keys('exe').ev('question both', 'result 0.3', 'error none').keys('home').do('wait 60', 'assert_app Menu')
+    f.do('open_app Probability', 'wait 60').keys('up').check('kind negbinomial').keys('down').check('kind events').keys('down').check('kind events').keys('right').check('kind fisher').keys('left').check('kind events')
+    f.at = EVENTS
+    f.law('normal', 100, 15).keys('120 exe').check('result 0.9087887802741')
+
+
+@flow('events-spanish', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').events().shot('list')
+    f.keys(' '.join(['right'] * 7)).ev('question one').shot('one').keys('down down down').shot('fact').keys('right right right right').shot('independent').keys('right').shot('exclusive').keys('right 0.45 exe').shot('range')
+    f.keys('down 0.8 exe 0.7 exe left').shot('not-exclusive').keys('up up 0.5 exe 0.4 exe right 0.3 exe tools').shot('menu').keys('exe').shot('all').keys('back up').shot('tabs')
+    f.keys('down shift+2').shot('tree').keys('down 0.7 exe').shot('sum').keys('shift+3').shot('bayes-wrong').keys('shift+2 left 0.3 exe shift+3').shot('bayes').keys('left').shot('bayes-not').keys('tools').shot('branches')
+    f.keys('exe shift+2 exe 0 exe 0 exe shift+3').shot('never')
 
 
 # The Spanish texts, on every screen.

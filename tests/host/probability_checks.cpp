@@ -77,7 +77,8 @@ int main() {
     check(probAsk(b20, Q::LE, 21, 0).value == 1 && probAsk(b20, Q::GE, 21, 0).value == 0, "bounds above the support");
     near(probAsk(model(K::NORMAL, 0, 1), Q::LE, 6, 0).complement, 9.865876450376981e-10, "the complement keeps its digits");
     for (int k = 0; k < PROB_KINDS; ++k) {   // every law, every question: value + complement = 1
-        static const double P[PROB_KINDS][3] = {{20, .5}, {.2}, {50, 5, 10}, {4}, {3, .4}, {2, 6}, {.5}, {100, 15}, {9}, {4}, {5, 5}};
+        static const double P[PROB_KINDS][3] = {{20, .5}, {.2}, {50, 5, 10}, {4}, {3, .4}, {2, 6}, {.5}, {100, 15}, {9}, {4}, {5, 5},
+                                                  {2, .5}, {2, 3}, {1.5, 10}, {1, .5}};
         const ProbModel m = model(static_cast<K>(k), P[k][0], P[k][1], P[k][2]);
         check(checkModel(m).ok(), "a valid model passes");
         const double mean = probMoments(m).mean, a = std::floor(mean), b = a + 2;
@@ -109,6 +110,59 @@ int main() {
     error(model(K::BINOMIAL, 20, -.1), E::RANGE, 1, "p = -.1");
     error(model(K::BINOMIAL, NAN, .1), E::MISSING, 0, "n missing");
     check(checkModel(model(K::BINOMIAL, 20, 0)).ok() && checkModel(model(K::BINOMIAL, 20, 1)).ok(), "B: p = 0 and 1 are valid");
+    error(model(K::GAMMA, .05, 1), E::RANGE, 0, "gamma shape below 0.1");
+    error(model(K::GAMMA, 2, 0), E::NOT_POSITIVE, 1, "gamma rate 0");
+    error(model(K::BETA, 2, 2e5), E::RANGE, 1, "beta shape above 100000");
+    error(model(K::WEIBULL, 1001, 1), E::RANGE, 0, "Weibull shape above 1000");
+    error(model(K::WEIBULL, 2, -1), E::NOT_POSITIVE, 1, "Weibull scale -1");
+    error(model(K::LOGNORMAL, 101, 1), E::RANGE, 0, "log-normal mu above 100");
+    error(model(K::LOGNORMAL, 0, 0), E::RANGE, 1, "log-normal sigma 0");
+    error(model(K::LOGNORMAL, 0, .001), E::NONE, -1, "the smallest log-normal sigma");
+
+    // Densities at the ends of the support.
+    check(std::isinf(probMass(model(K::BETA, .5, 2), 0)) && probMass(model(K::BETA, 1, 3), 0) == 3 && probMass(model(K::BETA, 2, 3), 0) == 0, "beta density at 0");
+    check(std::isinf(probMass(model(K::BETA, 2, .5), 1)) && probMass(model(K::BETA, 3, 1), 1) == 3 && probMass(model(K::BETA, 3, 2), 1) == 0, "beta density at 1");
+    check(std::isinf(probMass(model(K::GAMMA, .5, 2), 0)) && probMass(model(K::GAMMA, 1, 2), 0) == 2 && probMass(model(K::GAMMA, 3, 2), 0) == 0, "gamma density at 0");
+    check(std::isinf(probMass(model(K::WEIBULL, .5, 2), 0)) && probMass(model(K::WEIBULL, 1, 2), 0) == .5 && probMass(model(K::WEIBULL, 3, 2), 0) == 0, "Weibull density at 0");
+    check(probMass(model(K::LOGNORMAL, 0, 1), 0) == 0 && probLower(model(K::LOGNORMAL, 0, 1), -3) == 0, "log-normal at and below 0");
+    // The same law under two names.
+    for (double x : {.01, .5, 1., 3., 20.}) {
+        near(probLower(model(K::GAMMA, 1, .5), x), probLower(model(K::EXPONENTIAL, .5), x), "Ga(1, r) = Exp(r)", 1e-13);
+        near(probUpper(model(K::WEIBULL, 1, 2), x), probUpper(model(K::EXPONENTIAL, .5), x), "W(1, 1/r) = Exp(r)", 1e-13);
+        near(probUpper(model(K::GAMMA, 4.5, .5), x), probUpper(model(K::CHI2, 9), x), "Ga(n/2, 1/2) = chi2(n)", 1e-13);
+        near(probMass(model(K::BETA, 1, 1), x / 20), 1, "Be(1, 1) = U(0, 1)", 1e-13);
+    }
+
+    // Multinomial.
+    {
+        using M = Multinomial::Error;
+        const double die[5] = {1 / 6., 1 / 6., 1 / 6., 1 / 6., 1 / 6.}, twos[6] = {2, 2, 2, 2, 2, 2};
+        near(solveMultinomial(6, die, twos).probability, 0.00343828589391861, "12 dice, two of each", 1e-13);
+        const double p[2] = {.5, .3}, x[3] = {3, 2, 1};
+        near(solveMultinomial(3, p, x).probability, .135, "60 orders of .00225", 1e-14);
+        const double big[3] = {500000, 300000, 200000};
+        near(solveMultinomial(3, p, big).probability, 9.1888077768432617e-7, "a million trials", 1e-9);
+        for (int k = 0; k <= 20; ++k) {
+            const double two[2] = {static_cast<double>(k), 20. - k};
+            near(solveMultinomial(2, p + 1, two).probability, probMass(model(K::BINOMIAL, 20, .3), k), "two outcomes: a binomial", 1e-13);
+        }
+        double all = 0;
+        for (int i = 0; i <= 9; ++i) for (int j = 0; i + j <= 9; ++j) { const double c[3] = {double(i), double(j), 9. - i - j}; all += solveMultinomial(3, p, c).probability; }
+        near(all, 1, "all the outcomes add up to 1", 1e-13);
+        const double sure[2] = {1, 0}, only[3] = {4, 0, 0}, never[3] = {3, 0, 1}, none[3] = {0, 0, 0};
+        check(solveMultinomial(3, sure, only).probability == 1 && solveMultinomial(3, sure, never).probability == 0 && solveMultinomial(3, p, none).probability == 1, "certain, impossible and no trials");
+        const double thirds[3] = {1 / 3., 1 / 3., 1 / 3.}, some[4] = {1, 1, 1, 0}, more[4] = {1, 1, 1, 1};
+        check(solveMultinomial(4, thirds, some).p[3] == 0 && solveMultinomial(4, thirds, more).probability == 0, "three thirds leave nothing");
+        const auto fails = [&](std::initializer_list<double> ps, std::initializer_list<double> xs, M e, int field, const char* what) {
+            const Multinomial m = solveMultinomial(static_cast<int>(xs.size()), ps.begin(), xs.begin());
+            check(m.error == e && m.field == field, what);
+        };
+        fails({.5, 1.2}, {1, 1, 1}, M::P_RANGE, 2, "p = 1.2");
+        fails({.5, .6}, {1, 1, 1}, M::SUM_ABOVE_ONE, 2, "probabilities above 1");
+        fails({.5, .3}, {1, 1.5, 1}, M::NOT_WHOLE, 3, "x = 1.5");
+        fails({.5, .3}, {1, 1, -1}, M::X_RANGE, 5, "x = -1");
+        fails({.5, .3}, {1, 1e6, 1}, M::TOO_MANY, 3, "over a million trials");
+    }
     error(model(K::GEOMETRIC, 0), E::ZERO_P, 0, "geometric p = 0");
     error(model(K::NEGBINOMIAL, 3, 0), E::ZERO_P, 1, "negative binomial p = 0");
     error(model(K::NEGBINOMIAL, 0, .5), E::RANGE, 0, "r = 0");
@@ -298,7 +352,9 @@ int main() {
     const ProbModel heavy[] = {model(K::BINOMIAL, 1e6, .5), model(K::HYPERGEOMETRIC, 1e6, 5e5, 5e5), model(K::POISSON, 1e6), model(K::GEOMETRIC, 1e-9),
                                model(K::NEGBINOMIAL, 1e5, 1e-9), model(K::STUDENT, 1e5), model(K::STUDENT, 1), model(K::CHI2, 1e5), model(K::FISHER, 1e5, 1e5),
                                model(K::FISHER, 1, 1), model(K::FISHER, 1, 1e5), model(K::FISHER, 1e5, 1), model(K::NORMAL, 0, 1),
-                               model(K::UNIFORM, 0, 1), model(K::EXPONENTIAL, 1)};
+                               model(K::UNIFORM, 0, 1), model(K::EXPONENTIAL, 1),
+                               model(K::GAMMA, 1e5, 1), model(K::GAMMA, .1, 1), model(K::BETA, 1e5, 1e5), model(K::BETA, .1, 1e5), model(K::WEIBULL, .1, 1),
+                               model(K::WEIBULL, 1000, 1), model(K::LOGNORMAL, 0, 10)};
     volatile double sink = 0;
     // The best of three runs: a busy PC is not a slow algorithm.
     auto timed = [&](auto&& call) {
@@ -312,7 +368,7 @@ int main() {
         return best;
     };
     static const char* const names[PROB_KINDS] = {"Binomial", "Geometric", "Hypergeometric", "Poisson", "NegBinomial", "Uniform",
-                                                  "Exponential", "Normal", "Student", "Chi2", "F"};
+                                                  "Exponential", "Normal", "Student", "Chi2", "F", "Gamma", "Beta", "Weibull", "Lognormal"};
     double ask[PROB_KINDS] = {}, inverse[PROB_KINDS] = {}, graph[PROB_KINDS] = {};
     for (const ProbModel& m : heavy) {
         const int kind = static_cast<int>(m.kind);

@@ -18,6 +18,7 @@
 //
 //   Distributions → Parameters → Calculate | Inverse | Table | Details
 //                   TOOLS: a missing parameter, approximations, aX + bY, store
+//   Multinomial: several outcomes at once (ProbabilityMultinomial.cpp)
 //   Events → two events | tree | Bayes | counting (ProbabilityEvents.cpp)
 //
 // The numbers come from numos::stats (StatsProbability.h). A key press computes
@@ -71,11 +72,11 @@ private:
     static constexpr int GRAPH_W = 300;       // px; one height per px or per bar
     static constexpr int TABLE_ROWS = 7;
 
-    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, SUM, EVENTS, TREE, BAYES, COUNT, ALL };
+    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, SUM, MULTI, EVENTS, TREE, BAYES, COUNT, ALL };
     enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL, OUTER };
     static constexpr int TAILS = 4;
     enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it. TABS is the method in APPROX
-    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, SUM, STORE, USE, ALL, BRANCHES };
+    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, SUM, STORE, USE, ALL, BRANCHES, MORE, FEWER };
     static constexpr int MAX_MENU = 7;
     enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // the parameters, the bound and its probability
     struct FindShape {                        // what one mode of a missing parameter asks for
@@ -110,12 +111,17 @@ private:
         uint8_t question = 0;                 // EventQuestion
         uint8_t branches = 3;
         uint8_t branch = 0;                   // Bayes: P(Aᵢ | B), then P(Aᵢ | not B)
-        uint8_t selected = 0;                 // Events was the last choice in the list
+        uint8_t selected = 0;                 // the last choice in the list: 1 Events, 2 Multinomial, 0 a distribution
         uint8_t reserved[2] = {};
         // Added in version 4 of the file: only at the end.
         Entry n, k;                           // counting
         uint8_t counted = 0;                  // CountKind: the chosen line
         uint8_t spare[3] = {};
+        // Added in version 5 of the file: the multinomial.
+        Entry p_[numos::stats::MAX_CATEGORIES - 1];   // the last one is what these leave
+        Entry x_[numos::stats::MAX_CATEGORIES];
+        uint8_t outcomes = 3;
+        uint8_t spare2[3] = {};
     };
 
     // ── State ───────────────────────────────────────────────────────────────
@@ -164,6 +170,11 @@ private:
     numos::stats::TwoEvents _two;
     numos::stats::EventTree _tree;
     bool _twoOk = false, _treeOk = false;
+    int _cell = 0;                            // multinomial: 2i for pᵢ, 2i + 1 for xᵢ
+    EntryError _cellError[2 * numos::stats::MAX_CATEGORIES] = {};
+    numos::stats::Multinomial _multi;
+    numos::stats::Count _orders;
+    bool _multiOk = false;
     bool _changed = false;                    // not saved yet
     bool _loaded = false;
 
@@ -251,6 +262,8 @@ private:
     void setDefaults();
     void readModel();
     void autoBounds();
+    bool skewed() const { return _model.kind >= Kind::GAMMA; }   // placed by their quantiles, not mean and deviation
+    double middle(double p) const { return p <= 0.5 ? numos::stats::probInverseLeft(_model, p).hi : numos::stats::probInverseRight(_model, 1 - p).lo; }
     void recompute();
     // Inverse: the probability in use, and what the two outer tails look like.
     Tail tail() const { return static_cast<Tail>(law().tail); }
@@ -272,9 +285,12 @@ private:
     void moveTable(int32_t rows);
     // Events
     bool eventsView() const { return _view >= View::EVENTS; }
-    bool onEvents() const { return !_events.empty() && _events[0].selected; }
+    bool onEvents() const { return !_events.empty() && _events[0].selected == 1; }
+    bool onMulti() const { return !_events.empty() && _events[0].selected == 2; }
+    bool onLaw() const { return !onEvents() && !onMulti(); }
+    bool onSecondPage() const { return onMulti() || (onLaw() && _kind >= static_cast<int>(Kind::GAMMA)); }
     // Views where a wrong value stays in its field with the error beside it.
-    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::SUM || _view == View::EVENTS || _view == View::TREE || _view == View::COUNT; }
+    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::SUM || _view == View::MULTI || _view == View::EVENTS || _view == View::TREE || _view == View::COUNT; }
     // Reached from TOOLS, over the tab it was opened from.
     static bool detour(View v) { return v == View::FIND || v == View::APPROX || v == View::SUM; }
     void openEvents(View v, Focus focus = Focus::ASK);
@@ -287,6 +303,14 @@ private:
     std::string eventError() const;           // of the first wrong field; empty when all is fine
     std::string treeError() const;
     std::string countError() const;
+    // Multinomial
+    Entry* multiEntry();                      // null: the last probability is computed
+    void recomputeMulti();
+    void changeOutcomes(int by);
+    std::string multiError(int& cell) const;  // the first problem and its cell
+    void keyMulti(const KeyEvent& ev);
+    void drawMulti(lv_layer_t* layer, int X, int Y);
+    bool debugMulti(std::istream& in, std::string& detail);
 
     // ── Views and keys ──────────────────────────────────────────────────────
     void show(View v);

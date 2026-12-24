@@ -57,6 +57,8 @@ enum Str : int {
     S_CT_N, S_CT_K, S_CT_FEW,
     S_CT_C, S_CT_P, S_CT_CR, S_CT_PR, S_CT_F,
     S_CT_C_NOTE, S_CT_P_NOTE, S_CT_CR_NOTE, S_CT_PR_NOTE, S_CT_F_NOTE,
+    // Multinomial
+    S_MULTI, S_MULTI_USE, S_MU_OUTCOME, S_MU_EXPECTED, S_MU_ORDERS, S_MU_ONE_ORDER, S_MU_MORE, S_MU_FEWER, S_F_MULTI, S_E_OUTCOMES, S_E_TRIALS,
     S_COUNT
 };
 
@@ -66,8 +68,8 @@ const char* paramMeaning(int kind, int index);
 const char* lawConvention(int kind);      // what X counts and what the parameters mean
 
 // Not translated.
-extern const char* const PARAM_SYMBOL[11][3];
-extern const char* const LAW_NOTATION[11];   // B(n, p)
-extern const char* const LAW_PREFIX[11];     // B
+extern const char* const PARAM_SYMBOL[15][3];
+extern const char* const LAW_NOTATION[15];   // B(n, p)
+extern const char* const LAW_PREFIX[15];     // B
 
 }  // namespace numos::probui

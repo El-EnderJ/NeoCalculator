@@ -31,6 +31,9 @@ struct Count {
 /// n and k must be whole numbers from 0 to COUNT_MAX.
 Count countWays(CountKind kind, double n, double k);
 
+/// The orders in which x₁ of one kind, x₂ of another… can come: n! / (x₁! x₂! …).
+Count countOrders(const double* x, int kinds);
+
 /// The same for any input: NaN when n or k is negative, not whole or too large.
 double combinations(double n, double k);
 double permutations(double n, double k);

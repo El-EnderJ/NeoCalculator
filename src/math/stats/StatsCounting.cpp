@@ -112,6 +112,19 @@ Count countWays(CountKind kind, double n, double k) {
     return {};
 }
 
+Count countOrders(const double* x, int kinds) {
+    double n = x[0];
+    Count total = whole(1);
+    for (int i = 1; i < kinds; ++i) {
+        n += x[i];
+        const Count c = product(n, x[i], true);
+        uint64_t v;
+        if (total.exact && c.exact && !__builtin_mul_overflow(total.whole, c.whole, &v)) total = whole(v);
+        else total = scaled(total.mantissa * c.mantissa, total.exponent + c.exponent, std::min(total.digits, c.digits));
+    }
+    return total;
+}
+
 double combinations(double n, double k) { return ways(CountKind::COMBINATIONS, n, k); }
 double permutations(double n, double k) { return ways(CountKind::PERMUTATIONS, n, k); }
 double factorial(double n) { return ways(CountKind::FACTORIAL, n, 0); }

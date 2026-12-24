@@ -21,6 +21,7 @@
 #include "StatisticsUi.h"
 #include "ProbabilityText.h"
 #include "ProbabilityEntry.h"
+#include "../math/stats/StatsCounting.h"
 #include "../ui/MathRenderer.h"
 #include <cstdio>
 #include <string>
@@ -46,7 +47,8 @@ inline constexpr int ROW_X1 = 8, ROW_X2 = 306;               // label … value 
 inline constexpr int ANSWER_Y = 155, NOTE_Y = 180, NOTE_Y1 = 173, NOTE_Y2 = 184;
 inline constexpr int TITLE_Y = 30, ITEMS_Y = 46, ITEM_PITCH = 21, ITEM_H = 20;
 // The list has no tabs: two columns, each distribution with its shape.
-inline constexpr int FIRST_CONTINUOUS = 5;
+inline constexpr int FIRST_CONTINUOUS = 5, SECOND_PAGE = 11, LIST_ROWS = 6;   // rows of a page
+inline constexpr int LIST_NOTE_Y = 146;                      // what the chosen one is for, on the second page
 inline constexpr int LIST_Y = 22, LIST_ROW_H = 28, LIST_X[2] = {3, 163}, LIST_W = 154;
 inline constexpr int PARAM_PITCH = 37;                       // a field and the line for its error
 inline constexpr int FIND_ASK_Y = 41, FIND_ASK_X1 = 14, FIND_ASK_X2 = 305, FIND_Y = 70, FIND_ANSWER_Y = 141;
@@ -59,6 +61,8 @@ inline constexpr int TREE_TOP = 46, TREE_BOTTOM = 136, TREE_PRIOR = 48, TREE_GIV
 inline constexpr int BAYES_Y = 70, BAYES_PITCH = 22, BAYES_X = 36, BAYES_W = 205;
 inline constexpr int SUM_Y = 135;
 inline constexpr int COUNT_FIELD_Y = 27, COUNT_RULE = 71, COUNT_Y = 74, COUNT_PITCH = 15;
+// Multinomial: no tabs; the outcomes as a table with two columns to fill.
+inline constexpr int MULTI_TITLE = 3, MULTI_HEAD = 26, MULTI_Y = 43, MULTI_PITCH = 18, MULTI_X[5] = {4, 34, 136, 226, 312};
 inline constexpr int ALL_Y = 44, ALL_PITCH = 17, ALL_X[2] = {10, 168}, ALL_X2[2] = {150, 306};
 inline constexpr int FORMULA_Y[2] = {65, 137}, FORMULA_H = 58;
 
@@ -91,6 +95,9 @@ std::string format(const char* pattern, A... a) {
     return buf;
 }
 void drawRing(lv_layer_t* layer, int cx, int cy, int r, uint32_t color);
+std::string fitted(double v, int px, int width, int most = 6);          // fewer digits until it fits
+std::string countText(const stats::Count& c, int px, int width);        // all its digits, or mantissa and exponent
+std::string entryError(prob::EntryError e);
 std::string shown(const prob::Entry& e);   // as the user sees it
 std::string percent(double p);             // "24.6 %"; more digits when tiny or nearly 100
 

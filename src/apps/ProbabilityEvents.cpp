@@ -49,15 +49,18 @@ bool isNumber(EventFact f) { return static_cast<int>(f) < st::EVENT_NUMBERS; }
 
 std::string branchName(const char* pattern, int i) { return format(pattern, i + 1); }
 
+std::string rangeText() { return format(tr(S_E_RANGE), "0", "1"); }
+}  // namespace
+
 // A number for a small place: fewer digits until it fits.
-std::string fitted(double v, int px, int width, int most = 6) {
+std::string numos::probui::fitted(double v, int px, int width, int most) {
     std::string s;
     for (int d = most; d >= 1; --d) if (sui::textWidth((s = sui::fmt(v, d)).c_str(), face(px)) <= width) return s;
     return "…";
 }
 
 // A count for a place `width` px wide: all its digits, or mantissa and exponent.
-std::string countText(const st::Count& c, int px, int width) {
+std::string numos::probui::countText(const st::Count& c, int px, int width) {
     if (c.exact) {
         const std::string all = std::to_string(static_cast<unsigned long long>(c.whole));
         if (sui::textWidth(all.c_str(), face(px)) <= width) return all;
@@ -72,12 +75,9 @@ std::string countText(const st::Count& c, int px, int width) {
     return s;
 }
 
-std::string rangeText() { return format(tr(S_E_RANGE), "0", "1"); }
-
-std::string entryError(prob::EntryError e) {
+std::string numos::probui::entryError(prob::EntryError e) {
     return tr(e == prob::EntryError::EMPTY ? S_E_MISSING : e == prob::EntryError::UNFINISHED ? S_E_UNFINISHED : S_E_UNDEFINED);
 }
-}  // namespace
 
 void numos::probui::drawRing(lv_layer_t* layer, int cx, int cy, int r, uint32_t color) {
     lv_draw_border_dsc_t d;

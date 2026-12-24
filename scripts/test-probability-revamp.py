@@ -14,9 +14,9 @@ import argparse, concurrent.futures, os, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EVENTS = 11
+EVENTS, MULTI = 20, 21
 KIND = {k: i for i, k in enumerate(['binomial', 'geometric', 'hypergeometric', 'poisson', 'negbinomial', 'uniform',
-                                    'exponential', 'normal', 'student', 'chi2', 'fisher'])}
+                                    'exponential', 'normal', 'student', 'chi2', 'fisher', 'gamma', 'beta', 'weibull', 'lognormal'])}
 
 
 class Flow:
@@ -46,15 +46,22 @@ class Flow:
         return self.do('screenshot %s-%02d%s.ppm' % (self.name, self.shots, '-' + name if name else ''))
 
     def pick(self, k):
-        """In the list: 0-4 and Events (EVENTS) on the left, 5-10 on the right."""
-        place = lambda i: (0, 5) if i == EVENTS else (0, i) if i < 5 else (1, i - 5)
+        """In the list: 0-4, Events and Multinomial on the left, 5-14 on the right;
+        row 6 is the first of the second page."""
+        place = lambda i: (0, 5) if i == EVENTS else (0, 6) if i == MULTI else (0, i) if i < 5 else (1, i - 5)
         (column, row), (to_column, to_row) = place(self.at), place(k)
-        if column != to_column: self.keys('right' if to_column else 'left')
+        if column != to_column:
+            self.keys('right' if to_column else 'left')
+            if not to_column: row = min(row, 6)
         self.keys(' '.join(['down'] * (to_row - row) if to_row > row else ['up'] * (row - to_row)))
         self.at = k
         return self
 
     def events(self): return self.pick(EVENTS).check('kind events').keys('exe').check('view events')
+
+    def multi(self): return self.pick(MULTI).check('kind multinomial').keys('exe').check('view multi')
+
+    def mu(self, *queries): return self.check(*('multi ' + q for q in queries))
 
     def ev(self, *queries): return self.check(*('events ' + q for q in queries))
 
@@ -316,7 +323,7 @@ def _(f):
     f.keys('down 0.95 back').check('typing none').ev('error 3factrange').shot('back-typing').keys('up up').check('focus tabs').keys('down down 0.5 exe').ev('error none')
     f.keys('0.45 exe').do('key back', 'wait 4').check('view list').do('key back', 'wait 60', 'assert_app Menu')
     f.do('open_app Probability', 'wait 60').check('view list', 'kind events').keys('exe').ev('question both', 'result 0.3', 'error none').keys('home').do('wait 60', 'assert_app Menu')
-    f.do('open_app Probability', 'wait 60').keys('up').check('kind negbinomial').keys('down').check('kind events').keys('down').check('kind events').keys('right').check('kind fisher').keys('left').check('kind events')
+    f.do('open_app Probability', 'wait 60').keys('up').check('kind negbinomial').keys('down').check('kind events').keys('down').check('kind multinomial').keys('up').check('kind events').keys('right').check('kind fisher').keys('left').check('kind events')
     f.at = EVENTS
     f.law('normal', 100, 15).keys('120 exe').check('result 0.9087887802741')
 
@@ -530,6 +537,81 @@ def _(f):
     f.events().keys('shift+4 49 exe 6 exe').ev('count 1 13983816', 'countrow 1').shot('35').keys('down').ev('result 10068347520').shot('36').keys('back back')
     f.law('binomial', 10, '0.5').keys('back down 10 shift+8 3 / 2 ^ 10 exe').check('param 2 0.1171875').shot('37').keys('back back')
     f.law('normal', 100, 15).keys('tools down exe 3 exe').keys('- 2 exe 65 exe 20 exe').check('sum law N(170,_60.207972894)').shot('38').keys('tools exe 200 exe').check('result 0.690854139576676').shot('39')
+
+
+# Phase 5C: the second page of the list.
+@flow('list-pages')
+def _(f):
+    f.shot('page-1').keys('down down down').check('kind fisher').keys('down').check('kind gamma').shot('gamma').keys('up').check('kind fisher').keys('down down').check('kind beta').shot('beta')
+    f.keys('down').check('kind weibull').shot('weibull').keys('down down').check('kind lognormal').shot('lognormal').keys('left').check('kind multinomial').shot('multinomial').keys('left down').check('kind multinomial')
+    f.keys('right').check('kind gamma').keys('left up').check('kind events').keys('up').check('kind negbinomial').keys('down down').check('kind multinomial').keys('exe').check('view multi').keys('back').check('view list', 'kind multinomial')
+    f.do('key mode', 'wait 80', 'open_app Probability', 'wait 60').check('view list', 'kind multinomial').keys('right exe').check('view params').keys('back').check('view list', 'kind gamma')
+
+
+@flow('gamma')
+def _(f):
+    f.law('gamma').shot('params').keys('exe exe').check('view calc', 'mean 2', 'variance 2').shot('calc').keys('4 exe').check('result 0.908421805556329').keys('right 3 exe').check('question ge', 'result 0.199148273471456').shot('ge')
+    f.keys('= ').check('result 0').shot('density').keys('shift+2').check('hi 4.74386451839058').shot('inverse').keys('right').check('lo 0.355361510698662').keys('right').check('lo 0.242209278543965', 'hi 5.5716433909389').shot('central').keys('right').shot('outer')
+    f.keys('shift+3').shot('table').keys('shift+4').shot('details').keys('down').shot('formula').keys('back back up 3 exe 0.5 exe')
+    f.keys('> 10 exe').check('result 0.124652019483081').shot('events').keys('back up 0.1 exe 1 exe').shot('steep').keys('back up 100000 exe 1 exe').check('mean 100000').shot('large').keys('shift+4 down').shot('large-formula')
+    f.keys('back back up 0.05 exe').check('error 1 range').shot('error').keys('2 exe 0 exe').check('error 2 positive').keys('1 exe').check('view calc')
+
+
+@flow('beta')
+def _(f):
+    f.law('beta', 2, 3).check('mean 0.4', 'variance 0.04').keys('0.5 exe').check('result 0.6875').shot('calc').keys('= right right').keys('= left').check('question between').keys('0.2 exe 0.6 exe').check('result 0.64').shot('between')
+    f.keys('shift+2').check('hi 0.751395374269818').shot('inverse').keys('shift+3').shot('table').keys('shift+4').shot('details').keys('down').shot('formula')
+    f.keys('back back up 0.5 exe 0.5 exe').check('view calc').shot('both-ends').keys('back up 2 exe 0.5 exe').shot('right-end').keys('back up 1 exe 1 exe').shot('flat').keys('back up 5000 exe 5000 exe').shot('narrow').keys('back up 0.1 exe 100000 exe').shot('extreme')
+    f.keys('back up 2 exe 3 exe = left < 2 exe').check('question le', 'result 1').shot('above-1').keys('shift+4 down').shot('formula-outside').keys('back back up 200000 exe').check('error 1 range').shot('error')
+
+
+@flow('weibull')
+def _(f):
+    f.law('weibull', 2, 10).check('mean 8.86226925452758', 'variance 21.4601836602552').keys('5 exe').check('result 0.221199216928595').shot('calc').keys('right 10 exe').check('result 0.367879441171442').shot('ge')
+    f.keys('shift+2 0.1 exe').check('hi 3.24592845974501').shot('inverse').keys('shift+3').shot('table').keys('shift+4').shot('details').keys('down').shot('formula').keys('back right').shot('between').keys('shift+4 down').shot('formula-between')
+    f.keys('back back up 1.5 exe 1000 exe = left left 500 exe').check('question ge', 'result 0.70218850132656').shot('lifetime').keys('back up 0.1 exe 1 exe').shot('heavy').keys('back up 1000 exe 5 exe').shot('needle').keys('shift+3').shot('needle-table').keys('back back up 1001 exe').check('error 1 range').shot('error')
+
+
+@flow('lognormal')
+def _(f):
+    f.law('lognormal', 0, 1).check('mean 1.64872127070013', 'variance 4.6707742704716', 'sd 2.1611974158951').keys('2 exe').check('result 0.755891404214417').shot('calc').keys('shift+4').shot('details').keys('down').shot('formula')
+    f.keys('back right right 0.5 exe 3 exe').check('question between', 'result 0.619922796572993').shot('between').keys('shift+4 down').shot('formula-between').keys('shift+2').check('hi 5.18025160223301').shot('inverse').keys('shift+3').shot('table')
+    f.keys('back').keys('0 exe').shot('from-zero').keys('shift+4 down').shot('formula-zero').keys('back back up 3 exe 0.5 exe = left left 30 exe').check('question ge', 'result 0.211162320655279').shot('thirty').keys('shift+4 down').shot('formula-ge')
+    f.keys('back back up - 100 exe 10 exe').shot('far').keys('back up 100 exe 0.001 exe').shot('huge').keys('shift+4').shot('huge-details').keys('shift+3').shot('huge-table').keys('back back up 0 exe 0 exe').check('error 2 range').shot('error')
+
+
+@flow('multinomial')
+def _(f):
+    f.multi().mu('result 0.135', 'orders 60', 'n 6', 'p 3 0.2', 'outcomes 3', 'cell p1').shot('start').keys('f1 f2 shift+3').check('view multi')
+    f.keys('0.4 exe').mu('cell x1', 'p 3 0.3').keys('1 exe').mu('cell p2').keys('0.3 exe 3 exe').mu('cell x3', 'p 3 0.3').keys('2').shot('typing').keys('exe').mu('result 0.05832', 'cell x3')
+    f.keys('down left').mu('cell x3').keys('up left').mu('cell p2').keys('down').mu('cell p2').keys('up').mu('cell p1').keys('up left').mu('cell p1')
+    f.keys('tools').shot('menu').keys('exe').mu('outcomes 4', 'p 4 0', 'result 0.05832').shot('four').keys('tools exe tools exe').mu('outcomes 6', 'result 0.05832').shot('six').keys('tools').shot('menu-six').keys('back').check('view multi')
+    f.keys('1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 2 exe').mu('orders 7484400', 'n 12', 'result 0.00343828589391861').shot('dice')
+    f.keys('sto down exe').check('view multi', 'stored A 0.00343828589391861').shot('stored').keys('tools exe').mu('outcomes 5', 'n 10').keys('back').check('view list').keys('exe').mu('outcomes 5')
+
+
+@flow('multinomial-errors')
+def _(f):
+    f.multi().keys('0.9 exe').mu('error p2sum').shot('sum').keys('up left 1.5 exe').mu('error p1prange').shot('range').keys('left 0.5 exe 2.5 exe').mu('error x1whole').shot('whole').keys('up right 1000001 exe').mu('error x1xrange').shot('xrange')
+    f.keys('up right 1000000 exe').mu('error x2many').shot('many').keys('up right ac exe').mu('error x1typed').shot('missing').keys('up right 0 exe').mu('error none').keys('0.5 exe 4 exe').mu('p 3 0', 'result 0').shot('impossible')
+    f.keys('0 exe').mu('orders 1', 'result 0.0625').shot('one-order').keys('up 500000 exe').keys('up up 499999 exe').mu('n 999999').shot('large').keys('back exe').mu('n 999999', 'cell p1').keys('tools down down down exe').check('view list')
+
+
+@flow('spanish-5c', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60')
+    for kind, name in ((KIND['gamma'], 'gamma'), (KIND['beta'], 'beta'), (KIND['weibull'], 'weibull'), (KIND['lognormal'], 'lognormal')):
+        f.pick(kind).shot('list-' + name).keys('exe').shot(name).keys('back')
+    f.pick(MULTI).shot('list').keys('exe').shot('multinomial').keys('tools').shot('menu').keys('back 0.9 exe').shot('sum').keys('up left 0.4 exe 1000000 exe').shot('many').keys('up right 0 exe 0.3 exe 0 exe').shot('one-order').keys('up left 0.5 exe 499999 exe 0.4 exe 500000 exe').shot('large')
+    f.keys('back').law('weibull', 2, 10).shot('calc').keys('shift+4').shot('details')
+
+
+@flow('device-checklist-5c')
+def _(f):
+    f.keys('down down down down').check('kind gamma').shot('41').keys('up up up up').law('gamma', 3, '0.5').keys('right 10 exe').check('result 0.124652019483081').shot('42').keys('back back')
+    f.law('weibull', '1.5', 1000).keys('shift+2 0.1 exe').check('hi 223.075525636917').shot('43').keys('back back back')
+    f.law('beta', 2, 3).keys('0.5 exe').check('result 0.6875').shot('44').keys('back back').law('lognormal', 3, '0.5').keys('right 30 exe').check('result 0.211162320655279').shot('45').keys('back back')
+    f.multi().mu('result 0.135').shot('46').keys('tools exe tools exe tools exe').keys('1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 2 exe').mu('orders 7484400', 'result 0.00343828589391861').shot('47')
 
 
 # The largest accepted parameters and the settings' precision.

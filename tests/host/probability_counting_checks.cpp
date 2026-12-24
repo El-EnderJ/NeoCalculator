@@ -76,6 +76,11 @@ int main() {
         check(r.exact && r.whole == s.whole + t.whole, "with repetition: first element used or not");
     }
 
+    const double dice[6] = {2, 2, 2, 2, 2, 2}, big[3] = {500, 300, 200}, one[3] = {0, 7, 0};
+    const Count a = countOrders(dice, 6), b = countOrders(big, 3), c = countOrders(one, 3);
+    check(a.exact && a.whole == 7484400u && c.exact && c.whole == 1, "orders of two of each, and of a single kind");
+    check(b.exponent == 444 && std::fabs(b.mantissa / 1.3662935030064736 - 1) < 1e-11, "1000! / (500! 300! 200!)");
+
     check(std::isnan(combinations(5.5, 2)) && std::isnan(combinations(-1, 2)) && std::isnan(combinations(5, 1.5)) && std::isnan(factorial(1e7)), "not a count");
     check(combinations(10, 3) == 120 && permutations(10, 3) == 720 && factorial(5) == 120, "plain numbers");
     check(std::fabs(factorial(170) / 7.257415615307994e306 - 1) < 1e-13 && std::isinf(factorial(171)), "the largest factorial of a double");

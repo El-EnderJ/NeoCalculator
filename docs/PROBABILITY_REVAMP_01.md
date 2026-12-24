@@ -1,6 +1,6 @@
 # PROBABILITY-REVAMP-01
 
-Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4, 5A and 5B are done.
+Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4, 5A, 5B and 5C are done.
 No golden was changed. The calculator was flashed on 2026-12-24, but nothing was timed or
 measured on it, so the numbers below come from the emulator, the PC or the firmware image.
 
@@ -18,7 +18,8 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review. The list with drawings came back afterwards, at the owner's request |
 | `3372e43` | 4. Events, tree and Bayes |
 | `d5e09a8` | 5A. More approximations, two outer tails, both steps of a discrete inverse, more missing parameters |
-| the commit `feat(probability): counting, aX + bY…` | 5B. Counting, nCr, nPr and ! in every field and in Calculation, aX + bY |
+| `bc48f5a` | 5B. Counting, nCr, nPr and ! in every field and in Calculation, aX + bY |
+| the commit `feat(probability): gamma, beta, Weibull…` | 5C. Second page of the list, four more distributions, multinomial |
 
 ## What was wrong
 
@@ -215,14 +216,36 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
   result as the current distribution.
 - The saved file is version 4 (n and k added at the end). Older files are still read.
 
+### More distributions and the multinomial (5C)
+
+- The list has a **second page**: ↓ past the last row, or ↑ to come back; `1/2 ▾` marks it.
+  The first page did not change. The second one also says what the chosen distribution is for.
+- **Gamma(α, λ)** with λ as the rate, as in the exponential (the mean is α/λ); **Beta(α, β)**;
+  **Weibull(β, η)** with β the shape and η the scale; **Log-normal(μ, σ)** with the μ and σ of
+  ln X. They have the same screens as the rest: questions, inverses, table, details, formula.
+  Their graphs and first bounds come from quantiles, because a long tail makes the mean and
+  the deviation useless for that.
+- Limits: α and β of the gamma and the beta from 0.1 to 100,000; the Weibull shape from 0.1 to
+  1,000; the log-normal μ from −100 to 100 and σ from 0.001 to 10.
+- One implementation each: the gamma is the chi-squared of Statistics with another scale, and
+  the beta uses the incomplete beta behind t and F. Weibull and log-normal have closed forms.
+- **Multinomial**: two to six outcomes, with the probability of each and how many times it
+  comes. The last probability is what the others leave. It gives the probability, the number
+  of orders with the probability of one, and the mean count n·p of every outcome. TOOLS adds or
+  removes an outcome. Up to 1,000,000 trials.
+- Fixed on the way: a bound outside the values X can take (P(X ≤ −3) of an exponential) no
+  longer shows a formula that does not hold there, only the result; and the graph of a
+  very narrow distribution (density above 1e30) is no longer flat.
+- The saved file is version 5 (the multinomial added at the end). Older files are still read.
+
 ## Tests
 
 | Check | Result |
 |---|---|
-| `scripts/validate-probability.py` (mpmath, scipy) | 7,372 comparisons, 0 fail |
-| `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations; each parameter found gives back its probability to 1e-11) | 1,884 + 49 checks, 0 fail |
+| `scripts/validate-probability.py` (mpmath, scipy) | 10,322 comparisons, 0 fail |
+| `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations; each parameter found gives back its probability to 1e-11) | 2,056 + 81 + 2,704 checks, 0 fail |
 | `tests/host/probability_events_checks.cpp` (events, tree and Bayes against counting whole groups; run by the previous script) | 227,330 checks, 0 fail, worst relative error 2.2e-15 |
-| `scripts/test-probability-revamp.py` (40 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,629 checks, 0 fail |
+| `scripts/test-probability-revamp.py` (49 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,898 checks, 0 fail |
 | `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
 | `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
 | `scripts/test-filming-regressions.py` | all pass |
@@ -277,6 +300,10 @@ each distribution, in microseconds:
 | Student t | 4.2 | 135.8 | 23.1 |
 | Chi-squared | 9.1 | 219.6 | 5.6 |
 | Fisher F | 6.2 | 191.7 | 12.6 |
+| Gamma | 12.7 | 405.2 | 3.8 |
+| Beta | 0.1 | 132.0 | 1.3 |
+| Weibull | 0.9 | 0.1 | 2.3 |
+| Log-normal | 0.7 | 0.1 | 1.5 |
 
 **Not measured on the calculator.** It has no double-precision unit, so it will be some
 hundreds of times slower. As an estimate only: a question stays under about 25 ms, and the
@@ -340,6 +367,12 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | 38 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ EXE, 3 EXE, −2 EXE, 65 EXE, 20 EXE | 3X − 2Y: **N(170, 60.20797289)** |
 | 39 | TOOLS EXE, 200 EXE | P(X ≤ 200) = **0.6908541396** |
 | 40 | Calculation: SHIFT 8, 10 → 3 EXE; then AC, SHIFT 7, 10 → 3 EXE | **120**; **720** |
+| 41 | Back to the list, right column, ↓ past Fisher F to Gamma, EXE, 3 EXE, 0.5 EXE, → 10 EXE | P(X ≥ 10) = **0.1246520195** |
+| 42 | Back to the list, Weibull, 1.5 EXE, 1000 EXE, SHIFT 2, 0.1 EXE | x = **223.0755256** |
+| 43 | Back to the list, Beta, 2 EXE, 3 EXE, 0.5 EXE | **0.6875** |
+| 44 | Back to the list, Log-normal, 3 EXE, 0.5 EXE, → 30 EXE | P(X ≥ 30) = **0.2111623207** |
+| 45 | Back to the list, ← Multinomial, EXE | **0.135**; 60 orders of 0.00225 |
+| 46 | TOOLS EXE three times, then 1/6 EXE 2 EXE five times, 2 EXE | Two of each number with 12 dice: **0.003438285894** |
 
 Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
 a delay.

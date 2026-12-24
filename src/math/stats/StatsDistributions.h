@@ -24,6 +24,13 @@ double gammaQ(double a, double x);
 double betaI(double a, double b, double x, double y);
 double betaIc(double a, double b, double x, double y);
 
+// Beta(a, b) on [0, 1].
+double betaPdf(double x, double a, double b);
+double betaCdf(double x, double a, double b);
+double betaSf(double x, double a, double b);
+double betaQuantile(double p, double a, double b);
+double betaIsf(double q, double a, double b);
+
 double normalPdf(double z);
 double normalCdf(double z);
 double normalSf(double z);

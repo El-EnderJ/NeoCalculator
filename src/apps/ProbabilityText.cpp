@@ -192,16 +192,28 @@ const Text TEXTS[S_COUNT] = {
     {"The order does not matter; they can repeat", "No importa el orden; se pueden repetir"},
     {"The order matters; they can repeat", "Importa el orden; se pueden repetir"},
     {"Ways to put the n elements in a row", "Formas de poner en fila los n elementos"},
+    {"Multinomial", "Multinomial"},
+    {"n independent trials with several possible outcomes: how many times each one comes.", "n ensayos independientes con varios resultados posibles: cuántas veces sale cada uno."},
+    {"outcome", "resultado"},
+    {"mean  n·p", "media  n·p"},
+    {"%s orders, each with probability %s", "%s órdenes, de probabilidad %s cada uno"},
+    {"A single order, with that probability", "Un solo orden, con esa probabilidad"},
+    {"One more outcome", "Un resultado más"},
+    {"One fewer outcome", "Un resultado menos"},
+    {"0–9 Type   ↑↓←→ Move   EXE Next   TOOLS Outcomes", "0–9 Escribir   ↑↓←→ Mover   EXE Seguir   TOOLS Menú"},
+    {"The probabilities add up to more than 1", "Las probabilidades suman más de 1"},
+    {"The trials cannot be more than 1000000", "No puede haber más de 1000000 de ensayos"},
 };
 
-const Text NAMES[11] = {
+const Text NAMES[15] = {
     {"Binomial", "Binomial"}, {"Geometric", "Geométrica"}, {"Hypergeometric", "Hipergeométrica"}, {"Poisson", "Poisson"},
     {"Negative binomial", "Binomial negativa"}, {"Uniform", "Uniforme"}, {"Exponential", "Exponencial"}, {"Normal", "Normal"},
-    {"Student t", "t de Student"}, {"Chi-squared", "Ji cuadrado"}, {"Fisher F", "F de Fisher"}};
+    {"Student t", "t de Student"}, {"Chi-squared", "Ji cuadrado"}, {"Fisher F", "F de Fisher"},
+    {"Gamma", "Gamma"}, {"Beta", "Beta"}, {"Weibull", "Weibull"}, {"Log-normal", "Log-normal"}};
 
 const Text P_SUCCESS = {"probability of success", "probabilidad de éxito"};
 const Text DF = {"degrees of freedom", "grados de libertad"};
-const Text MEANINGS[11][3] = {
+const Text MEANINGS[15][3] = {
     {{"number of trials", "número de ensayos"}, P_SUCCESS, {}},
     {P_SUCCESS, {}, {}},
     {{"population size", "tamaño de la población"}, {"successes in it", "éxitos en ella"}, {"number drawn", "número de extraídos"}},
@@ -212,9 +224,13 @@ const Text MEANINGS[11][3] = {
     {{"mean", "media"}, {"standard deviation", "desviación típica"}, {}},
     {DF, {}, {}},
     {DF, {}, {}},
-    {{"numerator df", "gl del numerador"}, {"denominator df", "gl del denominador"}, {}}};
+    {{"numerator df", "gl del numerador"}, {"denominator df", "gl del denominador"}, {}},
+    {{"shape (number of events)", "forma (número de sucesos)"}, {"rate (events per unit)", "sucesos por unidad"}, {}},
+    {{"shape (pulls towards 1)", "forma (acerca a 1)"}, {"shape (pulls towards 0)", "forma (acerca a 0)"}, {}},
+    {{"shape", "forma"}, {"scale", "escala"}, {}},
+    {{"mean of ln X", "media de ln X"}, {"standard deviation of ln X", "desviación típica de ln X"}, {}}};
 
-const Text CONVENTIONS[11] = {
+const Text CONVENTIONS[15] = {
     {"X is the number of successes in n independent trials.", "X es el número de éxitos en n ensayos independientes."},
     {"X is the trial of the first success: X ≥ 1.", "X es el ensayo del primer éxito: X ≥ 1."},
     {"X is the number of successes among the n drawn without replacement.",
@@ -226,7 +242,12 @@ const Text CONVENTIONS[11] = {
     {"σ is the standard deviation, not the variance.", "σ es la desviación típica, no la varianza."},
     {"Symmetric about 0; close to N(0, 1) for a large ν.", "Simétrica respecto a 0; parecida a N(0, 1) si ν es grande."},
     {"The sum of ν squared N(0, 1) values; X is never negative.", "Suma de ν valores N(0, 1) al cuadrado; X nunca es negativa."},
-    {"A ratio of two variances; X is never negative.", "Cociente de dos varianzas; X nunca es negativa."}};
+    {"A ratio of two variances; X is never negative.", "Cociente de dos varianzas; X nunca es negativa."},
+    {"The time until α events that come at rate λ; its mean is α/λ.", "El tiempo hasta α sucesos que llegan con tasa λ; su media es α/λ."},
+    {"A proportion: X is from 0 to 1, mean α/(α + β).", "Una proporción: X va de 0 a 1, con media α/(α + β)."},
+    {"Lifetimes: failures get rarer with age if β < 1, more common if β > 1. By η, 63 % have failed.",
+     "Duraciones: con β < 1 los fallos bajan con la edad, con β > 1 suben. En η ya ha fallado el 63 %."},
+    {"ln X is N(μ, σ): μ and σ are those of ln X, not of X.", "ln X es N(μ, σ): μ y σ son los de ln X, no los de X."}};
 
 const char* pick(const Text& t) { return numos::statsui::spanish() ? t.es : t.en; }
 }  // namespace
@@ -236,11 +257,11 @@ const char* lawName(int kind) { return pick(NAMES[kind]); }
 const char* paramMeaning(int kind, int index) { return pick(MEANINGS[kind][index]); }
 const char* lawConvention(int kind) { return pick(CONVENTIONS[kind]); }
 
-const char* const PARAM_SYMBOL[11][3] = {{"n", "p", ""}, {"p", "", ""}, {"N", "K", "n"}, {"λ", "", ""}, {"r", "p", ""},
+const char* const PARAM_SYMBOL[15][3] = {{"n", "p", ""}, {"p", "", ""}, {"N", "K", "n"}, {"λ", "", ""}, {"r", "p", ""},
                                          {"a", "b", ""}, {"λ", "", ""}, {"μ", "σ", ""}, {"ν", "", ""}, {"ν", "", ""},
-                                         {"d₁", "d₂", ""}};
-const char* const LAW_NOTATION[11] = {"B(n, p)", "G(p)", "H(N, K, n)", "Po(λ)", "NB(r, p)", "U(a, b)", "Exp(λ)", "N(μ, σ)",
-                                      "t(ν)", "χ²(ν)", "F(d₁, d₂)"};
-const char* const LAW_PREFIX[11] = {"B", "G", "H", "Po", "NB", "U", "Exp", "N", "t", "χ²", "F"};
+                                         {"d₁", "d₂", ""}, {"α", "λ", ""}, {"α", "β", ""}, {"β", "η", ""}, {"μ", "σ", ""}};
+const char* const LAW_NOTATION[15] = {"B(n, p)", "G(p)", "H(N, K, n)", "Po(λ)", "NB(r, p)", "U(a, b)", "Exp(λ)", "N(μ, σ)",
+                                      "t(ν)", "χ²(ν)", "F(d₁, d₂)", "Ga(α, λ)", "Be(α, β)", "W(β, η)", "LN(μ, σ)"};
+const char* const LAW_PREFIX[15] = {"B", "G", "H", "Po", "NB", "U", "Exp", "N", "t", "χ²", "F", "Ga", "Be", "W", "LN"};
 
 }  // namespace numos::probui

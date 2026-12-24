@@ -241,11 +241,12 @@ void drawMath(lv_layer_t* layer, const char* s, int px, uint32_t color, int x, i
 namespace {
 
 // Heights of a small bar chart or curve that suggests each distribution's shape.
-constexpr uint8_t SHAPES[11][9] = {
+constexpr uint8_t SHAPES[15][9] = {
     {2, 6, 12, 16, 16, 12, 6, 2, 0}, {17, 13, 10, 8, 6, 4, 3, 2, 0}, {8, 16, 14, 8, 4, 2, 1, 0, 0},
     {5, 12, 17, 15, 11, 7, 4, 2, 0}, {3, 8, 13, 16, 14, 11, 8, 5, 0},
     {0, 12, 12, 12, 12, 12, 12, 12, 0}, {17, 12, 9, 6, 5, 3, 2, 1, 1}, {0, 1, 5, 13, 17, 13, 5, 1, 0},
-    {1, 2, 6, 12, 15, 12, 6, 2, 1}, {0, 11, 16, 13, 9, 6, 4, 2, 1}, {0, 14, 17, 11, 7, 4, 3, 2, 1}};
+    {1, 2, 6, 12, 15, 12, 6, 2, 1}, {0, 11, 16, 13, 9, 6, 4, 2, 1}, {0, 14, 17, 11, 7, 4, 3, 2, 1},
+    {0, 9, 16, 16, 12, 8, 5, 3, 1}, {0, 5, 9, 13, 16, 17, 14, 8, 0}, {0, 6, 12, 16, 17, 13, 7, 2, 0}, {0, 15, 17, 9, 5, 3, 2, 1, 1}};
 
 void drawShape(lv_layer_t* layer, int kind, int x, int base, uint32_t color) {
     const uint8_t* h = SHAPES[kind];
@@ -275,6 +276,7 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     lv_area_t a;
     lv_obj_get_coords(_panel, &a);
     if (_view == View::LIST) { drawList(layer, a.x1, a.y1); return; }
+    if (_view == View::MULTI) { if (!_menuOpen) drawMulti(layer, a.x1, a.y1); return; }
     drawTabs(layer, a.x1, a.y1);
     if (_menuOpen) return;   // the menu covers the rest
     if (eventsView()) { drawEvents(layer, a.x1, a.y1); return; }
@@ -353,28 +355,43 @@ void ProbabilityApp::drawHead(lv_layer_t* layer, int X, int Y, const std::string
     sui::drawHLine(layer, X, X + sui::SCREEN_W - 1, Y + HEAD_RULE, sui::RULE);
 }
 
+// Two pages: the usual distributions and Events, then the less common ones with
+// a line about the chosen one.
 void ProbabilityApp::drawList(lv_layer_t* layer, int X, int Y) {
+    const bool second = onSecondPage();
     put(layer, tr(S_DISCRETE), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[0] + 4, Y + 4, X + LIST_X[0] + LIST_W);
-    put(layer, tr(S_CONTINUOUS), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[1] + 4, Y + 4, X + LIST_X[1] + LIST_W);
-    sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_Y + 6 * LIST_ROW_H, sui::GRID);
-    for (int k = 0; k < KINDS; ++k) {
-        const int column = k < FIRST_CONTINUOUS ? 0 : 1, row = column ? k - FIRST_CONTINUOUS : k;
+    put(layer, tr(S_CONTINUOUS), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[1] + 4, Y + 4, X + LIST_X[1] + LIST_W - 50);
+    put(layer, second ? "2/2" : "1/2", 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + 270, Y + 4, X + 301);
+    if (second) sui::drawTriangle(layer, X + 309, Y + 9, X + 305, Y + 15, X + 313, Y + 15, ACCENT);
+    else sui::drawTriangle(layer, X + 309, Y + 15, X + 305, Y + 9, X + 313, Y + 9, ACCENT);
+    const auto item = [&](int column, int row, bool focus, const char* name, const char* below, int width) {
         const int x = X + LIST_X[column], y = Y + LIST_Y + row * LIST_ROW_H;
-        const bool focus = k == _kind && !onEvents();
         if (focus) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
-        put(layer, lawName(k), 12, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
-        put(layer, LAW_NOTATION[k], 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 115);
-        drawShape(layer, k, x + 118, y + 23, focus ? ACCENT : 0x90A4AE);
+        put(layer, name, 12, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
+        put(layer, below, 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + width);
+    };
+    const auto ink = [](bool focus) -> uint32_t { return focus ? ACCENT : 0x90A4AE; };
+    for (int k = second ? SECOND_PAGE : 0; k < (second ? KINDS : SECOND_PAGE); ++k) {
+        const int column = k < FIRST_CONTINUOUS ? 0 : 1, row = second ? k - SECOND_PAGE : column ? k - FIRST_CONTINUOUS : k;
+        const bool focus = k == _kind && onLaw();
+        item(column, row, focus, lawName(k), LAW_NOTATION[k], 115);
+        drawShape(layer, k, X + LIST_X[column] + 118, Y + LIST_Y + row * LIST_ROW_H + 23, ink(focus));
     }
-    // Events take the place left under the discrete ones.
-    const int x = X + LIST_X[0], y = Y + LIST_Y + FIRST_CONTINUOUS * LIST_ROW_H;
-    const uint32_t ink = onEvents() ? ACCENT : 0x90A4AE;
-    if (onEvents()) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
-    else sui::drawHLine(layer, x + 4, x + LIST_W - 5, y - 1, sui::GRID);
-    put(layer, tr(S_EVENTS), 12, onEvents() ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
-    put(layer, tr(S_EVENTS_USE), 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 117);
-    drawRing(layer, x + 128, y + 14, 8, ink);
-    drawRing(layer, x + 139, y + 14, 8, ink);
+    const int x = X + LIST_X[0];
+    if (!second) {   // Events take the place left under the discrete ones
+        sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_Y + LIST_ROWS * LIST_ROW_H, sui::GRID);
+        const int y = Y + LIST_Y + FIRST_CONTINUOUS * LIST_ROW_H;
+        if (!onEvents()) sui::drawHLine(layer, x + 4, x + LIST_W - 5, y - 1, sui::GRID);
+        item(0, FIRST_CONTINUOUS, onEvents(), tr(S_EVENTS), tr(S_EVENTS_USE), 117);
+        drawRing(layer, x + 128, y + 14, 8, ink(onEvents()));
+        drawRing(layer, x + 139, y + 14, 8, ink(onEvents()));
+        return;
+    }
+    sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_NOTE_Y - 8, sui::GRID);
+    item(0, 0, onMulti(), tr(S_MULTI), "M(n; p₁, p₂, …)", 115);
+    for (int i = 0; i < 3; ++i) sui::drawBox(layer, x + 120 + i * 10, Y + LIST_Y + 7 + i * 5, x + 126 + i * 10, Y + LIST_Y + 23, ink(onMulti()), 0);
+    sui::drawHLine(layer, X + 6, X + 313, Y + LIST_NOTE_Y - 4, sui::GRID);
+    put(layer, onMulti() ? tr(S_MULTI_USE) : lawConvention(_kind), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + 9, Y + LIST_NOTE_Y, X + 311, 3);
 }
 
 std::string ProbabilityApp::fieldError(int i) const {
@@ -1147,19 +1164,23 @@ void ProbabilityApp::composeFormula(int shorter) {
         else filled = rowOf(asked(), eq(), makeSummation(rowOf(num(" "), var('k'), eq(), n(from)),
                                                          rowOf(num(" "), num(std::isfinite(to) ? plain(to, 10) : "∞")),   // a space: ∑ is narrow
                                                          mass(false)), equals());
-    } else if (_model.kind == Kind::NORMAL || _model.kind == Kind::UNIFORM || _model.kind == Kind::EXPONENTIAL) {
+    } else if (_model.kind == Kind::NORMAL || _model.kind == Kind::UNIFORM || _model.kind == Kind::EXPONENTIAL ||
+               _model.kind == Kind::WEIBULL || _model.kind == Kind::LOGNORMAL) {
         // A closed form (Φ for the normal), written for the question asked.
         const bool lower = q == Question::LE, upper = q == Question::GE, two = interval();
-        auto cdf = [&](bool letters, char letter, double x) -> NodePtr {   // P(X ≤ x)
-            auto X = [&]() { return letters ? var(letter) : n(x); };
-            if (_model.kind == Kind::NORMAL)
-                return rowOf(word("Φ"), par(frac(rowOf(X(), minus(), letters ? sym("μ") : value(0)), letters ? sym("σ") : value(1, true))));
+        const bool logs = _model.kind == Kind::LOGNORMAL, weibull = _model.kind == Kind::WEIBULL;
+        // P(X ≤ x), or P(X ≥ x) for the two with e; X() writes x.
+        auto at = [&](bool letters, auto X) -> NodePtr {
+            if (_model.kind == Kind::NORMAL || logs)
+                return rowOf(word("Φ"), par(frac(rowOf(logs ? rowOf(word("ln"), par(X())) : X(), minus(), letters ? sym("μ") : value(0)), letters ? sym("σ") : value(1, true))));
             if (_model.kind == Kind::UNIFORM)
                 return frac(rowOf(X(), minus(), letters ? var('a') : value(0)),
                             rowOf(letters ? var('b') : value(1, true), minus(), letters ? var('a') : value(0)));
-            return power(var('e'), rowOf(minus(), letters ? sym("λ") : value(0), letters ? var(letter) : par(n(x))));   // 1 − F
+            if (weibull) return power(var('e'), rowOf(minus(), power(par(X(), slash(), letters ? sym("η") : value(1)), letters ? sym("β") : value(0, true))));
+            return power(var('e'), rowOf(minus(), letters ? sym("λ") : value(0), letters ? X() : par(X())));
         };
-        const bool ex = _model.kind == Kind::EXPONENTIAL;
+        auto cdf = [&](bool letters, char letter, double x) { return at(letters, [&]() { return letters ? var(letter) : n(x); }); };
+        const bool ex = _model.kind == Kind::EXPONENTIAL || weibull;
         auto body = [&](bool letters) -> NodePtr {
             if (two) {
                 if (_model.kind == Kind::UNIFORM && letters)
@@ -1167,11 +1188,7 @@ void ProbabilityApp::composeFormula(int shorter) {
                 if (_model.kind == Kind::UNIFORM)
                     return frac(rowOf(n(_bound[B]), minus(), n(_bound[A])), rowOf(value(1, true), minus(), value(0)));
                 if (letters) {   // x₁ and x₂ are the two bounds
-                    auto z = [&](const char* i) -> NodePtr {
-                        auto xi = sub(var('x'), num(i));
-                        if (ex) return power(var('e'), rowOf(minus(), sym("λ"), std::move(xi)));
-                        return rowOf(word("Φ"), par(frac(rowOf(std::move(xi), minus(), sym("μ")), sym("σ"))));
-                    };
+                    auto z = [&](const char* i) { return at(true, [&]() { return sub(var('x'), num(i)); }); };
                     return ex ? rowOf(z("1"), minus(), z("2")) : rowOf(z("2"), minus(), z("1"));
                 }
                 return ex ? rowOf(cdf(false, 'x', _bound[A]), minus(), cdf(false, 'x', _bound[B]))
@@ -1187,9 +1204,14 @@ void ProbabilityApp::composeFormula(int shorter) {
             const OpKind o = lower ? OpKind::Le : OpKind::Ge;
             general = two ? rowOf(var('P'), par(sub(var('x'), num("1")), op(OpKind::Le), var('X'), op(OpKind::Le), sub(var('x'), num("2"))), eq(), body(true))
                           : rowOf(var('P'), par(var('X'), op(o), var('x')), eq(), body(true));
-            filled = good ? rowOf(asked(), eq(), body(false), equals()) : rowOf(num("—"));
+            double lo, hi;
+            st::probSupport(_model, lo, hi);
+            // Outside the values X can take the formula does not hold: only the result.
+            const auto beyond = [&](double x) { return x < lo || x > hi || (logs && x <= 0); };
+            const bool plainly = good && (two ? beyond(_bound[A]) || beyond(_bound[B]) || _bound[A] > _bound[B] : beyond(_bound[K]));
+            filled = !good ? rowOf(num("—")) : plainly ? rowOf(asked(), eq(), result(_answer.value)) : rowOf(asked(), eq(), body(false), equals());
         }
-    } else {   // t, χ² and F: the density; the probability is the area under it
+    } else {   // t, χ², F, gamma and beta: the density; the probability is the area under it
         auto density = [&](bool letters) -> NodePtr {
             if (_model.kind == Kind::STUDENT) {
                 auto v = [&]() { return letters ? sym("ν") : value(0, true); };
@@ -1206,6 +1228,15 @@ void ProbabilityApp::composeFormula(int shorter) {
                 };
                 return frac(rowOf(power(var('x'), half(1)), power(var('e'), rowOf(minus(), var('x'), slash(), num("2")))),
                             rowOf(power(num("2"), half(0)), gammaOf(half(0))));
+            }
+            if (_model.kind == Kind::GAMMA || _model.kind == Kind::BETA) {
+                auto P = [&](int i, bool alone) -> NodePtr { return letters ? sym(PARAM_SYMBOL[_kind][i]) : value(i, alone); };
+                auto less = [&](int i) -> NodePtr { return letters ? rowOf(P(i, true), minus(), num("1")) : n(p[i] - 1); };
+                if (_model.kind == Kind::BETA)
+                    return frac(rowOf(power(var('x'), less(0)), power(par(num("1"), minus(), var('x')), less(1))),
+                                rowOf(word("B"), par(P(0, true), num(", "), P(1, true))));
+                return frac(rowOf(power(P(1, false), P(0, true)), power(var('x'), less(0)), power(var('e'), rowOf(minus(), P(1, false), var('x')))),
+                            gammaOf(P(0, true)));
             }
             auto d = [&](int i) -> NodePtr { return letters ? sub(var('d'), num(i ? "2" : "1")) : value(i, true); };
             auto h = [&](int i) -> NodePtr { return letters ? rowOf(d(i), slash(), num("2")) : n(p[i] / 2); };
@@ -1248,7 +1279,7 @@ void ProbabilityApp::drawOverlay(lv_event_t* e) {
     }
     MenuItem items[MAX_MENU];
     const int n = menuItems(items);
-    put(layer, tr(S_MENU) + std::string("  ·  ") + (eventsView() ? std::string(tr(S_EVENTS)) : _view == View::PARAMS ? lawName(_kind) : pillText()), 10, MUTED, LV_TEXT_ALIGN_LEFT, a.x1 + 10, a.y1 + TITLE_Y, a.x1 + 300);
+    put(layer, tr(S_MENU) + std::string("  ·  ") + (eventsView() ? std::string(tr(S_EVENTS)) : _view == View::MULTI ? tr(S_MULTI) : _view == View::PARAMS ? lawName(_kind) : pillText()), 10, MUTED, LV_TEXT_ALIGN_LEFT, a.x1 + 10, a.y1 + TITLE_Y, a.x1 + 300);
     for (int i = 0; i < n; ++i) {
         const int y = a.y1 + ITEMS_Y + i * ITEM_PITCH;
         const bool focus = i == _menuRow;
@@ -1273,6 +1304,8 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
         case MenuItem::SUM: return tr(S_M_SUM);
         case MenuItem::STORE: return tr(S_M_STORE);
         case MenuItem::ALL: return tr(S_M_ALL);
+        case MenuItem::MORE: return tr(S_MU_MORE);
+        case MenuItem::FEWER: return tr(S_MU_FEWER);
         case MenuItem::BRANCHES: return format(tr(S_M_BRANCHES), 5 - _events[0].branches);
         case MenuItem::USE:
             if (_view == View::SUM) return format(tr(S_M_USE), sumTitle(6).c_str());
@@ -1310,13 +1343,14 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
         if (std::isinf(actual) || std::isinf(w)) return actual == w;
         return w == 0 ? std::fabs(actual) <= tolerance : std::fabs(actual - w) <= tolerance * std::fabs(w);
     };
-    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "sum", "events", "tree", "bayes", "count", "all"};
+    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "sum", "multi", "events", "tree", "bayes", "count", "all"};
     static const char* const kinds[] = {"binomial", "geometric", "hypergeometric", "poisson", "negbinomial", "uniform",
-                                        "exponential", "normal", "student", "chi2", "fisher"};
+                                        "exponential", "normal", "student", "chi2", "fisher", "gamma", "beta", "weibull", "lognormal"};
     static const char* const questions[] = {"le", "lt", "ge", "gt", "between", "open", "equal"};
     static const char* const errors[] = {"none", "missing", "whole", "range", "positive", "zero", "kn", "drawn", "order", "narrow", "large"};
     if (what == "view") return expect(_storing ? "store" : _menuOpen ? "menu" : views[static_cast<int>(_view)]);
-    if (what == "kind") return expect(onEvents() ? "events" : kinds[_kind]);
+    if (what == "kind") return expect(onEvents() ? "events" : onMulti() ? "multinomial" : kinds[_kind]);
+    if (what == "multi") return debugMulti(in, detail);
     if (what == "events") return debugEvents(in, detail);
     if (what == "question") return expect(questions[static_cast<int>(question())]);
     if (what == "tail") return expect(law().tail == 0 ? "left" : law().tail == 1 ? "right" : law().tail == 2 ? "central" : "outer");
@@ -1403,7 +1437,7 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
             auditBox("formula", box.x1, box.y1 + 3 - PANEL_Y, box.x2, box.y2 - 3 - PANEL_Y);
             if (c->hasHorizontalOverflow()) extra += "formula wider than the screen; ";
             if (c->hasVerticalOverflow()) extra += "formula taller than its box; ";
-            for (uint32_t letter : {0x2211u, 0x393u, 0x3A6u, 0x3BBu, 0x3BCu, 0x3BDu, 0x3C0u, 0x3C3u, 0x221Eu, 0x2264u, 0x2212u, 0x21u, 0x2Fu, 0x2014u}) {
+            for (uint32_t letter : {0x2211u, 0x393u, 0x3A6u, 0x3B1u, 0x3B2u, 0x3B7u, 0x3BBu, 0x3BCu, 0x3BDu, 0x3C0u, 0x3C3u, 0x221Eu, 0x2264u, 0x2212u, 0x21u, 0x2Fu, 0x2014u}) {
                 lv_font_glyph_dsc_t d;
                 const lv_font_t* from = nullptr;
                 const uint32_t cp = letter == 0x2211 ? 0xE040 : letter;   // ∑ is drawn from its large form

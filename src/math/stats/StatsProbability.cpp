@@ -168,6 +168,10 @@ double continuousLeft(const ProbModel& m, double p) {
         case ProbKind::NORMAL: return a[0] + a[1] * normalQuantile(p);
         case ProbKind::STUDENT: return tQuantile(p, a[0]);
         case ProbKind::CHI2: return chi2Quantile(p, a[0]);
+        case ProbKind::GAMMA: return 0.5 * chi2Quantile(p, 2 * a[0]) / a[1];
+        case ProbKind::BETA: return betaQuantile(p, a[0], a[1]);
+        case ProbKind::WEIBULL: return a[1] * std::pow(-std::log1p(-p), 1 / a[0]);
+        case ProbKind::LOGNORMAL: return std::exp(a[0] + a[1] * normalQuantile(p));
         default: return fQuantile(p, a[0], a[1]);
     }
 }
@@ -179,8 +183,31 @@ double continuousRight(const ProbModel& m, double q) {
         case ProbKind::NORMAL: return a[0] + a[1] * normalIsf(q);
         case ProbKind::STUDENT: return tIsf(q, a[0]);
         case ProbKind::CHI2: return chi2Isf(q, a[0]);
+        case ProbKind::GAMMA: return 0.5 * chi2Isf(q, 2 * a[0]) / a[1];
+        case ProbKind::BETA: return betaIsf(q, a[0], a[1]);
+        case ProbKind::WEIBULL: return a[1] * std::pow(-std::log(q), 1 / a[0]);
+        case ProbKind::LOGNORMAL: return std::exp(a[0] + a[1] * normalIsf(q));
         default: return fIsf(q, a[0], a[1]);
     }
+}
+
+// (x/η)^β of the Weibull.
+double weibullPower(const double* a, double x) { return std::pow(x / a[1], a[0]); }
+
+// ln Γ(1 + 2e) − 2 ln Γ(1 + e), whose two parts nearly cancel for a small e:
+// the series Σ (−1)ⁿ ζ(n)/n (2ⁿ − 2) eⁿ there.
+double gammaSpread(double e) {
+    if (e > 0.05) return std::lgamma(1 + 2 * e) - 2 * std::lgamma(1 + e);
+    constexpr double ZETA[] = {1.6449340668482264, 1.2020569031595943, 1.0823232337111382, 1.0369277551433699, 1.0173430619844491,
+                               1.0083492773819228, 1.0040773561979443, 1.0020083928260822, 1.0009945751278181, 1.0004941886041195,
+                               1.0002460865533080, 1.0001227133475785, 1.0000612481350587, 1.0000305882363070, 1.0000152822594086};
+    double sum = 0, power = e, two = 2;
+    for (int n = 2; n < 17; ++n) {
+        power *= e;
+        two *= 2;
+        sum += (n % 2 ? -1 : 1) * ZETA[n - 2] / n * (two - 2) * power;
+    }
+    return sum;
 }
 
 double tidy(double x) { return x == 0 ? 0.0 : x; }   // −0 → 0
@@ -191,7 +218,7 @@ int probParams(ProbKind k) {
     switch (k) {
         case ProbKind::HYPERGEOMETRIC: return 3;
         case ProbKind::BINOMIAL: case ProbKind::NEGBINOMIAL: case ProbKind::UNIFORM: case ProbKind::NORMAL:
-        case ProbKind::FISHER: return 2;
+        case ProbKind::FISHER: case ProbKind::GAMMA: case ProbKind::BETA: case ProbKind::WEIBULL: case ProbKind::LOGNORMAL: return 2;
         default: return 1;
     }
 }
@@ -221,6 +248,10 @@ ProbCheck checkModel(const ProbModel& m) {
     };
     auto degrees = [&](int i) -> ProbCheck {
         if (a[i] < 1 || a[i] > PROB_MAX_DF) return {ProbError::RANGE, i, 1, PROB_MAX_DF};
+        return {};
+    };
+    auto within = [&](int i, double lo, double hi) -> ProbCheck {
+        if (a[i] < lo || a[i] > hi) return {ProbError::RANGE, i, lo, hi};
         return {};
     };
     ProbCheck c;
@@ -260,6 +291,18 @@ ProbCheck checkModel(const ProbModel& m) {
         case ProbKind::FISHER:
             c = degrees(0);
             return c.ok() ? degrees(1) : c;
+        case ProbKind::GAMMA:
+            c = within(0, PROB_MIN_SHAPE, PROB_MAX_SHAPE);
+            return c.ok() ? positive(1, PROB_MAX_ABS) : c;
+        case ProbKind::BETA:
+            c = within(0, PROB_MIN_SHAPE, PROB_MAX_SHAPE);
+            return c.ok() ? within(1, PROB_MIN_SHAPE, PROB_MAX_SHAPE) : c;
+        case ProbKind::WEIBULL:
+            c = within(0, PROB_MIN_SHAPE, PROB_MAX_WEIBULL);
+            return c.ok() ? positive(1, PROB_MAX_ABS) : c;
+        case ProbKind::LOGNORMAL:
+            c = within(0, -PROB_MAX_LOG, PROB_MAX_LOG);
+            return c.ok() ? within(1, PROB_MIN_LOG_SD, PROB_MAX_LOG_SD) : c;
     }
     return c;
 }
@@ -276,6 +319,7 @@ void probSupport(const ProbModel& m, double& lo, double& hi) {
         case ProbKind::HYPERGEOMETRIC: { const Hyper h(a); lo = h.lo; hi = h.hi; break; }
         case ProbKind::NEGBINOMIAL: lo = a[0]; if (a[1] == 1) hi = a[0]; break;
         case ProbKind::UNIFORM: lo = a[0]; hi = a[1]; break;
+        case ProbKind::BETA: hi = 1; break;
         case ProbKind::NORMAL: case ProbKind::STUDENT: lo = -kInf; break;
         default: break;
     }
@@ -300,6 +344,13 @@ double probMass(const ProbModel& m, double x) {
         case ProbKind::STUDENT: return tPdf(x, a[0]);
         case ProbKind::CHI2: return chi2Pdf(x, a[0]);
         case ProbKind::FISHER: return fPdf(x, a[0], a[1]);
+        case ProbKind::GAMMA: return 2 * a[1] * chi2Pdf(2 * a[1] * x, 2 * a[0]);
+        case ProbKind::BETA: return betaPdf(x, a[0], a[1]);
+        case ProbKind::WEIBULL:
+            if (x < 0) return 0.0;
+            if (x == 0) return a[0] < 1 ? kInf : a[0] == 1 ? 1 / a[1] : 0.0;
+            { const double z = weibullPower(a, x); return std::isinf(z) ? 0.0 : a[0] / x * z * std::exp(-z); }
+        case ProbKind::LOGNORMAL: return x <= 0 ? 0.0 : normalPdf((std::log(x) - a[0]) / a[1]) / (a[1] * x);
     }
     return kNaN;
 }
@@ -321,6 +372,10 @@ double probLower(const ProbModel& m, double x) {
         case ProbKind::STUDENT: return tCdf(x, a[0]);
         case ProbKind::CHI2: return chi2Cdf(x, a[0]);
         case ProbKind::FISHER: return fCdf(x, a[0], a[1]);
+        case ProbKind::GAMMA: return x <= 0 ? 0.0 : gammaP(a[0], a[1] * x);
+        case ProbKind::BETA: return betaCdf(x, a[0], a[1]);
+        case ProbKind::WEIBULL: return x <= 0 ? 0.0 : -std::expm1(-weibullPower(a, x));
+        case ProbKind::LOGNORMAL: return x <= 0 ? 0.0 : normalCdf((std::log(x) - a[0]) / a[1]);
     }
     return kNaN;
 }
@@ -342,6 +397,10 @@ double probUpper(const ProbModel& m, double x) {
         case ProbKind::STUDENT: return tSf(x, a[0]);
         case ProbKind::CHI2: return chi2Sf(x, a[0]);
         case ProbKind::FISHER: return fSf(x, a[0], a[1]);
+        case ProbKind::GAMMA: return x <= 0 ? 1.0 : gammaQ(a[0], a[1] * x);
+        case ProbKind::BETA: return betaSf(x, a[0], a[1]);
+        case ProbKind::WEIBULL: return x <= 0 ? 1.0 : std::exp(-weibullPower(a, x));
+        case ProbKind::LOGNORMAL: return x <= 0 ? 1.0 : normalSf((std::log(x) - a[0]) / a[1]);
     }
     return kNaN;
 }
@@ -419,6 +478,23 @@ ProbMoments probMoments(const ProbModel& m) {
             if (d2 > 2) mean = d2 / (d2 - 2);
             if (d2 > 4) var = 2 * d2 * d2 * (d1 + d2 - 2) / (d1 * (d2 - 2) * (d2 - 2) * (d2 - 4));
             break;
+        }
+        case ProbKind::GAMMA: mean = a[0] / a[1]; return {mean, mean / a[1], std::sqrt(a[0]) / a[1]};
+        case ProbKind::BETA: {
+            const double s = a[0] + a[1];
+            mean = a[0] / s;
+            var = mean * (a[1] / s) / (s + 1);
+            break;
+        }
+        case ProbKind::WEIBULL: {
+            mean = a[1] * std::exp(std::lgamma(1 + 1 / a[0]));
+            const double spread = std::expm1(gammaSpread(1 / a[0]));
+            return {mean, mean * mean * spread, mean * std::sqrt(spread)};
+        }
+        case ProbKind::LOGNORMAL: {
+            mean = std::exp(a[0] + 0.5 * a[1] * a[1]);
+            const double spread = std::expm1(a[1] * a[1]);
+            return {mean, mean * mean * spread, mean * std::sqrt(spread)};
         }
     }
     return {tidy(mean), var, std::sqrt(var)};
@@ -680,6 +756,41 @@ SumOfTwo sumOfTwo(const ProbModel& x, const ProbModel& y, double a, double b) {
     }
     s.law = checkModel(s.model).ok() ? SumLaw::KNOWN : SumLaw::TOO_LARGE;
     return s;
+}
+
+// ── Multinomial ─────────────────────────────────────────────────────────────
+
+Multinomial solveMultinomial(int categories, const double* p, const double* x) {
+    using Error = Multinomial::Error;
+    Multinomial m;
+    auto fail = [&](Error e, int field) { m.error = e; m.field = field; return m; };
+    double sum = 0;
+    for (int i = 0; i < categories - 1; ++i) {
+        if (!(p[i] >= 0 && p[i] <= 1)) return fail(Error::P_RANGE, 2 * i);
+        sum += m.p[i] = p[i];
+        if (sum > 1 + 1e-12) return fail(Error::SUM_ABOVE_ONE, 2 * i);
+    }
+    double last = 1 - sum;
+    if (last < 1e-15) last = 0;   // 1/3 + 1/3 + 1/3 leaves nothing, not 1e-16
+    m.p[categories - 1] = last;
+    for (int i = 0; i < categories; ++i) {
+        if (!(x[i] >= 0 && x[i] <= PROB_MAX_N)) return fail(Error::X_RANGE, 2 * i + 1);
+        if (!whole(x[i])) return fail(Error::NOT_WHOLE, 2 * i + 1);
+        m.n += m.x[i] = x[i];
+        if (m.n > PROB_MAX_N) return fail(Error::TOO_MANY, 2 * i + 1);
+    }
+    // One outcome after another: each count is binomial among the trials left.
+    double ln = 0, trials = m.n;
+    for (int i = 0; i < categories - 1 && trials > 0; ++i) {
+        double after = 0;
+        for (int j = i + 1; j < categories; ++j) after += m.p[j];
+        const double left = m.p[i] + after;
+        if (left <= 0) { ln = -kInf; break; }   // trials remain, but no outcome is possible
+        ln += lnBinomial(m.x[i], trials, m.p[i] / left, after / left);
+        trials -= m.x[i];
+    }
+    m.probability = std::exp(ln);
+    return m;
 }
 
 }  // namespace numos::stats

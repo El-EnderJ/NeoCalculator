@@ -465,4 +465,27 @@ double fIsf(double q, double d1, double d2) {
                   [&](double x) { return fPdf(x, d1, d2); });
 }
 
+// ── Beta ────────────────────────────────────────────────────────────────────
+double betaPdf(double x, double a, double b) {
+    if (badDf(a) || badDf(b) || std::isnan(x)) return kNaN;
+    if (x < 0 || x > 1) return 0.0;
+    if (x == 0) return a < 1 ? kInf : a == 1 ? b : 0.0;
+    if (x == 1) return b < 1 ? kInf : b == 1 ? a : 0.0;
+    return powBeta(a, b, x, 1.0 - x) / x / (1.0 - x);
+}
+
+double betaCdf(double x, double a, double b) { return badDf(a) || badDf(b) || std::isnan(x) ? kNaN : x <= 0 ? 0.0 : x >= 1 ? 1.0 : betaI(a, b, x, 1.0 - x); }
+double betaSf(double x, double a, double b) { return badDf(a) || badDf(b) || std::isnan(x) ? kNaN : x <= 0 ? 1.0 : x >= 1 ? 0.0 : betaIc(a, b, x, 1.0 - x); }
+
+// X = aF / (aF + b) with F the quantile of F(2a, 2b).
+static double betaFromF(double f, double a, double b) {
+    if (std::isnan(f)) return kNaN;
+    if (std::isinf(f)) return 1.0;
+    double u, v;
+    fSplit(f, 2.0 * a, 2.0 * b, u, v);
+    return u;
+}
+double betaQuantile(double p, double a, double b) { return betaFromF(fQuantile(p, 2.0 * a, 2.0 * b), a, b); }
+double betaIsf(double q, double a, double b) { return betaFromF(fIsf(q, 2.0 * a, 2.0 * b), a, b); }
+
 }  // namespace numos::stats

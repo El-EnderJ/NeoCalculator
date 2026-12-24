@@ -21,13 +21,15 @@ namespace numos::stats {
 
 enum class ProbKind : uint8_t {
     BINOMIAL, GEOMETRIC, HYPERGEOMETRIC, POISSON, NEGBINOMIAL,   // discrete
-    UNIFORM, EXPONENTIAL, NORMAL, STUDENT, CHI2, FISHER          // continuous
+    UNIFORM, EXPONENTIAL, NORMAL, STUDENT, CHI2, FISHER,         // continuous
+    GAMMA, BETA, WEIBULL, LOGNORMAL                              // continuous: new kinds go at the end, saved files count them
 };
-constexpr int PROB_KINDS = 11;
+constexpr int PROB_KINDS = 15;
 
 // par: Binomial n, p · Geometric p · Hypergeometric N (population), K
 // (successes in it), n (drawn) · Poisson λ · NegBinomial r, p · Uniform a, b ·
-// Exponential λ · Normal μ, σ · Student ν · χ² ν · F d1, d2.
+// Exponential λ · Normal μ, σ · Student ν · χ² ν · F d1, d2 · Gamma α, λ (rate) ·
+// Beta α, β · Weibull β (shape), η (scale) · Log-normal μ, σ of ln X.
 struct ProbModel {
     ProbKind kind = ProbKind::NORMAL;
     double par[3] = {0, 1, 0};
@@ -43,6 +45,11 @@ constexpr double PROB_MAX_R = 1e5;         // negative binomial r
 constexpr double PROB_MIN_P = 1e-9;        // geometric and negative binomial p
 constexpr double PROB_MAX_LAMBDA = 1e6;    // Poisson λ
 constexpr double PROB_MAX_DF = 1e5;        // ν, d1, d2 (whole or not, at least 1)
+constexpr double PROB_MIN_SHAPE = 0.1;     // α, β
+constexpr double PROB_MAX_SHAPE = 1e5;     // α, β of the gamma and the beta
+constexpr double PROB_MAX_WEIBULL = 1000;  // β of the Weibull
+constexpr double PROB_MAX_LOG = 100;       // |μ| of ln X
+constexpr double PROB_MIN_LOG_SD = 1e-3, PROB_MAX_LOG_SD = 10;   // σ of ln X
 constexpr double PROB_MAX_ABS = 1e100;     // any other number
 constexpr double PROB_MIN_SPREAD = 1e-10;  // σ/|μ| and (b − a)/max(|a|, |b|)
 
@@ -160,5 +167,21 @@ struct SumOfTwo {
 };
 /// Both models must pass checkModel; for normal, binomial and Poisson only.
 SumOfTwo sumOfTwo(const ProbModel& x, const ProbModel& y, double a, double b);
+
+
+// ── Multinomial ─────────────────────────────────────────────────────────────
+// P(X₁ = x₁, …, X_c = x_c) in n = Σ xᵢ trials with c possible outcomes. The last
+// probability is what the others leave.
+constexpr int MIN_CATEGORIES = 2, MAX_CATEGORIES = 6;
+struct Multinomial {
+    enum class Error : uint8_t { NONE, P_RANGE, SUM_ABOVE_ONE, NOT_WHOLE, X_RANGE, TOO_MANY };
+    Error error = Error::NONE;
+    int field = -1;                    // 2i for pᵢ, 2i + 1 for xᵢ
+    double p[MAX_CATEGORIES] = {}, x[MAX_CATEGORIES] = {};
+    double n = 0, probability = 0;
+    bool ok() const { return error == Error::NONE; }
+};
+/// `p` has categories − 1 values; the xᵢ add up to PROB_MAX_N at most.
+Multinomial solveMultinomial(int categories, const double* p, const double* x);
 
 }  // namespace numos::stats

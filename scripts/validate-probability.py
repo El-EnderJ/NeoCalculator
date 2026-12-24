@@ -30,10 +30,10 @@ mp.mp.dps = 34
 M = mp.mpf
 TINY = M(10) ** -22   # a term this small no longer matters
 KINDS = ['Binomial', 'Geometric', 'Hypergeometric', 'Poisson', 'NegBinomial', 'Uniform', 'Exponential', 'Normal',
-         'Student', 'Chi2', 'F']
-BIN, GEO, HYP, POI, NB, UNI, EXP, NOR, STU, CHI, FIS = range(11)
+         'Student', 'Chi2', 'F', 'Gamma', 'Beta', 'Weibull', 'Lognormal']
+BIN, GEO, HYP, POI, NB, UNI, EXP, NOR, STU, CHI, FIS, GAM, BET, WEI, LOG = range(15)
 PARAMS = {BIN: ('n', 'p'), GEO: ('p',), HYP: ('N', 'K', 'n'), POI: ('λ',), NB: ('r', 'p'), UNI: ('a', 'b'),
-          EXP: ('λ',), NOR: ('μ', 'σ'), STU: ('ν',), CHI: ('ν',), FIS: ('d1', 'd2')}
+          EXP: ('λ',), NOR: ('μ', 'σ'), STU: ('ν',), CHI: ('ν',), FIS: ('d1', 'd2'), GAM: ('α', 'λ'), BET: ('α', 'β'), WEI: ('β', 'η'), LOG: ('μ', 'σ')}
 TARGET = {'anchor': 1e-10, 'typical': 1e-10, 'boundary': 1e-10, 'large': 1e-10, 'narrow': 1e-10,
           'tail': 1e-8, 'deep': 1e-8}
 
@@ -82,7 +82,9 @@ def mean(kind, q):
     return {BIN: lambda: p[0] * p[1], GEO: lambda: 1 / p[0], HYP: lambda: p[2] * p[1] / p[0], POI: lambda: p[0],
             NB: lambda: p[0] / p[1], UNI: lambda: (p[0] + p[1]) / 2, EXP: lambda: 1 / p[0], NOR: lambda: p[0],
             STU: lambda: M(0) if q[0] > 1 else mp.nan, CHI: lambda: p[0],
-            FIS: lambda: p[1] / (p[1] - 2) if q[1] > 2 else mp.nan}[kind]()
+            FIS: lambda: p[1] / (p[1] - 2) if q[1] > 2 else mp.nan,
+            GAM: lambda: p[0] / p[1], BET: lambda: p[0] / (p[0] + p[1]), WEI: lambda: p[1] * mp.gamma(1 + 1 / p[0]),
+            LOG: lambda: mp.exp(p[0] + p[1] ** 2 / 2)}[kind]()
 
 
 def variance(kind, q):
@@ -93,7 +95,10 @@ def variance(kind, q):
             EXP: lambda: 1 / p[0] ** 2, NOR: lambda: p[1] ** 2,
             STU: lambda: p[0] / (p[0] - 2) if q[0] > 2 else mp.nan, CHI: lambda: 2 * p[0],
             FIS: lambda: (2 * p[1] ** 2 * (p[0] + p[1] - 2) / (p[0] * (p[1] - 2) ** 2 * (p[1] - 4))
-                          if q[1] > 4 else mp.nan)}[kind]()
+                          if q[1] > 4 else mp.nan), GAM: lambda: p[0] / p[1] ** 2,
+            BET: lambda: p[0] * p[1] / ((p[0] + p[1]) ** 2 * (p[0] + p[1] + 1)),
+            WEI: lambda: p[1] ** 2 * (mp.gamma(1 + 2 / p[0]) - mp.gamma(1 + 1 / p[0]) ** 2),
+            LOG: lambda: mp.expm1(p[1] ** 2) * mp.exp(2 * p[0] + p[1] ** 2)}[kind]()
 
 
 def tail_integral(f, u, spread, sign):
@@ -202,6 +207,19 @@ def cont(kind, q, x):
         if x <= 0: return M(0), M(0), M(1)
         d = mp.exp((v / 2 - 1) * mp.log(x) - x / 2 - v / 2 * mp.log(2) - mp.loggamma(v / 2))
         return (d,) + cgamma(v / 2, x / 2)
+    if kind >= GAM:
+        a, b = p
+        if x <= 0: return M(0), M(0), M(1)
+        if kind == GAM: return (mp.exp(a * mp.log(b) + (a - 1) * mp.log(x) - b * x - mp.loggamma(a)),) + cgamma(a, b * x)
+        if kind == BET:
+            if x >= 1: return M(0), M(1), M(0)
+            d = mp.exp((a - 1) * mp.log(x) + (b - 1) * mp.log1p(-x) - mp.loggamma(a) - mp.loggamma(b) + mp.loggamma(a + b))
+            return (d,) + cbeta(a, b, x, 1 - x)
+        if kind == WEI:
+            z = (x / b) ** a
+            return a / x * z * mp.exp(-z), -mp.expm1(-z), mp.exp(-z)
+        z = (mp.log(x) - a) / b
+        return mp.npdf(z) / (b * x), mp.erfc(-z / mp.sqrt(2)) / 2, mp.erfc(z / mp.sqrt(2)) / 2
     d1, d2 = p
     if x <= 0: return M(0), M(0), M(1)
     d = mp.exp((d1 * mp.log(d1 * x) + d2 * mp.log(d2) - (d1 + d2) * mp.log(d1 * x + d2)) / 2 - mp.log(x)
@@ -233,7 +251,9 @@ def ref(fn, kind, q, x, y=0.0):
 SCIPY = {BIN: lambda q: stats.binom(q[0], q[1]), GEO: lambda q: stats.geom(q[0]), HYP: lambda q: stats.hypergeom(q[0], q[1], q[2]),
          POI: lambda q: stats.poisson(q[0]), NB: lambda q: stats.nbinom(q[0], q[1], loc=q[0]), UNI: lambda q: stats.uniform(q[0], q[1] - q[0]),
          EXP: lambda q: stats.expon(scale=1 / q[0]), NOR: lambda q: stats.norm(q[0], q[1]), STU: lambda q: stats.t(q[0]),
-         CHI: lambda q: stats.chi2(q[0]), FIS: lambda q: stats.f(q[0], q[1])}
+         CHI: lambda q: stats.chi2(q[0]), FIS: lambda q: stats.f(q[0], q[1]),
+         GAM: lambda q: stats.gamma(q[0], scale=1 / q[1]), BET: lambda q: stats.beta(q[0], q[1]),
+         WEI: lambda q: stats.weibull_min(q[0], scale=q[1]), LOG: lambda q: stats.lognorm(q[1], scale=math.exp(q[0]))}
 
 
 def scipy_value(fn, kind, q, x):
@@ -244,6 +264,13 @@ def scipy_value(fn, kind, q, x):
     if fn == 'lower': return d.cdf(x)
     if fn == 'upper': return d.sf(x - 1) if kind <= NB else d.sf(x)
     return None
+
+
+def scipy_ppf(kind, q, p):
+    from scipy import stats as s
+    global stats
+    stats = s
+    return SCIPY[kind](q).ppf(p)
 
 
 def name(kind, q): return '%s(%s)' % (KINDS[kind], ', '.join('%s=%.12g' % z for z in zip(PARAMS[kind], q)))
@@ -300,7 +327,9 @@ def check_value(cls, fn, kind, q, x, y, got):
             want = M(q[1]) - p * (M(q[1]) - M(q[0])) if right else M(q[0]) + p * (M(q[1]) - M(q[0]))
             r = relerr(got, want)
             rec(cls, label, case, got, want, r, r <= TARGET[cls]); return out
-        if got in (0.0, math.inf) and kind == FIS:
+        if kind == BET and got == 1:   # the root is closer to 1 than any double
+            rec(cls, label, case, got, 'rounds to 1', None, cont(kind, q, 1 - 2.0 ** -53)[2 if right else 1] > p if right else cont(kind, q, 1 - 2.0 ** -53)[1] < p); return out
+        if got in (0.0, math.inf) and kind >= FIS:
             # beyond the range of a double: right if the tail there is still larger than p
             edge = cont(kind, q, 1e300 if right else 1e-300)[2 if right else 1]
             rec(cls, label, case, got, 'out of range', None, edge > p); return out
@@ -354,19 +383,25 @@ def main():
                     (NOR, (0, 1)), (NOR, (100, 15)), (NOR, (-2.5, .4)), (NOR, (170, 7)),
                     (STU, (1,)), (STU, (2,)), (STU, (9,)), (STU, (4.5,)), (STU, (30,)), (STU, (200,)),
                     (CHI, (1,)), (CHI, (2,)), (CHI, (4,)), (CHI, (10,)), (CHI, (100,)),
-                    (FIS, (5, 5)), (FIS, (1, 10)), (FIS, (3, 20)), (FIS, (10, 2)), (FIS, (30, 60)), (FIS, (1, 1))],
+                    (FIS, (5, 5)), (FIS, (1, 10)), (FIS, (3, 20)), (FIS, (10, 2)), (FIS, (30, 60)), (FIS, (1, 1)),
+                    (GAM, (2, 1)), (GAM, (.5, 3)), (GAM, (7.5, .2)), (GAM, (1, 2)), (BET, (2, 3)), (BET, (.5, .5)), (BET, (1, 1)), (BET, (8, 1.5)),
+                    (WEI, (2, 10)), (WEI, (.7, 3)), (WEI, (1, 5)), (WEI, (3.6, 100)), (LOG, (0, 1)), (LOG, (0, .5)), (LOG, (3, .25)), (LOG, (-1, 2))],
         'large': [(BIN, (1e6, .5)), (BIN, (1e6, .001)), (BIN, (1e6, 1e-6)), (BIN, (1e6, .999)), (BIN, (12345, .37)),
                   (GEO, (1e-6,)), (GEO, (1 / 13983816,)), (GEO, (1e-9,)),
                   (HYP, (1e6, 5e5, 5e5)), (HYP, (1e6, 1000, 2000)), (HYP, (1e5, 300, 99000)),
                   (POI, (1e6,)), (POI, (1e4,)), (POI, (1234.5,)), (NB, (1e5, .5)), (NB, (1e5, 1e-3)), (NB, (200, 1e-6)), (NB, (3, 1e-9)),
                   (UNI, (1e6, 1e6 + 1)), (EXP, (1e-9,)), (EXP, (1e9,)), (NOR, (1e9, 1)), (NOR, (0, 1e50)),
                   (STU, (1e4,)), (STU, (1e5,)), (CHI, (1e4,)), (CHI, (1e5,)), (FIS, (1e5, 1e5)), (FIS, (1, 1e5)),
-                  (FIS, (1e5, 1)), (FIS, (1e4, 50)), (FIS, (7, 1e5))]}
+                  (FIS, (1e5, 1)), (FIS, (1e4, 50)), (FIS, (7, 1e5)),
+                  (GAM, (1e5, 1)), (GAM, (.1, 1)), (GAM, (3, 1e50)), (BET, (1e5, 1e5)), (BET, (.1, .1)), (BET, (.1, 1e5)), (BET, (1e5, 2)),
+                  (WEI, (1000, 5)), (WEI, (.1, 1)), (WEI, (25, 1e-50)), (LOG, (100, 10)), (LOG, (-100, .001)), (LOG, (2, 1e-3))]}
 
 
     def points(kind, q):
         """x values around the centre: mean/median plus a few spreads."""
         if kind == UNI: return [q[0] + f * (q[1] - q[0]) for f in (.1, .25, .5, .9)]
+        if kind >= GAM:   # quantiles of the reference itself, from scipy: only where to look
+            return [float(v) for v in (scipy_ppf(kind, q, z) for z in (.01, .1, .3, .5, .7, .9, .99)) if v > 0 and (kind != BET or v < 1)]
         if kind in (NOR, EXP) or kind <= NB:
             m, s = float(mean(kind, q)), float(mp.sqrt(variance(kind, q)))
         elif kind == STU: m, s = 0.0, 1.0
@@ -402,13 +437,15 @@ def main():
     for kind, q, xs in ((BIN, (20, 0), (0, 1, 20)), (BIN, (20, 1), (0, 19, 20)), (BIN, (1, .5), (0, 1)), (BIN, (20, .5), (-1, 0, 20, 21)),
                         (GEO, (1,), (0, 1, 2)), (HYP, (10, 0, 5), (0, 1)), (HYP, (10, 10, 5), (4, 5, 6)), (HYP, (10, 7, 6), (2, 3, 6, 7)),
                         (HYP, (1, 1, 1), (0, 1)), (HYP, (10, 4, 10), (3, 4)), (POI, (1e-6,), (0, 1, 2)), (NB, (4, 1), (3, 4, 5)), (NB, (1, .3), (0, 1, 2)),
-                        (UNI, (2, 6), (1, 2, 6, 7)), (EXP, (.5,), (-1, 0)), (CHI, (4,), (-1, 0)), (FIS, (5, 5), (-1, 0)), (STU, (9,), (0,))):
+                        (UNI, (2, 6), (1, 2, 6, 7)), (EXP, (.5,), (-1, 0)), (CHI, (4,), (-1, 0)), (FIS, (5, 5), (-1, 0)), (STU, (9,), (0,)),
+                        (GAM, (2, 1), (-1, 0)), (BET, (2, 3), (-1, 0, 1, 2)), (WEI, (2, 10), (-1, 0)), (LOG, (0, 1), (-1, 0))):
         for x in xs:
             for fn in ('mass', 'lower', 'upper'): add('boundary', fn, kind, q, x)
 
     # Narrow intervals, where a difference of two tails would cancel.
     for kind, q, x in ((NOR, (0, 1), 1.0), (NOR, (100, 15), 120.0), (NOR, (0, 1), -1e-9), (NOR, (0, 1), 6.0), (STU, (9,), 2.0), (STU, (1,), 0.0),
-                       (CHI, (4,), 3.0), (CHI, (1,), .01), (FIS, (5, 5), 2.0), (EXP, (.5,), 3.0), (UNI, (0, 1), .3), (CHI, (1e5,), 1e5)):
+                       (CHI, (4,), 3.0), (CHI, (1,), .01), (FIS, (5, 5), 2.0), (EXP, (.5,), 3.0), (UNI, (0, 1), .3), (CHI, (1e5,), 1e5),
+                       (GAM, (2, 1), 3.0), (BET, (2, 3), .4), (WEI, (2, 10), 9.0), (LOG, (0, 1), 2.0), (LOG, (0, 1), 9.0)):
         for w in (1e-9, 1e-6, 1e-3, .05): add('narrow', 'between', kind, q, x, x + w)
     for kind, q, x in ((BIN, (1e6, .5), 500100), (POI, (1e6,), 1e6), (HYP, (1e6, 5e5, 5e5), 250010), (NB, (1e5, 1e-3), 1e8), (NB, (3, 1e-9), 3e9),
                        (GEO, (1e-9,), 1e9), (BIN, (100, .5), 70)):
@@ -451,9 +488,10 @@ def main():
     for cls, fn, kind, q, x, y in cases:
         if fn in ('atLeft', 'atRight'):
             at = next(it)
-            if not math.isfinite(at) or abs(at) < 1e-300 and kind == FIS: continue
+            if not math.isfinite(at) or abs(at) < 1e-300 and kind >= FIS: continue
             resolved.append((cls, 'lower' if fn == 'atLeft' else 'upper', kind, q, at, 0.0))
-            if kind > NB: resolved.append((cls, 'mass', kind, q, at, 0.0))
+            # The density at the very end of the beta is a limit (0, finite or infinite): probability_checks.cpp.
+            if kind > NB and not (kind == BET and at == 1): resolved.append((cls, 'mass', kind, q, at, 0.0))
         else: resolved.append((cls, fn, kind, q, x, y))
     cases = list(dict.fromkeys(resolved))
     if a.only: cases = [c for c in cases if KINDS[c[2]] == a.only]

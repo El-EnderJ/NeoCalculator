@@ -17,7 +17,8 @@
 // docs/PROBABILITY_REVAMP_01.md).
 //
 //   Distributions → Parameters → Calculate | Inverse | Table | Details
-//                   TOOLS: a missing parameter, approximations, aX + bY, store
+//                   TOOLS: a missing parameter, approximations, aX + bY, store,
+//                   data and random samples (ProbabilitySample.cpp)
 //   Multinomial: several outcomes at once (ProbabilityMultinomial.cpp)
 //   Events → two events | tree | Bayes | counting (ProbabilityEvents.cpp)
 //
@@ -38,6 +39,7 @@
 #include "../math/cas/PSRAMAllocator.h"
 #include "../math/stats/StatsCounting.h"
 #include "../math/stats/StatsEvents.h"
+#include "../math/stats/StatsPlots.h"
 #include "../math/stats/StatsProbability.h"
 #include <iosfwd>
 
@@ -72,11 +74,11 @@ private:
     static constexpr int GRAPH_W = 300;       // px; one height per px or per bar
     static constexpr int TABLE_ROWS = 7;
 
-    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, SUM, MULTI, EVENTS, TREE, BAYES, COUNT, ALL };
+    enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, SUM, DATA, SAMPLE, MULTI, EVENTS, TREE, BAYES, COUNT, ALL };
     enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL, OUTER };
     static constexpr int TAILS = 4;
     enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it. TABS is the method in APPROX
-    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, SUM, STORE, USE, ALL, BRANCHES, MORE, FEWER };
+    enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, SUM, STORE, USE, ALL, BRANCHES, MORE, FEWER, DATA, SAMPLE };
     static constexpr int MAX_MENU = 7;
     enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // the parameters, the bound and its probability
     struct FindShape {                        // what one mode of a missing parameter asks for
@@ -122,6 +124,9 @@ private:
         Entry x_[numos::stats::MAX_CATEGORIES];
         uint8_t outcomes = 3;
         uint8_t spare2[3] = {};
+        // Added in version 6 of the file: a random sample.
+        Entry size, seed;
+        uint8_t spare3[2] = {};
     };
 
     // ── State ───────────────────────────────────────────────────────────────
@@ -175,6 +180,17 @@ private:
     numos::stats::Multinomial _multi;
     numos::stats::Count _orders;
     bool _multiOk = false;
+    // A list of Statistics beside the distribution, and random samples for one.
+    int _list = -1;                           // the one shown; -1: none has numbers
+    double _dataN = 0, _dataMean = 0, _dataSd = 0;
+    int _outside = 0;                         // values beyond the graph
+    numos::stats::Histogram _histogram;
+    bool _dataReady = false;                  // the heights of the graph: bars in _height, the distribution in _second
+    int _levels = 0;                          // one per bin of a discrete distribution; 0: a curve
+    int _sampleRow = 0;                       // how many, the list, the seed, the action
+    int _target = -1;                         // the list to fill
+    EntryError _sampleError[2] = {};          // how many, the seed
+    double _sampleValue[2] = {};
     bool _changed = false;                    // not saved yet
     bool _loaded = false;
 
@@ -290,9 +306,9 @@ private:
     bool onLaw() const { return !onEvents() && !onMulti(); }
     bool onSecondPage() const { return onMulti() || (onLaw() && _kind >= static_cast<int>(Kind::GAMMA)); }
     // Views where a wrong value stays in its field with the error beside it.
-    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::SUM || _view == View::MULTI || _view == View::EVENTS || _view == View::TREE || _view == View::COUNT; }
+    bool formView() const { return _view == View::PARAMS || _view == View::FIND || _view == View::SUM || _view == View::SAMPLE || _view == View::MULTI || _view == View::EVENTS || _view == View::TREE || _view == View::COUNT; }
     // Reached from TOOLS, over the tab it was opened from.
-    static bool detour(View v) { return v == View::FIND || v == View::APPROX || v == View::SUM; }
+    static bool detour(View v) { return v == View::FIND || v == View::APPROX || v == View::SUM || v == View::DATA || v == View::SAMPLE; }
     void openEvents(View v, Focus focus = Focus::ASK);
     void recomputeEvents();
     Entry* eventEntry();                      // null when nothing can be typed
@@ -303,6 +319,23 @@ private:
     std::string eventError() const;           // of the first wrong field; empty when all is fine
     std::string treeError() const;
     std::string countError() const;
+    // Data and random samples
+    void openData();
+    void prepareData();                       // the numbers and the bins; the heights follow from the timer
+    void computeHeights();
+    void changeList(int direction);
+    bool dataFit(numos::stats::ProbModel& fit) const;   // this distribution with the parameters of the list
+    void useData();
+    void openSample();
+    Entry* sampleEntry();                     // null: the list and the action
+    void recomputeSample();
+    std::string sampleError(int* row = nullptr) const;
+    void fillList();
+    void keyData(const KeyEvent& ev);
+    void keySample(const KeyEvent& ev);
+    void drawData(lv_layer_t* layer, int X, int Y);
+    void drawSample(lv_layer_t* layer, int X, int Y);
+    bool debugData(std::istream& in, std::string& detail);
     // Multinomial
     Entry* multiEntry();                      // null: the last probability is computed
     void recomputeMulti();
@@ -361,6 +394,7 @@ private:
     void drawList(lv_layer_t* layer, int X, int Y);
     void drawParams(lv_layer_t* layer, int X, int Y);
     void drawGraph(lv_layer_t* layer, int X, int Y);
+    void drawAxis(lv_layer_t* layer, int X, int Y, int x0, double scale);   // labels: v is at x0 + (v − _lo)·scale
     void drawAnswer(lv_layer_t* layer, int X, int Y);
     void drawInverse(lv_layer_t* layer, int X, int Y);
     void drawTable(lv_layer_t* layer, int X, int Y);

@@ -494,7 +494,7 @@ def _(f):
 @flow('store')
 def _(f):
     f.law('normal', 0, 1).keys('> 6 exe sto').check('view store').shot('places').keys('down exe').check('view calc').shot('stored')
-    f.check('stored A 9.865876450376946e-10').keys('down').shot('notice-gone').keys('< 1.96 exe tools').keys('down down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
+    f.check('stored A 9.865876450376946e-10').keys('down').shot('notice-gone').keys('< 1.96 exe tools').keys('down down down exe').check('view store').keys('exe').check('stored # 0.9750021048517795')
     f.do('open_app Calculation', 'wait 60').keys('ans exe').do('wait 40', 'screenshot store-calc-ans.ppm').keys('ac alpha varx * 1 0 pow 1 0 exe').do('wait 40', 'screenshot store-calc-a.ppm')
     f.shots += 2
     f.do('open_app Probability', 'wait 60').keys('exe shift+2 right right sto').check('view store').shot('central').keys('right').shot('central-b').keys('down down exe').check('view inverse')
@@ -612,6 +612,65 @@ def _(f):
     f.law('weibull', '1.5', 1000).keys('shift+2 0.1 exe').check('hi 223.075525636917').shot('43').keys('back back back')
     f.law('beta', 2, 3).keys('0.5 exe').check('result 0.6875').shot('44').keys('back back').law('lognormal', 3, '0.5').keys('right 30 exe').check('result 0.211162320655279').shot('45').keys('back back')
     f.multi().mu('result 0.135').shot('46').keys('tools exe tools exe tools exe').keys('1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 1 / 6 exe 2 exe 2 exe').mu('orders 7484400', 'result 0.00343828589391861').shot('47')
+
+
+# A list of Statistics beside the distribution, and random samples for it.
+@flow('data')
+def _(f):
+    data = lambda *q: f.check(*('data ' + x for x in q))
+    f.do('open_app Statistics', 'wait 60').keys('95 exe 102 exe 110 exe 88 exe 100 exe 121 exe 99 exe 104 exe')
+    f.do('open_app Probability', 'wait 60').law('normal', 100, 15).keys('tools').shot('menu').keys('down down exe').check('view data')
+    data('list L1', 'n 8', 'mean 102.375', 'sd 9.89859297360705', 'outside 0', 'fit N(102.375,_9.89859)').shot('typed')
+    data('width 10', 'start 80', 'bins 5', 'count 1 1', 'count 2 2', 'count 3 3', 'count 4 1', 'count 5 1').keys('right left').check('data list L1').keys('5 sto').check('view data', 'typing none')
+    f.keys('tools').shot('menu-data').keys('exe').check('view data', 'param 1 102.375', 'param 2 9.89859297361 1e-11').shot('used').keys('back').check('view calc').keys('tools down down exe')
+    f.keys('exe').check('view sample'); data('target L2', 'row 1', 'size 100', 'seed 1', 'error no').shot('sample')
+    f.keys('200 exe').check('data row 2').shot('list').keys('left').check('data target L1').shot('replace').keys('right down').check('data row 3').keys('7 exe').check('data row 4').shot('go')
+    f.keys('exe').check('view data').shot('filled'); data('list L2', 'n 200', 'seed 8', 'outside 0').keys('left').check('data list L1', 'data n 8').keys('left').check('data list L2')
+    f.keys('exe').check('view sample', 'data target L2', 'data row 1').keys('up').check('data row 1').keys('down down down').shot('again').keys('back').check('view data').keys('back').check('view calc')
+    f.do('open_app Statistics', 'wait 60', 'wait 20', 'screenshot data-stats.ppm').shots += 1
+    f.do('open_app Probability', 'wait 60').keys('exe exe exe').check('view calc').keys('tools down down exe').check('data list L2', 'data n 200')
+
+
+@flow('data-laws')
+def _(f):
+    """Every distribution with a sample of its own."""
+    for i, (k, *p) in enumerate((('binomial', 20, 0.5), ('geometric', 0.2), ('hypergeometric', 50, 5, 10), ('poisson', 4), ('negbinomial', 3, 0.4), ('uniform', 2, 6), ('exponential', 0.5),
+                                 ('normal', 100, 15), ('student', 5), ('chi2', 4), ('fisher', 5, 10), ('gamma', 3, 0.5), ('beta', 2, 3), ('weibull', 1.5, 1000), ('lognormal', 0, 1))):
+        f.law(k, *p).keys('shift+3 tools').do('wait 1')
+        f.keys('back up up up up up up up up up up up up').keys('tools' + ' down' * {'binomial': 3, 'normal': 2, 'poisson': 2, 'hypergeometric': 1, 'geometric': 1, 'negbinomial': 1, 'exponential': 1}.get(k, 0) + ' exe').check('view data')
+        f.keys('exe').check('view sample').keys('500 exe exe exe exe' if not i else 'exe exe exe exe').check('view data', 'data n 500', 'data seed %d' % (i + 2)).shot(k).keys('back').check('view table').keys('back back back').check('view list')
+
+
+@flow('data-edges')
+def _(f):
+    data = lambda *q: f.check(*('data ' + x for x in q))
+    f.law('student', 1).keys('tools exe').check('view data'); data('list none', 'fit none').shot('none').keys('left right').check('data list none')
+    f.keys('exe 1000 exe exe exe exe'); data('n 1000', 'fit none').shot('cauchy').keys('exe 1 exe exe exe').shot('lost').keys('exe'); data('n 1').shot('one')
+    f.keys('exe 0 exe').check('data error yes').shot('zero').keys('up 1001 exe').shot('many').keys('up 2.5 exe').shot('whole').keys('up ac exe').shot('missing').keys('down down down').check('data row 4').keys('exe').check('view sample')
+    f.keys('up up up 10 exe exe 1000000000 exe').check('data error yes').shot('seed').keys('999999999 exe exe').check('view data', 'data seed 0', 'data n 10')
+    f.keys('back back back').law('binomial', 1000000, 0.5).keys('tools down down down exe').shot('far').keys('exe 1000 exe exe exe exe').check('data n 1000').shot('wide').keys('tools exe').check('view data').shot('wide-used').keys('back back back')
+    f.law('normal', 0, 0.001).keys('tools down down exe').shot('narrow').keys('back back back').law('chi2', 1).keys('tools exe').shot('unbounded').keys('exe 300 exe exe exe exe').shot('unbounded-own').keys('back back back')
+    f.law('beta', 0.5, 0.5).keys('tools exe exe exe exe exe exe').check('data high 1').shot('both-ends').keys('back back up 5 exe 0.2 exe').check('view calc').keys('tools exe exe exe exe exe exe').shot('right-end').keys('back back back')
+    f.law('normal', 1234567.891, 0.123456789).keys('tools down down exe exe exe exe exe exe').shot('long').keys('tools').shot('long-menu').keys('back back back back').law('poisson', 1000000).keys('tools down down exe exe exe exe exe exe').shot('poisson')
+    f.keys('back back back').law('binomial', 1, 0.5).keys('tools down down down exe exe exe exe exe exe').check('data bins 2').shot('coin').keys('tools down down down exe').check('view params').keys('back').check('view list')
+
+
+@flow('data-from')
+def _(f):
+    f.law('poisson', 4).keys('back tools').shot('menu').keys('down down down exe').check('view data').keys('back').check('view params').keys('shift+2 tools down down exe').check('view data').keys('back').check('view inverse')
+    f.keys('tools down down exe tools').check('view menu').keys('exe').check('view sample').keys('tools').shot('menu-sample').keys('exe').check('view data').keys('exe tools down exe').check('view calc')
+    f.keys('tools down down exe').check('view data').keys('shift+3').check('view table').keys('back back 0 exe').check('view params').keys('tools').shot('menu-wrong')
+
+
+@flow('spanish-5d', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Probability', 'wait 60').law('binomial', 10, 0.3).keys('tools').shot('menu').keys('down down down exe').shot('none').keys('exe').shot('sample').keys('down').shot('list').keys('down down').shot('go').keys('exe').shot('filled')
+    f.keys('tools').shot('menu-data').keys('back exe').shot('replace').keys('0 exe').shot('zero').keys('1 exe exe exe exe').shot('one-value').keys('back back back').law('student', 1).keys('tools exe').shot('student').keys('exe 1000 exe exe exe exe').shot('outside')
+
+
+@flow('device-checklist-5d')
+def _(f):
+    f.law('normal', 100, 15).keys('tools down down exe').check('view data').shot('47').keys('exe 200 exe exe 1 exe exe').check('data n 200', 'data list L1').shot('48').keys('tools exe').shot('49').keys('exe').check('data row 1').keys('down down down').shot('50')
 
 
 # The largest accepted parameters and the settings' precision.

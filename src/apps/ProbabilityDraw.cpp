@@ -283,6 +283,8 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     if (_view == View::PARAMS) { drawParams(layer, a.x1, a.y1); return; }
     if (_view == View::FIND) { drawFind(layer, a.x1, a.y1); return; }
     if (_view == View::SUM) { drawSum(layer, a.x1, a.y1); return; }
+    if (_view == View::DATA) { drawData(layer, a.x1, a.y1); return; }
+    if (_view == View::SAMPLE) { drawSample(layer, a.x1, a.y1); return; }
     if (_view == View::APPROX) { drawHead(layer, a.x1, a.y1, ""); drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
     if (_view != View::TABLE) drawHead(layer, a.x1, a.y1, _view == View::DETAILS ? lawName(_kind) : "");
     switch (_view) {
@@ -457,6 +459,31 @@ void ProbabilityApp::drawParams(lv_layer_t* layer, int X, int Y) {
 
 // ── Graph ───────────────────────────────────────────────────────────────────
 
+void ProbabilityApp::drawAxis(lv_layer_t* layer, int X, int Y, int x0, double scale) {
+    const int base = Y + GRAPH_AXIS;
+    // Axis labels on round values; whole numbers for a discrete distribution.
+    const st::Axis axis = st::niceAxis(_lo, _hi, 6);
+    const double step = !discrete() ? axis.step : axis.step == 2.5 ? 2 : std::max(1.0, axis.step);
+    // Enough digits to tell a label from the next one, far from 0 too.
+    const double reach = std::max(std::fabs(_lo), std::fabs(_hi)) / step;
+    const int labelDigits = std::min(12, std::max(6, static_cast<int>(std::ceil(std::log10(std::max(reach, 1.0)))) + 2));
+    int free = X;
+    const int ticks = step > 0 ? static_cast<int>(std::min(40.0, std::floor((_hi - _lo) / step + 1e-6) + 2)) : 0;
+    const double start = std::ceil(_lo / step - 1e-9) * step;
+    for (int i = 0; i < ticks; ++i) {
+        double v = start + i * step;
+        if (v > _hi + step * 1e-6) break;
+        if (std::fabs(v) < step * 1e-9) v = 0;
+        const int x = x0 + static_cast<int>(std::lround((v - _lo) * scale));
+        sui::drawVLine(layer, x, base + 1, base + 3, sui::AXIS_INK);
+        const std::string t = plain(v, labelDigits);
+        const int w = sui::textWidth(t.c_str(), face(10)), tx = std::min(std::max(x - w / 2, X + 2), X + sui::SCREEN_W - 3 - w);
+        if (tx < free) continue;
+        put(layer, t, 10, MUTED, LV_TEXT_ALIGN_LEFT, tx, Y + GRAPH_LABELS, tx + w);
+        free = tx + w + 6;
+    }
+}
+
 void ProbabilityApp::drawGraph(lv_layer_t* layer, int X, int Y) {
     const int left = X + GRAPH_X, base = Y + GRAPH_AXIS;
     // ◂ question ▸: LEFT and RIGHT change it while it is chosen.
@@ -534,27 +561,7 @@ void ProbabilityApp::drawGraph(lv_layer_t* layer, int X, int Y) {
             sui::drawLine(layer, left + 2 * (i - 1), base - _second[i - 1], left + 2 * i, base - _second[i], WARN_TEXT, 2);
     }
 
-    // Axis labels on round values; whole numbers for a discrete distribution.
-    const st::Axis axis = st::niceAxis(_lo, _hi, 6);
-    const double step = discrete() ? std::max(1.0, axis.step) : axis.step;
-    // Enough digits to tell a label from the next one, far from 0 too.
-    const double reach = std::max(std::fabs(_lo), std::fabs(_hi)) / step;
-    const int labelDigits = std::min(12, std::max(6, static_cast<int>(std::ceil(std::log10(std::max(reach, 1.0)))) + 2));
-    int free = X;
-    const int ticks = step > 0 ? static_cast<int>(std::min(40.0, std::floor((_hi - _lo) / step + 1e-6) + 2)) : 0;
-    const double start = std::ceil(_lo / step - 1e-9) * step;
-    for (int i = 0; i < ticks; ++i) {
-        double v = start + i * step;
-        if (v > _hi + step * 1e-6) break;
-        if (std::fabs(v) < step * 1e-9) v = 0;
-        const int x = px(v);
-        sui::drawVLine(layer, x, base + 1, base + 3, sui::AXIS_INK);
-        const std::string t = plain(v, labelDigits);
-        const int w = sui::textWidth(t.c_str(), face(10)), tx = std::min(std::max(x - w / 2, X + 2), X + sui::SCREEN_W - 3 - w);
-        if (tx < free) continue;
-        put(layer, t, 10, MUTED, LV_TEXT_ALIGN_LEFT, tx, Y + GRAPH_LABELS, tx + w);
-        free = tx + w + 6;
-    }
+    drawAxis(layer, X, Y, px(_lo), _bars ? pitch : (GRAPH_W - 2) / span);
     if (!any) return;
     // The bounds: a line up from the axis; an arrow at the edge if they are beyond it.
     for (int i = 0; i < count; ++i) {
@@ -746,9 +753,11 @@ std::string ProbabilityApp::sumName() const {
     return s;
 }
 
-std::string ProbabilityApp::sumTitle(int d) const {
-    std::string s = std::string(LAW_PREFIX[_kind]) + "(";
-    for (int i = 0; i < st::probParams(_sumLaw.model.kind); ++i) s += (i ? ", " : "") + plain(_sumLaw.model.par[i], d);
+std::string ProbabilityApp::sumTitle(int d) const { return modelText(_sumLaw.model, d); }
+
+std::string numos::probui::modelText(const st::ProbModel& m, int d) {
+    std::string s = std::string(LAW_PREFIX[static_cast<int>(m.kind)]) + "(";
+    for (int i = 0; i < st::probParams(m.kind); ++i) s += (i ? ", " : "") + plain(m.par[i], d);
     return s + ")";
 }
 
@@ -1302,6 +1311,8 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
         }
         case MenuItem::APPROX: return tr(approxMethods(_kind) > 1 ? S_M_APPROX : S_M_APPROX_BINOMIAL);
         case MenuItem::SUM: return tr(S_M_SUM);
+        case MenuItem::DATA: return tr(S_M_DATA);
+        case MenuItem::SAMPLE: return tr(S_M_SAMPLE);
         case MenuItem::STORE: return tr(S_M_STORE);
         case MenuItem::ALL: return tr(S_M_ALL);
         case MenuItem::MORE: return tr(S_MU_MORE);
@@ -1309,6 +1320,10 @@ std::string ProbabilityApp::menuText(MenuItem item) const {
         case MenuItem::BRANCHES: return format(tr(S_M_BRANCHES), 5 - _events[0].branches);
         case MenuItem::USE:
             if (_view == View::SUM) return format(tr(S_M_USE), sumTitle(6).c_str());
+            if (_view == View::DATA) {
+                st::ProbModel fit;
+                return dataFit(fit) ? format(tr(S_M_USE), modelText(fit, 6).c_str()) : "";
+            }
             return format(tr(S_M_USE), (std::string(PARAM_SYMBOL[_kind][finding().param]) + " = " + plain(findAnswer(), 10)).c_str());
     }
     return "";
@@ -1343,7 +1358,7 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
         if (std::isinf(actual) || std::isinf(w)) return actual == w;
         return w == 0 ? std::fabs(actual) <= tolerance : std::fabs(actual - w) <= tolerance * std::fabs(w);
     };
-    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "sum", "multi", "events", "tree", "bayes", "count", "all"};
+    static const char* const views[] = {"list", "params", "calc", "inverse", "table", "details", "find", "approx", "sum", "data", "sample", "multi", "events", "tree", "bayes", "count", "all"};
     static const char* const kinds[] = {"binomial", "geometric", "hypergeometric", "poisson", "negbinomial", "uniform",
                                         "exponential", "normal", "student", "chi2", "fisher", "gamma", "beta", "weibull", "lognormal"};
     static const char* const questions[] = {"le", "lt", "ge", "gt", "between", "open", "equal"};
@@ -1352,6 +1367,7 @@ bool ProbabilityApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "kind") return expect(onEvents() ? "events" : onMulti() ? "multinomial" : kinds[_kind]);
     if (what == "multi") return debugMulti(in, detail);
     if (what == "events") return debugEvents(in, detail);
+    if (what == "data") return debugData(in, detail);
     if (what == "question") return expect(questions[static_cast<int>(question())]);
     if (what == "tail") return expect(law().tail == 0 ? "left" : law().tail == 1 ? "right" : law().tail == 2 ? "central" : "outer");
     if (what == "typing") return expect(_typing ? (activeEntry().len ? activeEntry().text : "empty") : "none");

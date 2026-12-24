@@ -1,8 +1,8 @@
 # PROBABILITY-REVAMP-01
 
-Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4, 5A, 5B and 5C are done.
-No golden was changed. The calculator was flashed on 2026-12-24, but nothing was timed or
-measured on it, so the numbers below come from the emulator, the PC or the firmware image.
+Branch `probability-revamp-01`, 2026-12-24, local and not pushed. Phases 1 to 4 and 5A to 5D are done.
+No golden was changed. The calculator is flashed at the end of each phase and starts
+normally, but the app was not timed or measured on it, so the numbers below come from the emulator, the PC or the firmware image.
 
 ## Base
 
@@ -19,7 +19,8 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `3372e43` | 4. Events, tree and Bayes |
 | `d5e09a8` | 5A. More approximations, two outer tails, both steps of a discrete inverse, more missing parameters |
 | `bc48f5a` | 5B. Counting, nCr, nPr and ! in every field and in Calculation, aX + bY |
-| the commit `feat(probability): gamma, beta, Weibull…` | 5C. Second page of the list, four more distributions, multinomial |
+| `7a39870` | 5C. Second page of the list, four more distributions, multinomial |
+| the commit `feat(probability): compare a list…` | 5D. A Statistics list beside the distribution, random samples |
 
 ## What was wrong
 
@@ -34,7 +35,7 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 ## Engine
 
 `src/math/stats/StatsDistributions.*` holds the special functions and
-`src/math/stats/StatsProbability.*` the 11 distributions. Statistics and Probability use the
+`src/math/stats/StatsProbability.*` the 15 distributions. Statistics and Probability use the
 same functions; there is one implementation of each in the firmware.
 
 - **Tails.** The upper tail is computed directly, never as 1 − CDF. An interval is the
@@ -238,14 +239,41 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
   very narrow distribution (density above 1e30) is no longer flat.
 - The saved file is version 5 (the multinomial added at the end). Older files are still read.
 
+### Data and random samples (5D)
+
+- TOOLS → **Data and random samples**, for all 15 distributions (not the multinomial). It puts
+  a list of Statistics beside the distribution: bars for the list, a curve (or a level per value
+  when X is discrete) for the distribution, and n, the mean and s of the list over the mean and
+  σ of the distribution. ←→ changes the list; excluded and blank rows do not count.
+- Both are drawn in the same units (share of the list ÷ width of the bar, against the density),
+  so the heights compare directly. There are about √n bars, from 5 to 20 before rounding the
+  width; Statistics uses Sturges' rule, which gives fewer.
+- The axis holds the distribution and the list. Values more than three interquartile ranges
+  away from both would flatten the rest: they are left out and counted ("76 outside the graph").
+  The numbers below always use the whole list.
+- TOOLS there offers **Use N(x̄, s)**: the parameters that give the distribution the mean of the
+  list (normal, exponential, geometric, Poisson, and p of a binomial with the n on screen).
+- **Random sample**: how many values (1 to 1,000), the list and a seed. The same seed gives the
+  same values, and it goes up by one after each sample. The first empty list is offered; if the
+  chosen one has numbers, the button turns amber and says what will be replaced. The list is the
+  same one in Statistics and Regression.
+- `StatsSample.*` uses the generator of Statistics (xoshiro128**), Marsaglia and Tsang for the
+  gamma (and χ², t, F and beta from it), Hörmann's PTRS for a Poisson of mean 10 or more, and a
+  table with binary search for the binomial and the hypergeometric. Normal, uniform and t values
+  are rounded to about a thousandth of the spread, and the positive ones to five digits.
+- It is a comparison by eye. The tests of fit are in the Tests tab of Statistics.
+- Fixed on the way: the axis of a discrete distribution no longer shows 2.5 or 7.5.
+- The saved file is version 6 (how many and the seed added at the end). Older files are read.
+
 ## Tests
 
 | Check | Result |
 |---|---|
 | `scripts/validate-probability.py` (mpmath, scipy) | 10,322 comparisons, 0 fail |
 | `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations; each parameter found gives back its probability to 1e-11) | 2,056 + 81 + 2,704 checks, 0 fail |
+| `tests/host/probability_sample_checks.cpp` (38 laws with 20,000 values each against their distribution function, Kolmogorov-Smirnov at 0.1 %; 15 extreme laws; run by the previous script) | 137 checks, 0 fail |
 | `tests/host/probability_events_checks.cpp` (events, tree and Bayes against counting whole groups; run by the previous script) | 227,330 checks, 0 fail, worst relative error 2.2e-15 |
-| `scripts/test-probability-revamp.py` (49 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,898 checks, 0 fail |
+| `scripts/test-probability-revamp.py` (55 emulator flows; layout and glyph audit at every screenshot; also in CI) | 2,237 checks, 0 fail |
 | `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
 | `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
 | `scripts/test-filming-regressions.py` | all pass |
@@ -256,8 +284,8 @@ app, and `settings_smoke`, where only the build number changes. Five scripts end
 error code on the base too, and in the same way. Every screenshot of the new app was opened
 and looked at, in English and Spanish.
 
-The production firmware builds: flash 6,888,961 B (+130,392), static RAM 121,800 B (+1,560).
-That is 52.6 % of the 12.5 MB application partition.
+The production firmware builds: flash 6,936,501 B at 5C (+177,932), static RAM 121,800 B (+1,560).
+That is 52.9 % of the 12.5 MB application partition.
 
 ## Memory
 
@@ -268,7 +296,7 @@ take more than on the ESP32-S3, so the device will use less.
 |---|---:|---:|
 | Launcher | 38,288 B | 38,288 B |
 | Probability open (every screen of the new app: 44,120 to 44,168 B) | 48,016 B | 44,168 B |
-| Highest use in the whole session | 50,896 B | 46,176 B |
+| Highest use in the whole session | 50,896 B | 45,872 B |
 | Launcher after closing it 1 time | 38,288 B | 38,312 B |
 | Launcher after closing it 10 times | 38,288 B | 38,312 B |
 | LVGL objects in the app | 26 | 17 |
@@ -277,8 +305,9 @@ There is no leak: the use is the same after 1 and after 10 cycles, and so are th
 objects. The new app uses less because it draws its panel itself.
 
 Other memory, read from the firmware's symbols: the app object takes 2,272 B of internal heap,
-created at boot like every app; the state of the 11 distributions takes 1,892 B of PSRAM; the
-static buffer of the graph is 1,200 B. Tables are computed for the visible rows only, so they
+created at boot like every app; the state of the distributions and of the other screens takes
+about 4 KB of PSRAM; the static buffers of the graphs are 1,800 B. A sample of 1,000 values uses
+8 KB of PSRAM in the list, and up to about 80 KB for a moment while a binomial is drawn. Tables are computed for the visible rows only, so they
 need no buffer. The free internal heap and PSRAM of the running device were **not measured**:
 the firmware prints them in its `[MEM]` lines.
 
@@ -307,7 +336,8 @@ each distribution, in microseconds:
 
 **Not measured on the calculator.** It has no double-precision unit, so it will be some
 hundreds of times slower. As an estimate only: a question stays under about 25 ms, and the
-slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1 s.
+slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1 s. A sample of
+1,000 values took 5 ms at most on the PC, so the slowest laws could take a second or two.
 
 ## Not done, and known limits
 
@@ -323,7 +353,7 @@ slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1
 ## Checklist on the calculator (15 minutes at most)
 
 English, 10 digits (the default precision). The same keys run in the emulator as the flow
-`device-checklist`. "Back to the list" means BACK until the 11 distributions appear.
+`device-checklist`. "Back to the list" means BACK until the list with drawings appears.
 
 | # | Keys | Expected |
 |---|---|---|
@@ -373,6 +403,10 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | 44 | Back to the list, Log-normal, 3 EXE, 0.5 EXE, → 30 EXE | P(X ≥ 30) = **0.2111623207** |
 | 45 | Back to the list, ← Multinomial, EXE | **0.135**; 60 orders of 0.00225 |
 | 46 | TOOLS EXE three times, then 1/6 EXE 2 EXE five times, 2 EXE | Two of each number with 12 dice: **0.003438285894** |
+| 47 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ ↓ EXE | The curve of N(100, 15), with the first list that has numbers, or "The lists are empty" |
+| 48 | EXE, 200 EXE, ↓ (leave the list offered if it says "empty"), 1 EXE, EXE | The 200 values as bars under the curve: mean **98.9552**, s **15.4859** |
+| 49 | TOOLS EXE | The curve moves to that mean and s |
+| 50 | EXE ↓ ↓ ↓ | Amber button "Replace …"; BACK leaves the list as it is. Open Statistics: the 200 values are there |
 
 Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
 a delay.

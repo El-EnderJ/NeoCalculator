@@ -22,6 +22,7 @@
 #include "ProbabilityText.h"
 #include "ProbabilityEntry.h"
 #include "../math/stats/StatsCounting.h"
+#include "../math/stats/StatsProbability.h"
 #include "../ui/MathRenderer.h"
 #include <cstdio>
 #include <string>
@@ -98,6 +99,7 @@ void drawRing(lv_layer_t* layer, int cx, int cy, int r, uint32_t color);
 std::string fitted(double v, int px, int width, int most = 6);          // fewer digits until it fits
 std::string countText(const stats::Count& c, int px, int width);        // all its digits, or mantissa and exponent
 std::string entryError(prob::EntryError e);
+std::string modelText(const stats::ProbModel& m, int digits);           // N(170, 25)
 std::string shown(const prob::Entry& e);   // as the user sees it
 std::string percent(double p);             // "24.6 %"; more digits when tiny or nearly 100
 

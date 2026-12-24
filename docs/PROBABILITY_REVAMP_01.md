@@ -1,8 +1,9 @@
 # PROBABILITY-REVAMP-01
 
-Branch `probability-revamp-01`, 2026-12-24, local and not pushed. Phases 1 to 4 and 5A to 5D are done.
-No golden was changed. The calculator is flashed at the end of each phase and starts
-normally, but the app was not timed or measured on it, so the numbers below come from the emulator, the PC or the firmware image.
+Branch `probability-revamp-01`, 2026-12-24. Phases 1 to 4 and 5A to 5D are done. The goldens of
+Probability were re-blessed after the owner's review (`1773b00`). The app was timed and measured on
+the calculator (see Memory and Speed); the other numbers come from the emulator, the PC or the
+firmware image.
 
 ## Base
 
@@ -308,8 +309,20 @@ Other memory, read from the firmware's symbols: the app object takes 2,272 B of 
 created at boot like every app; the state of the distributions and of the other screens takes
 about 4 KB of PSRAM; the static buffers of the graphs are 1,800 B. A sample of 1,000 values uses
 8 KB of PSRAM in the list, and up to about 80 KB for a moment while a binomial is drawn. Tables are computed for the visible rows only, so they
-need no buffer. The free internal heap and PSRAM of the running device were **not measured**:
-the firmware prints them in its `[MEM]` lines.
+need no buffer.
+
+Measured on the calculator (2026-12-24, temporary build of `1e55832`):
+
+| Moment | LVGL pool in use | Highest | Internal heap free | PSRAM free |
+|---|---:|---:|---:|---:|
+| Launcher, before | 20,456 B | 22,580 B | 141,080 B | 8,207,263 B |
+| Probability open, after three distributions and their tabs | 24,084 B | 25,584 B | 140,416 B | 8,203,095 B |
+| Launcher, closed 1 time | 20,460 B | 25,584 B | 140,416 B | 8,203,647 B |
+| Launcher, closed 11 times | 20,460 B | 25,584 B | 140,416 B | 8,203,647 B |
+
+The first use keeps 664 B of internal heap and 3.6 KB of PSRAM (the state of the app). After that
+every open and close cycle ends with the same numbers: no leak. With the random samples and all
+their screens the pool reached 25,908 B, 42 % of the 64 KB.
 
 ## Speed
 
@@ -334,79 +347,134 @@ each distribution, in microseconds:
 | Weibull | 0.9 | 0.1 | 2.3 |
 | Log-normal | 0.7 | 0.1 | 1.5 |
 
-**Not measured on the calculator.** It has no double-precision unit, so it will be some
-hundreds of times slower. As an estimate only: a question stays under about 25 ms, and the
-slowest inverse (χ² or F with 100,000 degrees of freedom) could take about 0.1 s. A sample of
-1,000 values took 5 ms at most on the PC, so the slowest laws could take a second or two.
+### On the calculator
+
+Measured on 2026-12-24 with temporary timing code, not committed. The time runs from the key
+leaving the keypad scanner to the last pixel of the frame that shows the result; the 20 ms
+debounce of a real key comes before it. Median / worst of 10 key presses, in milliseconds, with
+ordinary parameters such as N(100, 15) or B(20, 0.5). "Tail" is 4 presses, the table row 5.
+
+| Distribution | Move a bound | Type a digit | Change the question | Inverse | Change its tail | Table row |
+|---|---:|---:|---:|---:|---:|---:|
+| Binomial | 79 / 80 | 79 / 80 | 81 / 85 | 88 / 89 | 92 / 100 | 108 / 109 |
+| Geometric | 74 / 75 | 74 / 74 | 75 / 79 | 83 / 84 | 86 / 93 | 104 / 106 |
+| Hypergeometric | 77 / 81 | 79 / 80 | 82 / 85 | 89 / 89 | 92 / 100 | 95 / 96 |
+| Poisson | 82 / 83 | 82 / 83 | 84 / 87 | 90 / 92 | 93 / 101 | 106 / 107 |
+| Negative binomial | 75 / 76 | 74 / 75 | 73 / 80 | 83 / 85 | 86 / 94 | 105 / 108 |
+| Uniform | 88 / 88 | 86 / 86 | 88 / 93 | 90 / 90 | 95 / 105 | 96 / 97 |
+| Exponential | 92 / 93 | 92 / 92 | 93 / 96 | 96 / 96 | 100 / 110 | 106 / 108 |
+| Normal | **106 / 109** | 96 / 97 | 83 / 99 | 108 / 109 | 113 / 125 | 109 / 109 |
+| Student t | 100 / 100 | 98 / 99 | 101 / 105 | 110 / 112 | 116 / 124 | 104 / 107 |
+| Chi-squared | 97 / 97 | 96 / 96 | 98 / 102 | 104 / 107 | 110 / 118 | 107 / 108 |
+| Fisher F | 98 / 99 | 97 / 98 | 99 / 104 | 106 / 106 | 112 / 125 | 107 / 109 |
+| Gamma | 99 / 99 | 98 / 98 | 100 / 104 | 107 / 109 | 112 / 119 | 108 / 108 |
+| Beta | **107 / 108** | 103 / 105 | 106 / 113 | 112 / 113 | 119 / 131 | 105 / 106 |
+| Weibull | **106 / 107** | 105 / 105 | 107 / 110 | 109 / 110 | 114 / 123 | 107 / 108 |
+| Log-normal | 99 / 99 | 98 / 101 | 99 / 104 | 102 / 102 | 107 / 116 | 107 / 108 |
+
+The arithmetic is not what takes the time. Moving the bound of N(100, 15) takes 110 ms: 5 ms to
+handle the key and compute, 1 ms of waiting, 31 ms sending pixels to the display and 73 ms
+drawing. Every key redraws the whole panel (67,400 pixels, 88 % of the screen) in 4 strips, and
+the panel is drawn again for each strip. Redrawing only what changes would shorten it. That is
+not done: it is a decision for the owner.
+
+Extremes, computation only (add about 100 ms for the screen):
+
+| Case | Time | Estimate before measuring |
+|---|---:|---:|
+| Question, ordinary parameters, worst (Student t) | 4.5 ms | under 25 ms |
+| Question, worst accepted parameters (Poisson 1,000,000, far from the mean) | 151 ms | under 25 ms |
+| Inverse, worst (Gamma(100000, 1), two outer tails, 0.999999) | 1,561 ms | 100 ms |
+| The same at the default 0.95 | 887 ms | 100 ms |
+| Opening the table, worst (Gamma(100000, 1)) | 1,147 ms | none |
+| Sample of 1,000 values, worst (Beta(0.1, 0.1)) | 318 ms | 1 to 2 s |
+| The same from the app, with the list saved | 505 ms | 1 to 2 s |
+
+The estimate for the inverses was too low by a factor of ten to fifteen; it only shows with
+parameters near the limits. With ordinary ones no inverse took more than 25 ms in the app.
 
 ## Not done, and known limits
 
-- Device timing, device memory and the look on the real LCD are pending: they need the owner.
-- `probability_smoke.ppm` and `probability_edit_smoke.ppm` show the old app. They were left
-  untouched. New candidates need the owner's review.
+- The look on the real LCD is pending: it needs the owner.
+- Some questions of the normal, beta and Weibull take slightly more than 100 ms to appear. See
+  Speed.
 - A value stored in a variable has full precision until the calculator is switched off. The
   variables file keeps a fraction, so a very small value (below about 1e-9) comes back with
   fewer digits, and below about 1e-19 as 0. That is how the shared file works; it was not
   changed.
 - Some older specs in `docs/specs` still mention `ProbEngine`. They are historical.
 
-## Checklist on the calculator (15 minutes at most)
+## Checklist on the calculator
 
-English, 10 digits (the default precision). The same keys run in the emulator as the flow
-`device-checklist`. "Back to the list" means BACK until the list with drawings appears.
+English, 10 digits (the default precision). "Back to the list" means BACK until the list with
+drawings appears. The steps expect the questions a new calculator starts with: if another one is
+on screen, ← or → brings it to P(X ≤ …).
+
+### First: 15 steps, 15 minutes at most
+
+They catch the failures that matter most: wrong numbers, tiny tails, a frozen calculator and lost
+data. Stop and note the step if any of them fails.
 
 | # | Keys | Expected |
 |---|---|---|
 | 1 | Open Probability, choose Normal. EXE, 100 EXE, 15 EXE, 120 EXE | Title N(100, 15); P(X ≤ 120) = **0.9087887803** |
 | 2 | ↓ → ← ←, then hold → for a second, then hold ← ; ↑ | The bound moves and the shading follows at once; ↑ returns to the question |
 | 3 | → → , 90 EXE, 110 EXE | P(90 ≤ X ≤ 110) = **0.4950149249** |
-| 4 | → | P(X = …) = 0, with the density labelled "not a probability" |
-| 5 | SHIFT 2, 0.95 EXE; then → → | **124.6728044**; then 70.60054023 and 129.3994598 |
-| 6 | ↑ (the tab gets a box), →, →; ↓ ↓ | Table with 100 selected; mean 100, variance 225; formula |
-| 7 | TOOLS EXE, 100 EXE, 120 EXE, 0.9 EXE | σ = **15.60608292** |
-| 8 | TOOLS EXE | Title N(100, 15.606); result 0.9 |
-| 9 | Back to the list, Binomial, EXE, 20 EXE, 0.5 EXE, 6 EXE | P(X ≤ 6) = **0.05765914917** |
-| 10 | → →; then → → 12 EXE | P(X = 6) = **0.0369644165**; P(X ≥ 12) = **0.2517223358** |
-| 11 | SHIFT 2, 0.95 EXE | k = **14**, reaching 0.9793052673 |
-| 12 | BACK BACK ↑, 100 EXE, 0.5 EXE, → → → 55 EXE, TOOLS ↓ EXE | Exact **0.864373488**, normal **0.8643339391** |
-| 13 | Back to the list, Geometric, EXE, 0.2 EXE, 3 EXE; → → | **0.488**; P(X = 3) = **0.128** |
-| 14 | Back, Hypergeometric, 50 EXE, 5 EXE, 10 EXE, → → 2 EXE | P(X = 2) = **0.2098397176** |
-| 15 | Back, Poisson, 4 EXE, 2 EXE | **0.2381033056** |
-| 16 | Back, Exponential, 0.5 EXE, 3 EXE | **0.7768698399** |
-| 17 | Back, Student t, 9 EXE, SHIFT 2, 0.975 EXE | **2.262157163** |
-| 18 | Back, Chi-squared, 4 EXE, SHIFT 2, 0.95 EXE | **9.487729037** |
-| 19 | Back, Fisher F, 5 EXE, 5 EXE, 2 EXE | **0.7674886809** |
-| 20 | Back, Normal, 0 EXE, 1 EXE, → 6 EXE | P(X ≥ 6) = **9.86587645×10⁻¹⁰** |
-| 21 | STO ↓ EXE | Footer: Stored → A |
-| 22 | BACK ↓ 0 EXE; then 1 EXE | "It must be greater than 0" beside σ; then it calculates |
-| 23 | HOME, open Probability again | Normal is still chosen, with 0 and 1 |
-| 24 | Settings, Español, open Probability | Everything in Spanish, no boxes, nothing cut |
-| 25 | In the list, left column, ↓ to Events, EXE; then → → | P(A∪B) = **0.6**; P(A\|B) = **0.75**, 0.3 / 0.4 |
-| 26 | ↓ ↓ ↓ → → → → | Independent: P(A\|B) = **0.5** |
-| 27 | SHIFT 2 | Tree of 3 branches, P(B) = **0.021** |
-| 28 | SHIFT 3; → → | P(A₁\|B) = **0.2380952381**; P(A₃\|B) = **0.4761904762** |
-| 29 | TOOLS EXE, SHIFT 2, 0.01 EXE 0.95 EXE 0.05 EXE, SHIFT 3 | P(B) = **0.059**; P(A₁\|B) = **0.1610169492** |
-| 30 | Back to the list, Normal, 0 EXE, 1 EXE, SHIFT 2, ← | P(\|X\| ≥ x) = 0.05: x = **1.959963985** |
-| 31 | Back to the list, Binomial, 20 EXE, 0.5 EXE, SHIFT 2 | k = **14**; P(X ≤ 13) = 0.9423408508 is closer to 0.95 |
-| 32 | BACK BACK ↑, 100 EXE, 0.02 EXE, 3 EXE, TOOLS ↓ EXE, ↑ → → | Exact **0.8589615634**, Poisson **0.8571234605**, reliable |
-| 33 | ← | Normal without ±0.5: **0.762474738**, not reliable |
-| 34 | Back to the list, Exponential, 1 EXE, TOOLS EXE, 2 EXE, 0.9 EXE | λ = **1.151292546** |
-| 35 | Back to the list, Events, SHIFT 4, 49 EXE 6 EXE | Combinations = **13983816** |
-| 36 | ↓ | Permutations = **10068347520** |
-| 37 | Back to the list, Binomial, ↓, 10 SHIFT 8 3 ÷ 2 ^ 10 | p = 10C3/2^10 = **0.1171875** |
-| 38 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ EXE, 3 EXE, −2 EXE, 65 EXE, 20 EXE | 3X − 2Y: **N(170, 60.20797289)** |
-| 39 | TOOLS EXE, 200 EXE | P(X ≤ 200) = **0.6908541396** |
-| 40 | Calculation: SHIFT 8, 10 → 3 EXE; then AC, SHIFT 7, 10 → 3 EXE | **120**; **720** |
-| 41 | Back to the list, right column, ↓ past Fisher F to Gamma, EXE, 3 EXE, 0.5 EXE, → 10 EXE | P(X ≥ 10) = **0.1246520195** |
-| 42 | Back to the list, Weibull, 1.5 EXE, 1000 EXE, SHIFT 2, 0.1 EXE | x = **223.0755256** |
-| 43 | Back to the list, Beta, 2 EXE, 3 EXE, 0.5 EXE | **0.6875** |
-| 44 | Back to the list, Log-normal, 3 EXE, 0.5 EXE, → 30 EXE | P(X ≥ 30) = **0.2111623207** |
-| 45 | Back to the list, ← Multinomial, EXE | **0.135**; 60 orders of 0.00225 |
-| 46 | TOOLS EXE three times, then 1/6 EXE 2 EXE five times, 2 EXE | Two of each number with 12 dice: **0.003438285894** |
-| 47 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ ↓ EXE | The curve of N(100, 15), with the first list that has numbers, or "The lists are empty" |
-| 48 | EXE, 200 EXE, ↓ (leave the list offered if it says "empty"), 1 EXE, EXE | The 200 values as bars under the curve: mean **98.9552**, s **15.4859** |
-| 49 | TOOLS EXE | The curve moves to that mean and s |
-| 50 | EXE ↓ ↓ ↓ | Amber button "Replace …"; BACK leaves the list as it is. Open Statistics: the 200 values are there |
+| 4 | SHIFT 2, 0.95 EXE | x = **124.6728044** |
+| 5 | BACK; SHIFT 3, BACK; SHIFT 4, BACK; TOOLS, BACK; TOOLS EXE, BACK | Each BACK returns to Calculate, still P(90 ≤ X ≤ 110) = 0.4950149249 |
+| 6 | 130 ÷ BACK; then BACK, BACK | The unfinished 130÷ goes and 90 comes back; then the parameters 100 and 15; then the list, with Normal chosen |
+| 7 | EXE, ↓ 0 EXE; then −5 EXE; then 15 EXE | "It must be greater than 0" beside σ, twice, and the calculator still answers; with 15 it calculates again |
+| 8 | BACK ↑, 0 EXE, 1 EXE, ←, 6 EXE | P(X ≥ 6) = **9.86587645×10⁻¹⁰** (9.865876e-10) |
+| 9 | Back to the list, Binomial, EXE, 20 EXE, 0.5 EXE, 6 EXE; then → → → →, 12 EXE | P(X ≤ 6) = **0.05765914917**; P(X ≥ 12) = **0.2517223358** |
+| 10 | SHIFT 2, 0.95 EXE | k = **14**, reaching 0.9793052673 |
+| 11 | Wait 3 seconds, HOME, restart the calculator, open Probability, EXE | Binomial is still chosen, with 20 and 0.5 |
+| 12 | Back to the list, Fisher F, EXE, 100000 EXE, 100000 EXE, SHIFT 2, ↓ → → | An answer after every key, never frozen (at 0.97, x = 1.011966278) |
+| 13 | HOME, Calculation: SHIFT 8, 5 → 2 EXE | 5 nCr 2 = **10** |
+| 14 | AC, SHIFT 7, 5 → 2 EXE | 5 nPr 2 = **20** |
+| 15 | HOME, Probability, back to the list, left column, ↓ to Events, EXE, SHIFT 3; then BACK BACK | P(A₁\|B) = **0.2380952381**; then Events; then the list |
 
-Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
-a delay.
+### Optional
+
+The other functions. In the emulator, the flows `device-checklist` and `device-checklist-5a` to
+`-5d` go through the same functions.
+
+| # | Keys | Expected |
+|---|---|---|
+| 16 | Normal, EXE, 100 EXE, 15 EXE, ← or → to P(X = …) | 0, with the density labelled "not a probability" |
+| 17 | SHIFT 3; SHIFT 4; ↓ | Table with 100 selected; mean 100, variance 225; formula |
+| 18 | BACK, TOOLS EXE, 100 EXE, 120 EXE, 0.9 EXE | σ = **15.60608292** |
+| 19 | TOOLS EXE | Title N(100, 15.606); result 0.9 |
+| 20 | Back to the list, Binomial, EXE, 100 EXE, 0.5 EXE, ← or → to P(X ≤ …), 55 EXE, TOOLS ↓ EXE | Exact **0.864373488**, normal **0.8643339391** |
+| 21 | Back to the list, Geometric, EXE, 0.2 EXE, 3 EXE; → → | **0.488**; P(X = 3) = **0.128** |
+| 22 | Back, Hypergeometric, 50 EXE, 5 EXE, 10 EXE, → → 2 EXE | P(X = 2) = **0.2098397176** |
+| 23 | Back, Poisson, 4 EXE, 2 EXE | **0.2381033056** |
+| 24 | Back, Exponential, 0.5 EXE, 3 EXE | **0.7768698399** |
+| 25 | Back, Student t, 9 EXE, SHIFT 2, 0.975 EXE | **2.262157163** |
+| 26 | Back, Chi-squared, 4 EXE, SHIFT 2, 0.95 EXE | **9.487729037** |
+| 27 | Back, Fisher F, 5 EXE, 5 EXE, 2 EXE | **0.7674886809** |
+| 28 | STO ↓ EXE | Footer: Stored → A |
+| 29 | Settings, Español, open Probability | Everything in Spanish, no boxes, nothing cut |
+| 30 | In the list, left column, ↓ to Events, EXE; then → → | P(A∪B) = **0.6**; P(A\|B) = **0.75**, 0.3 / 0.4 |
+| 31 | ↓ ↓ ↓ → → → → | Independent: P(A\|B) = **0.5** |
+| 32 | SHIFT 2 | Tree of 3 branches, P(B) = **0.021** |
+| 33 | SHIFT 3, TOOLS EXE, SHIFT 2, 0.01 EXE 0.95 EXE 0.05 EXE, SHIFT 3 | P(B) = **0.059**; P(A₁\|B) = **0.1610169492** |
+| 34 | Back to the list, Normal, 0 EXE, 1 EXE, SHIFT 2, ← | P(\|X\| ≥ x) = 0.05: x = **1.959963985** |
+| 35 | Back to the list, Binomial, 20 EXE, 0.5 EXE, SHIFT 2 | k = **14**; P(X ≤ 13) = 0.9423408508 is closer to 0.95 |
+| 36 | BACK BACK ↑, 100 EXE, 0.02 EXE, 3 EXE, TOOLS ↓ EXE, ↑ → → | Exact **0.8589615634**, Poisson **0.8571234605**, reliable |
+| 37 | ← | Normal without ±0.5: **0.762474738**, not reliable |
+| 38 | Back to the list, Exponential, 1 EXE, TOOLS EXE, 2 EXE, 0.9 EXE | λ = **1.151292546** |
+| 39 | Back to the list, Events, SHIFT 4, 49 EXE 6 EXE | Combinations = **13983816** |
+| 40 | ↓ | Permutations = **10068347520** |
+| 41 | Back to the list, Binomial, ↓, 10 SHIFT 8 3 ÷ 2 ^ 10 | p = 10C3/2^10 = **0.1171875** |
+| 42 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ EXE, 3 EXE, −2 EXE, 65 EXE, 20 EXE | 3X − 2Y: **N(170, 60.20797289)** |
+| 43 | TOOLS EXE, 200 EXE | P(X ≤ 200) = **0.6908541396** |
+| 44 | Back to the list, right column, ↓ past Fisher F to Gamma, EXE, 3 EXE, 0.5 EXE, → 10 EXE | P(X ≥ 10) = **0.1246520195** |
+| 45 | Back to the list, Weibull, 1.5 EXE, 1000 EXE, SHIFT 2, 0.1 EXE | x = **223.0755256** |
+| 46 | Back to the list, Beta, 2 EXE, 3 EXE, 0.5 EXE | **0.6875** |
+| 47 | Back to the list, Log-normal, 3 EXE, 0.5 EXE, → 30 EXE | P(X ≥ 30) = **0.2111623207** |
+| 48 | Back to the list, ← Multinomial, EXE | **0.135**; 60 orders of 0.00225 |
+| 49 | TOOLS EXE three times, then 1/6 EXE 2 EXE five times, 2 EXE | Two of each number with 12 dice: **0.003438285894** |
+| 50 | Back to the list, Normal, 100 EXE, 15 EXE, TOOLS ↓ ↓ EXE | The curve of N(100, 15), with the first list that has numbers, or "The lists are empty" |
+| 51 | EXE, 200 EXE, ↓ (leave the list offered if it says "empty"), 1 EXE, EXE | The 200 values as bars under the curve: mean **98.9552**, s **15.4859** |
+| 52 | TOOLS EXE | The curve moves to that mean and s |
+| 53 | EXE ↓ ↓ ↓ | Amber button "Replace …"; BACK leaves the list as it is. Open Statistics: the 200 values are there |

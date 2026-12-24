@@ -20,7 +20,7 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `d5e09a8` | 5A. More approximations, two outer tails, both steps of a discrete inverse, more missing parameters |
 | `bc48f5a` | 5B. Counting, nCr, nPr and ! in every field and in Calculation, aX + bY |
 | `7a39870` | 5C. Second page of the list, four more distributions, multinomial |
-| the commit `feat(probability): compare a list…` | 5D. A Statistics list beside the distribution, random samples |
+| `2fd1902` | 5D. A Statistics list beside the distribution, random samples |
 
 ## What was wrong
 
@@ -284,8 +284,8 @@ app, and `settings_smoke`, where only the build number changes. Five scripts end
 error code on the base too, and in the same way. Every screenshot of the new app was opened
 and looked at, in English and Spanish.
 
-The production firmware builds: flash 6,936,501 B at 5C (+177,932), static RAM 121,800 B (+1,560).
-That is 52.9 % of the 12.5 MB application partition.
+The production firmware builds: flash 6,955,389 B (+196,820), static RAM 122,400 B (+2,160).
+That is 53.1 % of the 12.5 MB application partition.
 
 ## Memory
 

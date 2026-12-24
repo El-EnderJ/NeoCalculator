@@ -50,7 +50,6 @@ enum Str : int {
 const char* tr(Str s);
 const char* lawName(int kind);
 const char* paramMeaning(int kind, int index);
-const char* lawUse(int kind);             // a few words for the list
 const char* lawConvention(int kind);      // what X counts and what the parameters mean
 
 // Not translated.

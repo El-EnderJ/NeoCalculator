@@ -16,7 +16,7 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `24c982e` | 2. The new app |
 | `9521b47` | 3. Missing parameter, normal approximation, store the result |
 | `993c703` | Fix: two names clashed with Arduino and FreeRTOS macros, so the firmware only builds from here |
-| `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review |
+| `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review. The list with drawings came back afterwards, at the owner's request |
 
 ## What was wrong
 
@@ -120,7 +120,7 @@ the tabs, ←→ changes tab and ↓ or EXE goes back in. SHIFT + 1 to 4 is a sh
 
 | Screen | What it does | Keys |
 |---|---|---|
-| List | One list in two groups: name, notation and when to use it; remembers the last one and its parameters | ↑↓, ←→ other group, EXE |
+| List | All 11 at once in two columns, each with its name, notation and a small drawing of its shape; no tabs here; remembers the last one and its parameters | arrows, EXE |
 | Parameters | One row each with its meaning; accepts 1/6; the error is beside its field | digits, ↑↓, EXE |
 | Calculate | Question, graph and result | On the question: ←→ changes it. ↓ or EXE goes to the bound: ←→ moves it, digits replace it |
 | Inverse | Left tail, right tail, central interval | The same: ←→ changes the tail, ↓ goes to the probability |

@@ -208,6 +208,29 @@ std::string shown(const prob::Entry& e) {
 // "24.6 %"; more digits when the percentage is tiny or nearly 100.
 std::string percent(double p) { return plain(p * 100, 6) + " %"; }
 
+// Heights of a small bar chart or curve that suggests each distribution's shape.
+constexpr uint8_t SHAPES[11][9] = {
+    {2, 6, 12, 16, 16, 12, 6, 2, 0}, {17, 13, 10, 8, 6, 4, 3, 2, 0}, {8, 16, 14, 8, 4, 2, 1, 0, 0},
+    {5, 12, 17, 15, 11, 7, 4, 2, 0}, {3, 8, 13, 16, 14, 11, 8, 5, 0},
+    {0, 12, 12, 12, 12, 12, 12, 12, 0}, {17, 12, 9, 6, 5, 3, 2, 1, 1}, {0, 1, 5, 13, 17, 13, 5, 1, 0},
+    {1, 2, 6, 12, 15, 12, 6, 2, 1}, {0, 11, 16, 13, 9, 6, 4, 2, 1}, {0, 14, 17, 11, 7, 4, 3, 2, 1}};
+
+void drawShape(lv_layer_t* layer, int kind, int x, int base, uint32_t color) {
+    const uint8_t* h = SHAPES[kind];
+    if (st::probDiscrete(static_cast<st::ProbKind>(kind))) {
+        for (int i = 0; i < 8; ++i) if (h[i]) sui::drawBox(layer, x + i * 4, base - h[i], x + i * 4 + 2, base, color, 0);
+        return;
+    }
+    if (kind == 5) {   // uniform: a flat top, not a curve
+        sui::drawBox(layer, x + 4, base - 12, x + 28, base - 11, color, 0);
+        sui::drawBox(layer, x + 4, base - 12, x + 5, base, color, 0);
+        sui::drawBox(layer, x + 27, base - 12, x + 28, base, color, 0);
+        sui::drawBox(layer, x, base, x + 32, base, color, 0);
+        return;
+    }
+    for (int i = 1; i < 9; ++i) sui::drawLine(layer, x + (i - 1) * 4, base - h[i - 1], x + i * 4, base - h[i], color, 2);
+}
+
 }  // namespace
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -219,9 +242,9 @@ void ProbabilityApp::drawPanel(lv_event_t* e) {
     if (!layer || !_panel || _laws.empty()) return;
     lv_area_t a;
     lv_obj_get_coords(_panel, &a);
+    if (_view == View::LIST) { drawList(layer, a.x1, a.y1); return; }
     drawTabs(layer, a.x1, a.y1);
     if (_menuOpen) return;   // the menu covers the rest
-    if (_view == View::LIST) { drawList(layer, a.x1, a.y1); return; }
     if (_view == View::PARAMS) { drawParams(layer, a.x1, a.y1); return; }
     if (_view == View::FIND) { drawFind(layer, a.x1, a.y1); return; }
     if (_view == View::APPROX) { drawHead(layer, a.x1, a.y1, ""); drawGraph(layer, a.x1, a.y1); drawApprox(layer, a.x1, a.y1); return; }
@@ -280,29 +303,18 @@ void ProbabilityApp::drawHead(lv_layer_t* layer, int X, int Y, const std::string
 }
 
 void ProbabilityApp::drawList(lv_layer_t* layer, int X, int Y) {
-    put(layer, tr(S_M_LIST), 10, MUTED, LV_TEXT_ALIGN_LEFT, X + 10, Y + TITLE_Y, X + 300);
-    constexpr int ROWS = KINDS + 2;
-    for (int i = 0; i < LIST_VISIBLE; ++i) {
-        const int row = _listTop + i, y = Y + ITEMS_Y + i * ITEM_PITCH;
-        if (row == 0 || row == listRow(FIRST_CONTINUOUS) - 1) {
-            const char* t = tr(row ? S_CONTINUOUS : S_DISCRETE);
-            const int w = sui::textWidth(t, face(10));
-            put(layer, t, 10, ACCENT, LV_TEXT_ALIGN_LEFT, X + 10, y + 6, X + 14 + w);
-            sui::drawHLine(layer, X + 16 + w, X + ROW_X2, y + 12, sui::GRID);
-            continue;
-        }
-        const int k = row > listRow(FIRST_CONTINUOUS) - 1 ? row - 2 : row - 1;
-        if (k >= KINDS) break;
+    put(layer, tr(S_DISCRETE), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[0] + 4, Y + 4, X + LIST_X[0] + LIST_W);
+    put(layer, tr(S_CONTINUOUS), 12, MUTED, LV_TEXT_ALIGN_LEFT, X + LIST_X[1] + 4, Y + 4, X + LIST_X[1] + LIST_W);
+    sui::drawVLine(layer, X + 160, Y + 6, Y + LIST_Y + 6 * LIST_ROW_H, sui::GRID);
+    for (int k = 0; k < KINDS; ++k) {
+        const int column = k < FIRST_CONTINUOUS ? 0 : 1, row = column ? k - FIRST_CONTINUOUS : k;
+        const int x = X + LIST_X[column], y = Y + LIST_Y + row * LIST_ROW_H;
         const bool focus = k == _kind;
-        if (focus) sui::drawBox(layer, X + 4, y, X + 309, y + ITEM_H - 1, FOCUS_FILL, 4, 2, ACCENT);
-        const int w = sui::textWidth(lawName(k), face(14));
-        put(layer, lawName(k), 14, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, X + 12, y + 2, X + 14 + w);
-        put(layer, LAW_NOTATION[k], 12, focus ? ACCENT : MUTED, LV_TEXT_ALIGN_LEFT, X + 20 + w, y + 3, X + 200);
-        put(layer, lawUse(k), 12, MUTED, LV_TEXT_ALIGN_RIGHT, X + 130, y + 3, X + 302);
+        if (focus) sui::drawBox(layer, x, y, x + LIST_W - 1, y + LIST_ROW_H - 2, FOCUS_FILL, 5, 2, ACCENT);
+        put(layer, lawName(k), 12, focus ? ACCENT_DARK : TEXT, LV_TEXT_ALIGN_LEFT, x + 6, y + 1, x + 115);
+        put(layer, LAW_NOTATION[k], 10, MUTED, LV_TEXT_ALIGN_LEFT, x + 6, y + 14, x + 115);
+        drawShape(layer, k, x + 118, y + 23, focus ? ACCENT : 0x90A4AE);
     }
-    const int track = LIST_VISIBLE * ITEM_PITCH - 2, h = track * LIST_VISIBLE / ROWS;
-    const int ty = Y + ITEMS_Y + (track - h) * _listTop / (ROWS - LIST_VISIBLE);
-    sui::drawBox(layer, X + sui::SCROLL_X, ty, X + sui::SCROLL_X + 2, ty + h - 1, sui::FAINT, 1);
 }
 
 std::string ProbabilityApp::fieldError(int i) const {

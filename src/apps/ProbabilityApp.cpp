@@ -189,7 +189,6 @@ void ProbabilityApp::load() {
     _focus = Focus::ASK;
     sui::setHidden(_overlay, true);
     _statusBar.setTitle(sui::spanish() ? "Probabilidad" : "Probability");
-    showKind();
     show(View::LIST);
     _statusBar.update();
     lv_screen_load_anim(_screen, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, false);
@@ -918,28 +917,21 @@ void ProbabilityApp::keyTabs(const KeyEvent& ev) {
     }
 }
 
-// Scrolls the list so that the chosen distribution is on screen, with the
-// heading of its group when it is the first one.
-void ProbabilityApp::showKind() {
-    const int row = listRow(_kind), above = _kind == 0 || _kind == FIRST_CONTINUOUS ? row - 1 : row;
-    if (above < _listTop) _listTop = above;
-    if (row > _listTop + LIST_VISIBLE - 1) _listTop = row - (LIST_VISIBLE - 1);
-}
-
-// The discrete distributions, then the continuous ones; ←→ go to a group.
+// Five discrete distributions on the left, six continuous ones on the right.
 void ProbabilityApp::keyList(const KeyEvent& ev) {
+    const bool right = _kind >= FIRST_CONTINUOUS;
+    int row = right ? _kind - FIRST_CONTINUOUS : _kind;
     int next = _kind;
     switch (ev.code) {
-        case KeyCode::UP: if (_kind > 0) next = _kind - 1; break;
-        case KeyCode::DOWN: if (_kind < KINDS - 1) next = _kind + 1; break;
-        case KeyCode::LEFT: next = 0; break;
-        case KeyCode::RIGHT: next = FIRST_CONTINUOUS; break;
+        case KeyCode::UP: if (row > 0) next = _kind - 1; break;
+        case KeyCode::DOWN: if (row < (right ? KINDS - FIRST_CONTINUOUS : FIRST_CONTINUOUS) - 1) next = _kind + 1; break;
+        case KeyCode::LEFT: if (right) next = std::min(row, FIRST_CONTINUOUS - 1); break;
+        case KeyCode::RIGHT: if (!right) next = FIRST_CONTINUOUS + row; break;
         case KeyCode::ENTER: case KeyCode::EXE: if (pressed(ev)) openLaw(_kind); return;
         default: return;
     }
     if (next == _kind) return;
     _kind = next;
-    showKind();
     _row = _end = _page = 0;
     markChanged();
     refresh();
@@ -1093,7 +1085,7 @@ void ProbabilityApp::menuActivate(MenuItem item) {
     switch (item) {
         case MenuItem::PARAMS: show(View::PARAMS); break;
         case MenuItem::CALC: openTab(View::CALC); break;
-        case MenuItem::LIST: showKind(); show(View::LIST); break;
+        case MenuItem::LIST: show(View::LIST); break;
         case MenuItem::FIND: openFind(); break;
         case MenuItem::APPROX: {
             const View from = _view;

@@ -47,6 +47,10 @@ class Flow:
     def law(self, kind, *params):
         """From the list: choose a distribution, type its parameters, open Calculate."""
         k, at = KIND[kind], self.at
+        if (k >= 5) != (at >= 5):
+            self.keys('right' if k >= 5 else 'left')
+            row = at if at < 5 else at - 5
+            at = 5 + row if k >= 5 else min(row, 4)
         self.keys(' '.join(['down'] * (k - at) if k > at else ['up'] * (at - k)))
         self.at = k
         self.check('kind ' + kind).keys('exe').check('view params')

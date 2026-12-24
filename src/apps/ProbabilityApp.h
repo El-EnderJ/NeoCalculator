@@ -93,7 +93,6 @@ private:
     int _kind = static_cast<int>(Kind::NORMAL);
     View _view = View::LIST;
     Focus _focus = Focus::ASK;
-    int _listTop = 0;                         // Distributions: the first row on screen
     int _row = 0;                             // Parameters: the field
     int _end = 0;                             // Calculate: which end of an interval
     bool _typing = false;
@@ -222,7 +221,6 @@ private:
     void entryChanged();
     void keyTabs(const KeyEvent& ev);
     void keyList(const KeyEvent& ev);
-    void showKind();
     void keyParams(const KeyEvent& ev);
     void keyCalc(const KeyEvent& ev);
     void keyInverse(const KeyEvent& ev);

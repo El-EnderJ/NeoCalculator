@@ -43,8 +43,9 @@ inline constexpr int GRAPH_X = 10, GRAPH_TOP = 58, GRAPH_AXIS = 138, GRAPH_LABEL
 inline constexpr int ROW_X1 = 8, ROW_X2 = 306;               // label … value lines
 inline constexpr int ANSWER_Y = 155, NOTE_Y = 180, NOTE_Y1 = 173, NOTE_Y2 = 184;
 inline constexpr int TITLE_Y = 30, ITEMS_Y = 46, ITEM_PITCH = 21, ITEM_H = 20;
-inline constexpr int LIST_VISIBLE = 7, FIRST_CONTINUOUS = 5;
-inline constexpr int listRow(int kind) { return kind < FIRST_CONTINUOUS ? kind + 1 : kind + 2; }   // after the headings
+// The list has no tabs: two columns, each distribution with its shape.
+inline constexpr int FIRST_CONTINUOUS = 5;
+inline constexpr int LIST_Y = 22, LIST_ROW_H = 28, LIST_X[2] = {3, 163}, LIST_W = 154;
 inline constexpr int PARAM_PITCH = 37;                       // a field and the line for its error
 inline constexpr int FIND_ASK_Y = 41, FIND_ASK_X1 = 14, FIND_ASK_X2 = 305, FIND_Y = 70, FIND_ANSWER_Y = 141;
 inline constexpr int TABLE_Y = 44, TABLE_BOTTOM = 177;       // rows of statsui::ROW_H; the detail line below

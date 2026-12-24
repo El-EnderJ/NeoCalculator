@@ -30,7 +30,7 @@ const Text TEXTS[S_COUNT] = {
     {"Inverse", "Inversa"},
     {"Table", "Tabla"},
     {"Details", "Detalles"},
-    {"↑↓ Choose   ←→ Group   EXE Open   BACK Home", "↑↓ Elegir   ←→ Grupo   EXE Abrir   BACK Inicio"},
+    {"↑↓←→ Choose   EXE Open   BACK Home", "↑↓←→ Elegir   EXE Abrir   BACK Inicio"},
     {"0–9 Type   ↑↓ Field   EXE Next   BACK Distributions", "0–9 Escribir   ↑↓ Campo   EXE Seguir   BACK Lista"},
     {"0–9 Type   ↑↓ Field   EXE Calculate   BACK Distributions", "0–9 Escribir   ↑↓ Campo   EXE Calcular   BACK Lista"},
     {"EXE Accept   DEL Erase   AC Clear   BACK Stop typing", "EXE Aceptar   DEL Borrar   AC Vaciar   BACK Terminar"},
@@ -138,12 +138,6 @@ const Text MEANINGS[11][3] = {
     {DF, {}, {}},
     {{"numerator df", "gl del numerador"}, {"denominator df", "gl del denominador"}, {}}};
 
-const Text USES[11] = {
-    {"successes in n trials", "éxitos en n ensayos"}, {"first success", "primer éxito"}, {"no replacement", "sin reposición"},
-    {"events at a steady rate", "sucesos a ritmo fijo"}, {"r-th success", "éxito número r"},
-    {"all equally likely", "todos igual de probables"}, {"waiting time", "tiempo de espera"}, {"bell curve", "campana de Gauss"},
-    {"means, σ unknown", "medias, σ desconocida"}, {"counts, variances", "conteos, varianzas"}, {"ratio of variances", "cociente de varianzas"}};
-
 const Text CONVENTIONS[11] = {
     {"X is the number of successes in n independent trials.", "X es el número de éxitos en n ensayos independientes."},
     {"X is the trial of the first success: X ≥ 1.", "X es el ensayo del primer éxito: X ≥ 1."},
@@ -164,7 +158,6 @@ const char* pick(const Text& t) { return numos::statsui::spanish() ? t.es : t.en
 const char* tr(Str s) { return pick(TEXTS[s]); }
 const char* lawName(int kind) { return pick(NAMES[kind]); }
 const char* paramMeaning(int kind, int index) { return pick(MEANINGS[kind][index]); }
-const char* lawUse(int kind) { return pick(USES[kind]); }
 const char* lawConvention(int kind) { return pick(CONVENTIONS[kind]); }
 
 const char* const PARAM_SYMBOL[11][3] = {{"n", "p", ""}, {"p", "", ""}, {"N", "K", "n"}, {"λ", "", ""}, {"r", "p", ""},

@@ -90,38 +90,57 @@ void probCovered(const ProbModel& m, ProbQuestion q, double a, double b, double&
 // `reached` is the probability at the value found: P(X ≤ k), P(X ≥ k) or
 // P(lo ≤ X ≤ hi). NaN for p outside [0, 1]; ±infinity when only the end of an
 // unbounded support would do.
-struct ProbInverse { double lo, hi, reached; };
+// For a discrete law `before` is the probability one value earlier (k − 1), the
+// other side of the step that passes over p.
+struct ProbInverse { double lo, hi, reached, before = 0; };
 ProbInverse probInverseLeft(const ProbModel& m, double p);
 ProbInverse probInverseRight(const ProbModel& m, double q);
 ProbInverse probInverseCentral(const ProbModel& m, double p);
+// Two outer tails: P(X ≤ lo) and P(X ≥ hi) are α/2 each (at most α/2 for a
+// discrete law; ±infinity on a side where no value is that rare).
+ProbInverse probInverseOuter(const ProbModel& m, double alpha);
 
 // ── A missing parameter ─────────────────────────────────────────────────────
 enum class SolveStatus : uint8_t {
     OK,
     BAD_P,        // p must be strictly between 0 and 1
-    BAD_INPUT,    // x, μ or σ not usable
+    BAD_INPUT,    // x, μ or σ not usable; `check` says which and why
     WRONG_SIDE,   // that probability needs x on the other side of μ
     AT_MEAN,      // x = μ gives ½ whatever σ is
     NEEDS_MEAN,   // ½ needs x = μ
     NEVER,        // p = 0 or the target 1: no number of trials is enough
-    TOO_MANY      // more than PROB_MAX_N trials
+    TOO_MANY,     // more than PROB_MAX_N trials
+    OUTSIDE       // it exists, but beyond the limits of the parameter
 };
-struct SolveResult1 { SolveStatus status = SolveStatus::BAD_INPUT; double value = 0; };
+// check.param: 0 the known parameter, 1 the bound.
+struct SolveResult1 { SolveStatus status = SolveStatus::BAD_INPUT; double value = 0; ProbCheck check = {}; };
 // N(μ, σ) with P(X ≤ x) = p (or P(X ≥ x) = p when `right`).
 SolveResult1 solveNormalSigma(double mu, double x, double p, bool right);
 SolveResult1 solveNormalMu(double sigma, double x, double p, bool right);
+// The p of a binomial (known = n), geometric or negative binomial (known = r),
+// or the λ of a Poisson or an exponential, with P(X ≤ x) = target (P(X ≥ x)
+// when `right`).
+SolveResult1 solveParameter(ProbKind kind, double known, double x, double target, bool right);
 // The fewest trials n with P(X ≥ k) ≥ target for X ~ B(n, p).
 struct SolveTrials { SolveStatus status = SolveStatus::BAD_INPUT; double n = 0, reached = 0, before = 0; };
 SolveTrials solveBinomialN(double k, double p, double target);
 
-// ── Normal approximation to B(n, p), with continuity correction ─────────────
-struct NormalApprox {
-    bool ok = false;        // p strictly between 0 and 1
-    double mu = 0, sigma = 0;
-    double from = 0, to = 0;     // the corrected bounds (±infinity when open)
-    double exact = 0, approx = 0;
-    double np = 0, nq = 0;       // both ≥ 5: usually accepted
+// ── A simpler law in place of the exact one ─────────────────────────────────
+enum class ApproxMethod : uint8_t {
+    NORMAL,         // B(n, p) ≈ N(np, √np(1 − p)), half a unit out on each side
+    NORMAL_PLAIN,   // the same without that continuity correction
+    POISSON,        // B(n, p) ≈ Po(np)
+    BINOMIAL        // H(N, K, n) ≈ B(n, K/N)
 };
-NormalApprox approximateBinomial(const ProbModel& m, ProbQuestion q, double a, double b);
+struct Approximation {
+    bool ok = false;             // false: that law does not exist here (p = 0…)
+    ApproxMethod method = ApproxMethod::NORMAL;
+    ProbModel model;             // the simpler law
+    double from = 0, to = 0;     // the bounds it is asked for (±infinity when open)
+    double exact = 0, approx = 0;
+    double rule[2] = {0, 0};     // np and n(1 − p); n and p; n/N
+    bool reliable = false;       // both ≥ 5; n ≥ 20 and p ≤ 0.05; n/N ≤ 0.05
+};
+Approximation approximate(const ProbModel& m, ApproxMethod method, ProbQuestion q, double a, double b);
 
 }  // namespace numos::stats

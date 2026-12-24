@@ -1,6 +1,6 @@
 # PROBABILITY-REVAMP-01
 
-Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4 are done.
+Branch `probability-revamp-01`, 2026-12-23, local and not pushed. Phases 1 to 4 and 5A are done.
 No golden was changed. The calculator was flashed on 2026-12-24, but nothing was timed or
 measured on it, so the numbers below come from the emulator, the PC or the firmware image.
 
@@ -17,6 +17,7 @@ Regression, Matrices, the ∫ and Σ keys and the single-app partition.
 | `993c703` | Fix: two names clashed with Arduino and FreeRTOS macros, so the firmware only builds from here |
 | `a9f9bda` | Interface in the style of Statistics and Regression, after the owner's review. The list with drawings came back afterwards, at the owner's request |
 | `3372e43` | 4. Events, tree and Bayes |
+| the commit `feat(probability): approximations, outer tails…` | 5A. More approximations, two outer tails, both steps of a discrete inverse, more missing parameters |
 
 ## What was wrong
 
@@ -123,7 +124,7 @@ the tabs, ←→ changes tab and ↓ or EXE goes back in. SHIFT + 1 to 4 is a sh
 | List | All 11 at once in two columns, each with its name, notation and a small drawing of its shape; no tabs here; remembers the last one and its parameters | arrows, EXE |
 | Parameters | One row each with its meaning; accepts 1/6; the error is beside its field | digits, ↑↓, EXE |
 | Calculate | Question, graph and result | On the question: ←→ changes it. ↓ or EXE goes to the bound: ←→ moves it, digits replace it |
-| Inverse | Left tail, right tail, central interval | The same: ←→ changes the tail, ↓ goes to the probability |
+| Inverse | Left tail, right tail, central interval, two outer tails | The same: ←→ changes the tail, ↓ goes to the probability |
 | Table | k, P(X = k), P(X ≤ k), or x, density, P(X ≤ x); starts at the mean; the last line shows the selected row in full | ↑↓ row, ←→ page, digits: go to |
 | Details | Moments, support, z of the bounds; then the formula with the values | ↑↓ |
 | TOOLS | Find a parameter, approximation, store, parameters, list | ↑↓, EXE |
@@ -146,11 +147,22 @@ Decisions that are not obvious:
   marked with an arrow at the edge.
 - BACK goes back one step. While typing it keeps what is valid and restores the previous
   value if the expression is unfinished.
-- **Missing parameter.** Normal: μ or σ from P(X ≤ x) or P(X ≥ x). Binomial: the smallest n
-  that gives P(X ≥ k) at least the target, showing n − 1 and n. If there is no solution the
-  reason is given. TOOLS puts the solution into the parameters.
-- **Normal approximation.** Exact and continuity-corrected values side by side, with np and
-  n(1 − p) and whether both are at least 5.
+- **Missing parameter.** From P(X ≤ x) or P(X ≥ x): μ or σ of a normal, p of a binomial,
+  geometric or negative binomial, λ of a Poisson or an exponential. For the binomial also the
+  smallest n that gives P(X ≥ k) at least the target, showing n − 1 and n. If there is no
+  solution the reason is given. TOOLS puts the solution into the parameters.
+- **Approximations.** The exact value beside the simpler one, both drawn, with the condition
+  that justifies it. Binomial: normal with the ±0.5 correction, normal without it (np and
+  n(1 − p) at least 5) and Poisson (n at least 20 and p at most 0.05). Hypergeometric: binomial
+  (the sample is at most 5 % of the population). ↑ from the question reaches the method and ←→
+  changes it. Without the correction the bounds are used as asked, so a single value gives 0
+  and the screen says why. Other textbooks use other limits; the numbers are always shown.
+- **Two outer tails.** α is split in half. Symmetric about 0 (t, N(0, σ)): P(|X| ≥ x) = α with
+  one answer; otherwise P(X ≤ a) + P(X ≥ b) = α. For a discrete law it is the critical region
+  of a two-sided test: the largest a and the smallest b with at most α/2 each, or — when no
+  value is that rare. α has its own field, so 0.95 for an interval and 0.05 here do not mix.
+- **Discrete inverse.** The value found and the one before it with what each gives, and which
+  one is closer to what was asked: books differ in which they want.
 - **Store.** STO, or TOOLS, sends the result to Ans or A to F through the existing variable
   API. For a central interval ←→ chooses a or b.
 
@@ -172,8 +184,9 @@ Events is the sixth entry of the left column. The numbers come from
 - A condition of probability 0 gives "not defined", never a number.
 - Independence is P(A∩B) = P(A)·P(B) to 1e-11, so typed decimals compare as expected and a
   value rounded by hand (0.333 for 1/3) does not.
-- `/probability.dat` is now version 2: the events follow the distributions. A file of the
-  previous version is read and keeps its data.
+- `/probability.dat` is now version 3: the events follow the distributions, and each
+  distribution ends with the α of the outer tails. Files of the previous versions are read and
+  keep their data.
 - Not included: three events at once, more than 3 branches, names for the events.
 
 Code outside the app: BACK
@@ -186,9 +199,9 @@ routing in `SystemApp.cpp`, and emulator-only hooks in `NativeHal.cpp`
 | Check | Result |
 |---|---|
 | `scripts/validate-probability.py` (mpmath, scipy) | 7,372 comparisons, 0 fail |
-| `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations) | 349 + 49 checks, 0 fail |
+| `scripts/test-probability-engine.py` (questions, limits, typed expressions, allocations; each parameter found gives back its probability to 1e-11) | 1,884 + 49 checks, 0 fail |
 | `tests/host/probability_events_checks.cpp` (events, tree and Bayes against counting whole groups; run by the previous script) | 227,330 checks, 0 fail, worst relative error 2.2e-15 |
-| `scripts/test-probability-revamp.py` (30 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,136 checks, 0 fail |
+| `scripts/test-probability-revamp.py` (35 emulator flows; layout and glyph audit at every screenshot; also in CI) | 1,376 checks, 0 fail |
 | `scripts/test-stats-core.py` / `validate-stats-core.py` (Statistics) | 1,696 / 3,891, 0 fail |
 | `scripts/test-regression-engine.py` / `test-regression-revamp.py` | 104, 0 fail / all pass |
 | `scripts/test-filming-regressions.py` | all pass |
@@ -295,6 +308,11 @@ English, 10 digits (the default precision). The same keys run in the emulator as
 | 27 | SHIFT 2 | Tree of 3 branches, P(B) = **0.021** |
 | 28 | SHIFT 3; → → | P(A₁\|B) = **0.2380952381**; P(A₃\|B) = **0.4761904762** |
 | 29 | TOOLS EXE, SHIFT 2, 0.01 EXE 0.95 EXE 0.05 EXE, SHIFT 3 | P(B) = **0.059**; P(A₁\|B) = **0.1610169492** |
+| 30 | Back to the list, Normal, 0 EXE, 1 EXE, SHIFT 2, ← | P(\|X\| ≥ x) = 0.05: x = **1.959963985** |
+| 31 | Back to the list, Binomial, 20 EXE, 0.5 EXE, SHIFT 2 | k = **14**; P(X ≤ 13) = 0.9423408508 is closer to 0.95 |
+| 32 | BACK BACK ↑, 100 EXE, 0.02 EXE, 3 EXE, TOOLS ↓ EXE, ↑ → → | Exact **0.8589615634**, Poisson **0.8571234605**, reliable |
+| 33 | ← | Normal without ±0.5: **0.762474738**, not reliable |
+| 34 | Back to the list, Exponential, 1 EXE, TOOLS EXE, 2 EXE, 0.9 EXE | λ = **1.151292546** |
 
 Speed check: with F(100000, 100000), SHIFT 2, ↓ and → is the slowest case. Note whether you see
 a delay.

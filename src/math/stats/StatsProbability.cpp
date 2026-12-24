@@ -474,7 +474,7 @@ ProbInverse probInverseLeft(const ProbModel& m, double p) {
     probSupport(m, lo, hi);
     if (probDiscrete(m.kind)) {
         const double k = discreteInverse(m, p, 1 - p);
-        return {lo, k, probLower(m, k)};
+        return {lo, k, probLower(m, k), k > lo ? probLower(m, k - 1) : 0.0};
     }
     const double x = p == 0 ? lo : p == 1 ? hi : tidy(continuousLeft(m, p));
     return {lo, x, p};
@@ -485,9 +485,9 @@ ProbInverse probInverseRight(const ProbModel& m, double q) {
     double lo, hi;
     probSupport(m, lo, hi);
     if (probDiscrete(m.kind)) {   // P(X ≥ k) ≤ q ⇔ P(X ≤ k − 1) ≥ 1 − q
-        if (q >= 1) return {lo, hi, 1.0};
+        if (q >= 1) return {lo, hi, 1.0, 1.0};
         const double k = discreteInverse(m, 1 - q, q) + 1;
-        return {k, hi, probUpper(m, k)};
+        return {k, hi, probUpper(m, k), probUpper(m, k - 1)};
     }
     const double x = q == 0 ? hi : q == 1 ? lo : tidy(continuousRight(m, q));
     return {x, hi, q};
@@ -504,6 +504,23 @@ ProbInverse probInverseCentral(const ProbModel& m, double p) {
     }
     if (tail == 0) return {lo, hi, 1.0};
     return {tidy(continuousLeft(m, tail)), tidy(continuousRight(m, tail)), p};
+}
+
+ProbInverse probInverseOuter(const ProbModel& m, double alpha) {
+    if (!(alpha >= 0 && alpha <= 1)) return {kNaN, kNaN, kNaN};
+    const double tail = 0.5 * alpha;
+    double lo, hi;
+    probSupport(m, lo, hi);
+    if (probDiscrete(m.kind)) {
+        double a = discreteInverse(m, tail, 1 - tail);   // the first k with P(X ≤ k) ≥ α/2: itself only when equal
+        if (tail <= 0 || probLower(m, a) > tail * (1 + kTie)) a -= 1;
+        double b = probInverseRight(m, tail).lo;
+        if (a < lo) a = -kInf;
+        if (b > hi || tail <= 0) b = kInf;
+        return {a, b, clamp01(probLower(m, a) + probUpper(m, b))};
+    }
+    if (tail == 0) return {lo, hi, 0.0};
+    return {tidy(continuousLeft(m, tail)), tidy(continuousRight(m, tail)), alpha};
 }
 
 // ── A missing parameter ─────────────────────────────────────────────────────
@@ -524,6 +541,56 @@ SolveResult1 solveNormalMu(double sigma, double x, double p, bool right) {
     return {SolveStatus::OK, tidy(x - sigma * (right ? normalIsf(p) : normalQuantile(p)))};
 }
 
+SolveResult1 solveParameter(ProbKind kind, double known, double x, double target, bool right) {
+    auto bad = [](int which, ProbError e, double lo = 0, double hi = 0) {
+        return SolveResult1{SolveStatus::BAD_INPUT, 0, {e, which, lo, hi}};
+    };
+    double lo = 0, hi = PROB_MAX_N;   // the x for which the probability depends on the parameter
+    switch (kind) {
+        case ProbKind::BINOMIAL: case ProbKind::NEGBINOMIAL: {
+            const double most = kind == ProbKind::BINOMIAL ? PROB_MAX_N : PROB_MAX_R;
+            if (!(known >= 1 && known <= most)) return bad(0, ProbError::RANGE, 1, most);
+            if (!whole(known)) return bad(0, ProbError::NOT_WHOLE);
+            if (kind == ProbKind::BINOMIAL) { lo = right ? 1 : 0; hi = right ? known : known - 1; }
+            else lo = right ? known + 1 : known;
+            break;
+        }
+        case ProbKind::GEOMETRIC: lo = right ? 2 : 1; break;
+        case ProbKind::POISSON: lo = right ? 1 : 0; break;
+        case ProbKind::EXPONENTIAL:
+            if (!(x > 0)) return bad(1, ProbError::NOT_POSITIVE);
+            break;
+        default: return {};
+    }
+    if (kind != ProbKind::EXPONENTIAL) {
+        if (!(x >= lo && x <= hi)) return bad(1, ProbError::RANGE, lo, hi);
+        if (!whole(x)) return bad(1, ProbError::NOT_WHOLE);
+    }
+    if (!(target > 0 && target < 1)) return {SolveStatus::BAD_P, 0};
+    // Tails of a binomial are tails of an F: P(B(n, p) ≥ k) = P(F(2k, 2(n − k + 1))
+    // ≤ odds·(n − k + 1)/k). Those of a Poisson are tails of a χ² at 2λ.
+    auto atLeast = [](double n, double k, double t) {
+        const double odds = fQuantile(t, 2 * k, 2 * (n - k + 1)) * k / (n - k + 1);
+        return std::isinf(odds) ? 1.0 : odds / (1 + odds);
+    };
+    auto atMost = [](double n, double k, double t) {
+        const double odds = fIsf(t, 2 * (k + 1), 2 * (n - k)) * (k + 1) / (n - k);
+        return std::isinf(odds) ? 1.0 : odds / (1 + odds);
+    };
+    double v = kNaN;
+    switch (kind) {
+        case ProbKind::BINOMIAL: v = right ? atLeast(known, x, target) : atMost(known, x, target); break;
+        // The r-th success comes by trial k ⇔ k trials hold at least r.
+        case ProbKind::NEGBINOMIAL: v = right ? atMost(x - 1, known - 1, target) : atLeast(x, known, target); break;
+        case ProbKind::GEOMETRIC: v = -std::expm1(right ? std::log(target) / (x - 1) : std::log1p(-target) / x); break;
+        case ProbKind::POISSON: v = 0.5 * (right ? chi2Quantile(target, 2 * x) : chi2Isf(target, 2 * (x + 1))); break;
+        default: v = -(right ? std::log(target) : std::log1p(-target)) / x;
+    }
+    const bool second = kind == ProbKind::BINOMIAL || kind == ProbKind::NEGBINOMIAL;
+    const ProbModel found{kind, {second ? known : v, v, 0}};
+    return {checkModel(found).ok() ? SolveStatus::OK : SolveStatus::OUTSIDE, v};
+}
+
 SolveTrials solveBinomialN(double k, double p, double target) {
     SolveTrials r;
     if (!(target > 0 && target <= 1)) { r.status = SolveStatus::BAD_P; return r; }
@@ -541,27 +608,46 @@ SolveTrials solveBinomialN(double k, double p, double target) {
     return r;
 }
 
-// ── Normal approximation ────────────────────────────────────────────────────
+// ── A simpler law in place of the exact one ─────────────────────────────────
 
-NormalApprox approximateBinomial(const ProbModel& m, ProbQuestion q, double a, double b) {
-    NormalApprox r;
-    if (m.kind != ProbKind::BINOMIAL) return r;
+Approximation approximate(const ProbModel& m, ApproxMethod method, ProbQuestion q, double a, double b) {
+    Approximation r;
+    r.method = method;
+    const bool fromHyper = method == ApproxMethod::BINOMIAL;
+    if (m.kind != (fromHyper ? ProbKind::HYPERGEOMETRIC : ProbKind::BINOMIAL)) return r;
     const ProbMoments mo = probMoments(m);
-    r.np = mo.mean;
-    r.nq = m.par[0] * (1 - m.par[1]);
-    r.mu = mo.mean;
-    r.sigma = mo.sd;
     r.exact = probAsk(m, q, a, b).value;
-    if (!(mo.sd > 0)) return r;
-    double first, last, lo, hi;
-    probCovered(m, q, a, b, first, last);
-    probSupport(m, lo, hi);
-    // Half a unit out on each side the question bounds; its open side stays open.
+    if (fromHyper) {
+        r.model = {ProbKind::BINOMIAL, {m.par[2], m.par[1] / m.par[0], 0}};
+        r.rule[0] = m.par[2] / m.par[0];
+        r.reliable = r.rule[0] <= 0.05 * (1 + 1e-12);
+    } else if (method == ApproxMethod::POISSON) {
+        r.model = {ProbKind::POISSON, {mo.mean, 0, 0}};
+        r.rule[0] = m.par[0];
+        r.rule[1] = m.par[1];
+        r.reliable = m.par[0] >= 20 && m.par[1] <= 0.05 * (1 + 1e-12);
+    } else {
+        r.model = {ProbKind::NORMAL, {mo.mean, mo.sd, 0}};
+        r.rule[0] = mo.mean;
+        r.rule[1] = m.par[0] * (1 - m.par[1]);
+        r.reliable = r.rule[0] >= 5 && r.rule[1] >= 5;
+    }
+    if (!checkModel(r.model).ok()) return r;
     const bool openLeft = q == ProbQuestion::LE || q == ProbQuestion::LT;
     const bool openRight = q == ProbQuestion::GE || q == ProbQuestion::GT;
-    r.from = openLeft ? -kInf : first - 0.5;
-    r.to = openRight ? kInf : last + 0.5;
-    r.approx = first > last ? 0.0 : probBetween({ProbKind::NORMAL, {r.mu, r.sigma, 0}}, r.from, r.to);
+    double first, last;
+    probCovered(m, q, a, b, first, last);
+    const bool none = first > last;
+    if (method == ApproxMethod::NORMAL_PLAIN) {   // the bounds as they were asked
+        first = a;
+        last = openLeft || q == ProbQuestion::EQUAL ? a : b;
+    } else if (method == ApproxMethod::NORMAL) {
+        first -= 0.5;
+        last += 0.5;
+    }
+    r.from = openLeft ? -kInf : first;
+    r.to = openRight ? kInf : last;
+    r.approx = none ? 0.0 : probBetween(r.model, r.from, r.to);
     r.ok = true;
     return r;
 }

@@ -71,12 +71,18 @@ private:
     static constexpr int TABLE_ROWS = 7;
 
     enum class View : uint8_t { LIST, PARAMS, CALC, INVERSE, TABLE, DETAILS, FIND, APPROX, EVENTS, TREE, BAYES, ALL };
-    enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL };
-    enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it
+    enum class Tail : uint8_t { LEFT, RIGHT, CENTRAL, OUTER };
+    static constexpr int TAILS = 4;
+    enum class Focus : uint8_t { TABS, ASK, BOUND };   // from top to bottom; LEFT and RIGHT act on it. TABS is the method in APPROX
     enum class MenuItem : uint8_t { PARAMS, LIST, CALC, FIND, APPROX, STORE, USE, ALL, BRANCHES };
     static constexpr int MAX_MENU = 7;
-    enum FindMode : uint8_t { SIGMA_LEFT, SIGMA_RIGHT, MU_LEFT, MU_RIGHT, FIND_MODES };   // P(X ≤ x) or P(X ≥ x)
-    enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // μ, σ, x, p of a normal; –, p, k, target of a binomial
+    enum FindField : int { F_FIRST, F_SECOND, F_X, F_P };      // the parameters, the bound and its probability
+    struct FindShape {                        // what one mode of a missing parameter asks for
+        int param;                            // the unknown one: 0 or 1
+        bool right;                           // from P(X ≥ x), else P(X ≤ x)
+        bool trials;                          // the fewest trials that reach the probability
+        int fields[3], count;                 // on screen, from top to bottom
+    };
     enum Bound : int { K, A, B };             // the bound of one-sided questions; the ends of an interval
 
     // Everything remembered about one distribution (kept in /probability.dat).
@@ -87,7 +93,9 @@ private:
         uint8_t question = 0;                 // index into the questions of its type
         uint8_t tail = 0;
         uint8_t ownBounds = 0;                // the user chose them: a new parameter keeps them
-        uint8_t reserved = 0;
+        uint8_t method = 0;                   // the approximation, an index into its methods
+        // Added in version 3 of the file: only at the end, older files are read as a prefix.
+        Entry alpha;                          // the probability of the two outer tails
     };
     struct Saved;
     // Everything remembered about events, saved after the distributions.
@@ -123,14 +131,15 @@ private:
     std::string _notice;                      // "0.128 → A" in the footer until the next key
     View _from = View::CALC;                  // where BACK goes from FIND and APPROX
     // A missing parameter: not saved, it starts from the current distribution.
-    Entry _find[2][4];                        // [normal | binomial][FindField]
+    Entry _find[4];                           // [FindField]
+    int _findKind = -1;                       // the distribution they belong to
     EntryError _findError[4] = {};
     double _findValue[4] = {};
-    uint8_t _findMode = SIGMA_LEFT;
+    uint8_t _findMode = 0;
     int _findRow = 0;
     numos::stats::SolveResult1 _solved;
     numos::stats::SolveTrials _trials;
-    numos::stats::NormalApprox _approx;
+    numos::stats::Approximation _approx;
     int _eventRow = 0, _treeRow = 0;          // the field: P(A), P(B), fact; P(A₁), P(A₂), P(B | Aᵢ)
     EntryError _eventError[3] = {}, _treeError[5] = {};
     numos::stats::TwoEvents _two;
@@ -159,8 +168,8 @@ private:
     int _samples = 0;                         // bars (one per value) or px columns
     bool _bars = false;
     uint8_t _height[GRAPH_W] = {};
-    uint8_t _normal[GRAPH_W / 2] = {};        // the curve over the bars of APPROX
-    bool _curveHasNormal = false;
+    uint8_t _second[GRAPH_W / 2] = {};        // the approximation over the bars or the curve
+    int _curveMethod = -1;                    // whose heights those are; -1: none
 
     // Table: a grid x = origin + i·step and the rows on screen.
     struct TableRow { double x, mass, lower; bool valid; };
@@ -170,6 +179,7 @@ private:
     bool _tableReady = false;
 
     int _page = 0;                            // Details: numbers, formula
+    bool _tight = false;                      // a long question: only the letter of the distribution beside it
     int _shorter = 0;                         // 1: the question moved from the formula to its heading; 2: no result either
 
     // ── LVGL ────────────────────────────────────────────────────────────────
@@ -197,14 +207,14 @@ private:
     bool asking() const { return _view == View::CALC || _view == View::APPROX; }
     bool normalLaw() const { return _kind == static_cast<int>(Kind::NORMAL); }
     bool binomialLaw() const { return _kind == static_cast<int>(Kind::BINOMIAL); }
-    // Missing parameter: the fields on screen (indices of _find) and the answer.
-    int findFields(int* out) const;
-    bool findingSigma() const { return _findMode <= SIGMA_RIGHT; }
-    bool findingRight() const { return _findMode == SIGMA_RIGHT || _findMode == MU_RIGHT; }
+    // Missing parameter: which, from what, and the answer.
+    static int findModes(int kind);           // 0: nothing to find
+    static FindShape findShape(int kind, int mode);
+    FindShape finding() const { return findShape(_kind, _findMode); }
     void openFind();
     void solveMissing();
     std::string findProblem() const;          // empty when there is an answer
-    double findAnswer() const { return normalLaw() ? _solved.value : _trials.n; }
+    double findAnswer() const { return finding().trials ? _trials.n : _solved.value; }
     void useFound();
     // The number that STO sends to another app.
     bool storable(double& v) const;
@@ -214,6 +224,14 @@ private:
     void readModel();
     void autoBounds();
     void recompute();
+    // Inverse: the probability in use, and what the two outer tails look like.
+    Tail tail() const { return static_cast<Tail>(law().tail); }
+    const Entry& inverseEntry() const { return tail() == Tail::OUTER ? law().alpha : law().p; }
+    bool symmetric() const;                   // about 0: P(|X| ≥ x) has one answer
+    bool twoValues() const { return tail() == Tail::CENTRAL || (tail() == Tail::OUTER && !symmetric()); }
+    // Approximations of this distribution.
+    static int approxMethods(int kind);
+    numos::stats::ApproxMethod approxMethod() const;
     double boundStep() const;               // what one press of an arrow moves
     void moveBound(int direction);
     void moveProbability(int direction);
@@ -278,6 +296,7 @@ private:
     // ── Drawing (panel coordinates) ─────────────────────────────────────────
     void drawTabs(lv_layer_t* layer, int X, int Y);
     std::string pillText() const;
+    int pillWidth() const;
     int askLeft() const;                      // where the question may start, after the pill
     void drawHead(lv_layer_t* layer, int X, int Y, const std::string& right);
     void drawField(lv_layer_t* layer, int X, int y, const std::string& symbol, const char* meaning, const Entry& e,
@@ -291,6 +310,7 @@ private:
     void drawDetails(lv_layer_t* layer, int X, int Y);
     void drawFind(lv_layer_t* layer, int X, int Y);
     void drawApprox(lv_layer_t* layer, int X, int Y);
+    void drawSteps(lv_layer_t* layer, int X, int Y);
     void drawEvents(lv_layer_t* layer, int X, int Y);
     void drawTwoEvents(lv_layer_t* layer, int X, int Y);
     void drawVenn(lv_layer_t* layer, int X, int Y);
@@ -301,6 +321,7 @@ private:
     void drawEventAnswer(lv_layer_t* layer, int X, int Y, double v);
     bool debugEvents(std::istream& in, std::string& detail);
     std::string fieldError(int index) const;
+    static std::string checkText(const numos::stats::ProbCheck& c);
     std::string modelTitle() const;
 
     // ── Storage ─────────────────────────────────────────────────────────────

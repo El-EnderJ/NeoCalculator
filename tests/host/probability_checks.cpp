@@ -165,16 +165,101 @@ int main() {
     check(solveBinomialN(5, 1, .9).n == 5, "p = 1 needs exactly k");
     check(solveBinomialN(1000, 1e-6, .99).status == SolveStatus::TOO_MANY, "more trials than the limit");
 
+    // The other parameters: the law found gives back the probability asked for,
+    // and where there is a closed form the value is that one.
+    using S = SolveStatus;
+    near(solveParameter(K::BINOMIAL, 1, 0, .3, false).value, .7, "B(1,p): P(X=0) = 1 - p");
+    near(solveParameter(K::BINOMIAL, 20, 1, .95, true).value, 1 - std::pow(.05, 1. / 20), "P(B(20,p)>=1) = .95");
+    near(solveParameter(K::BINOMIAL, 10, 9, .4, false).value, std::pow(.6, .1), "P(B(10,p)<=9) = .4", 1e-13);
+    near(solveParameter(K::BINOMIAL, 10, 3, .2, false).value, .48365723741485167, "P(B(10,p)<=3) = .2", 1e-12);
+    near(solveParameter(K::GEOMETRIC, 0, 3, .488, false).value, .2, "geometric p from P(X<=3)");
+    near(solveParameter(K::GEOMETRIC, 0, 3, .64, true).value, .2, "geometric p from P(X>=3)");
+    near(solveParameter(K::EXPONENTIAL, 0, 3, .7768698398515702, false).value, .5, "exponential rate from P(X<=3)");
+    near(solveParameter(K::EXPONENTIAL, 0, 3, .22313016014842982, true).value, .5, "exponential rate from P(X>=3)");
+    near(solveParameter(K::POISSON, 0, 0, .05, false).value, -std::log(.05), "P(Po(l)=0) = .05");
+    near(solveParameter(K::POISSON, 0, 2, .2381033055535443, false).value, 4, "Poisson mean from P(X<=2)", 1e-13);
+    for (K kind : {K::BINOMIAL, K::GEOMETRIC, K::POISSON, K::NEGBINOMIAL, K::EXPONENTIAL})
+        for (double known : {1., 2., 10., 137., 50000.}) for (double part : {0., .1, .5, 1.}) for (bool right : {false, true})
+            for (double t : {1e-12, .001, .05, .5, .9, .999, 1 - 1e-9}) {
+                const bool two = kind == K::BINOMIAL || kind == K::NEGBINOMIAL;
+                const double lo = kind == K::BINOMIAL ? 0 : kind == K::NEGBINOMIAL ? known : kind == K::POISSON ? 0 : 1;
+                const double top = kind == K::BINOMIAL ? known - 1 : lo + 4 * known;
+                const double x = std::floor(lo + part * (top - lo)) + (right && kind != K::EXPONENTIAL);
+                const SolveResult1 r = solveParameter(kind, known, x, t, right);
+                if (r.status == S::OUTSIDE) { check(r.value < PROB_MIN_P || r.value > PROB_MAX_LAMBDA, "outside the limits"); continue; }
+                const ProbModel m = model(kind, two ? known : r.value, r.value);
+                // p itself near 1 carries only 16 digits, so the way back does not either.
+                const double back = right ? probUpper(m, x) : probLower(m, x);
+                const double slack = two || kind == K::GEOMETRIC ? 1e-15 * (known + x) / std::max(1 - r.value, 1e-16) / std::max(r.value, 1e-9) : 0;
+                if (r.status != S::OK || std::fabs(back - t) > t * std::max(1e-11, 20 * slack) + 1e-16 * slack)
+                    std::printf("       kind %d known %g x %g target %.12g right %d: status %d value %.17g back %.17g\n", int(kind), known, x, t, right, int(r.status), r.value, back);
+                check(r.status == S::OK && std::fabs(back - t) <= t * std::max(1e-11, 20 * slack) + 1e-16 * slack, "the parameter found gives the probability asked for");
+            }
+    auto refused = [](const SolveResult1& r, int which, ProbError e, double lo, double hi, const char* what) {
+        check(r.status == S::BAD_INPUT && r.check.param == which && r.check.error == e && (e != E::RANGE || (r.check.lo == lo && r.check.hi == hi)), what);
+    };
+    refused(solveParameter(K::BINOMIAL, 10, 10, .5, false), 1, E::RANGE, 0, 9, "P(X<=n) is 1 for every p");
+    refused(solveParameter(K::BINOMIAL, 10, 0, .5, true), 1, E::RANGE, 1, 10, "P(X>=0) is 1 for every p");
+    refused(solveParameter(K::BINOMIAL, 10, 2.5, .5, false), 1, E::NOT_WHOLE, 0, 0, "k = 2.5");
+    refused(solveParameter(K::BINOMIAL, 0, 1, .5, false), 0, E::RANGE, 1, PROB_MAX_N, "n = 0");
+    refused(solveParameter(K::NEGBINOMIAL, 3, 2, .5, false), 1, E::RANGE, 3, PROB_MAX_N, "k < r");
+    refused(solveParameter(K::GEOMETRIC, 0, 1, .5, true), 1, E::RANGE, 2, PROB_MAX_N, "P(X>=1) is 1 for every p");
+    refused(solveParameter(K::EXPONENTIAL, 0, 0, .5, false), 1, E::NOT_POSITIVE, 0, 0, "x = 0");
+    for (double p : {0., 1., -.2, 1.5}) check(solveParameter(K::POISSON, 0, 3, p, false).status == S::BAD_P, "the target must be inside (0, 1)");
+    check(solveParameter(K::GEOMETRIC, 0, 1000, 1e-9, false).status == S::OUTSIDE, "a p below the limit is reported");
+
+    // The step of a discrete inverse, and the two outer tails.
+    near(probInverseLeft(b20, .95).before, probLower(b20, 13), "B(20,.5): one value before 14");
+    near(probInverseRight(b20, .05).before, probUpper(b20, 14), "B(20,.5): one value before 15");
+    check(probInverseLeft(b20, 1e-9).before == 0, "nothing before the first value");
+    const ProbInverse o = probInverseOuter(iq, .05);
+    near(o.lo, 100 - 15 * 1.959963984540054, "outer 5 %, low");
+    near(o.hi, 100 + 15 * 1.959963984540054, "outer 5 %, high");
+    near(probInverseOuter(model(K::STUDENT, 9), .05).hi, 2.262157162798, "t(9), two tails of 5 %", 1e-12);
+    for (int kind = 0; kind <= int(K::NEGBINOMIAL); ++kind) for (double al : {1e-6, .01, .05, .2, .5, .9}) {
+        static const double P[5][3] = {{20, .5}, {.2}, {50, 5, 10}, {4}, {3, .4}};
+        const ProbModel m = model(static_cast<K>(kind), P[kind][0], P[kind][1], P[kind][2]);
+        const ProbInverse t = probInverseOuter(m, al);
+        double lo, hi;
+        probSupport(m, lo, hi);
+        check(probLower(m, t.lo) <= al / 2 * (1 + 1e-12) && probLower(m, std::isfinite(t.lo) ? t.lo + 1 : lo) > al / 2, "outer: the largest lower region");
+        check(probUpper(m, t.hi) <= al / 2 * (1 + 1e-12) && probUpper(m, std::isfinite(t.hi) ? t.hi - 1 : hi) > al / 2, "outer: the largest upper region");
+        near(t.reached, probLower(m, t.lo) + probUpper(m, t.hi), "outer: probability reached");
+    }
+    check(probInverseOuter(b20, 0).lo == -inf && probInverseOuter(b20, 0).hi == inf, "alpha = 0: no value on either side");
+    check(probInverseOuter(b20, .5).lo == 7 && probInverseOuter(b20, .5).hi == 13, "B(20,.5) two tails of 50 %");
+    check(probInverseOuter(iq, 1).lo == 100 && probInverseOuter(iq, 1).hi == 100 && std::isnan(probInverseOuter(iq, 1.5).lo), "alpha = 1 and beyond");
+
     // Normal approximation with continuity correction.
-    const NormalApprox a = approximateBinomial(model(K::BINOMIAL, 100, .5), Q::LE, 55, 0);
+    using A = ApproxMethod;
+    auto approximateBinomial = [](const ProbModel& m, Q q, double x, double y) { return approximate(m, A::NORMAL, q, x, y); };
+    const Approximation a = approximateBinomial(model(K::BINOMIAL, 100, .5), Q::LE, 55, 0);
     near(a.exact, .8643734880, "B(100,.5) P(X<=55) exact", 1e-10);
     near(a.approx, .8643339391, "B(100,.5) P(X<=55) approximated", 1e-10);
-    check(a.ok && a.to == 55.5 && a.from == -inf && a.np == 50 && a.nq == 50 && a.sigma == 5, "corrected bound 55.5, N(50, 5)");
-    const NormalApprox e = approximateBinomial(model(K::BINOMIAL, 100, .5), Q::EQUAL, 55, 0);
+    check(a.ok && a.to == 55.5 && a.from == -inf && a.rule[0] == 50 && a.rule[1] == 50 && a.reliable && a.model.par[1] == 5, "corrected bound 55.5, N(50, 5)");
+    const Approximation e = approximateBinomial(model(K::BINOMIAL, 100, .5), Q::EQUAL, 55, 0);
     check(e.from == 54.5 && e.to == 55.5, "P(X=55) becomes 54.5..55.5");
-    const NormalApprox lt = approximateBinomial(model(K::BINOMIAL, 100, .5), Q::LT, 55, 0);
+    const Approximation lt = approximateBinomial(model(K::BINOMIAL, 100, .5), Q::LT, 55, 0);
     check(lt.to == 54.5, "P(X<55) becomes X <= 54.5");
     check(!approximateBinomial(model(K::BINOMIAL, 100, 0), Q::LE, 5, 0).ok, "no approximation for p = 0");
+    // Without it, and the Poisson and binomial ones.
+    const ProbModel half = model(K::BINOMIAL, 100, .5), rare = model(K::BINOMIAL, 100, .02), cards = model(K::HYPERGEOMETRIC, 1000, 100, 20);
+    near(approximate(half, A::NORMAL_PLAIN, Q::LE, 55, 0).approx, normalCdf(1), "without correction: P(Y<=55) = Phi(1)");
+    near(approximate(half, A::NORMAL_PLAIN, Q::LT, 55, 0).approx, normalCdf(1), "without correction < and <= are the same");
+    near(approximate(half, A::NORMAL_PLAIN, Q::BETWEEN, 45, 55).approx, normalCdf(1) - normalCdf(-1), "without correction, an interval");
+    near(approximate(half, A::NORMAL_PLAIN, Q::GE, 55, 0).approx, normalSf(1), "without correction, a right tail");
+    check(approximate(half, A::NORMAL_PLAIN, Q::EQUAL, 55, 0).approx == 0, "without correction a single value gets 0");
+    const Approximation po = approximate(rare, A::POISSON, Q::LE, 3, 0);
+    near(po.approx, std::exp(-2.) * (1 + 2 + 2 + 8. / 6), "Po(2) P(X<=3)");
+    near(po.exact, probLower(rare, 3), "B(100,.02) P(X<=3)");
+    check(po.ok && po.reliable && po.model.par[0] == 2 && !approximate(half, A::POISSON, Q::LE, 3, 0).reliable, "n >= 20 and p <= .05");
+    near(approximate(rare, A::POISSON, Q::GT, 3, 0).approx, probUpper(model(K::POISSON, 2), 4), "Poisson: > stays strict");
+    near(approximate(rare, A::POISSON, Q::BETWEEN_OPEN, 1, 4).approx, probBetween(model(K::POISSON, 2), 2, 3), "Poisson: strict interval");
+    check(!approximate(model(K::BINOMIAL, 10, 0), A::POISSON, Q::LE, 3, 0).ok, "no Poisson with mean 0");
+    const Approximation bi = approximate(cards, A::BINOMIAL, Q::EQUAL, 2, 0);
+    near(bi.approx, probMass(model(K::BINOMIAL, 20, .1), 2), "H(1000,100,20) by B(20,.1)");
+    check(bi.reliable && bi.rule[0] == .02 && !approximate(model(K::HYPERGEOMETRIC, 50, 5, 10), A::BINOMIAL, Q::LE, 2, 0).reliable, "n/N up to 5 %");
+    check(!approximate(half, A::BINOMIAL, Q::LE, 2, 0).ok && !approximate(cards, A::NORMAL, Q::LE, 2, 0).ok, "each method for its own law");
 
     // Shared beta: the case that lost seven digits (P(NB(3, 1e-9) >= k)).
     near(betaI(4732050804., 3, 1 - 1e-9, 1e-9), .14911018551049608, "incomplete beta with a = 4.7e9, b = 3", 1e-12);

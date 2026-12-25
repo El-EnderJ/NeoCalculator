@@ -1,0 +1,37 @@
+# RESPONSIVE-CORE-01 — keys pressed while Equations is solving or explaining.
+wait 200
+open_app Equations
+wait 60
+key ENTER
+key ENTER
+key x
+key ^
+key 2
+key RIGHT
+key -
+key 2
+key =
+key 0
+key ENTER
+key DOWN
+key DOWN
+while_busy ac
+key ENTER
+wait 20
+assert_equations_solution_count 0
+screenshot out/responsive_equations_stopped.ppm
+key ENTER
+wait 40
+assert_equations_status ok
+assert_equations_solution_count 2
+assert_equations_solution_exact x 1 sqrt(2)
+# The steps are calculated when they are opened; stopped, the result stays.
+while_busy ac
+key toolbox
+wait 20
+assert_equations_solution_count 2
+key toolbox
+wait 20
+assert_equations_tutor_status complete
+screenshot out/responsive_equations_steps.ppm
+log "responsive_equations: done"

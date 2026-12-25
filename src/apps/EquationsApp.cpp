@@ -1,4 +1,6 @@
 #include "ui/Toolbox.h"
+#include "ui/BusyNotice.h"
+#include "math/EngineMessages.h"
 /*
  * NeoCalculator - NumOS
  * Copyright (C) 2026 Juan Ramon
@@ -172,7 +174,7 @@ void EquationsApp::end() {
     ui::toolbox::closeOwner(this);
     clearView(); _editCursor.init(nullptr); _editNode.reset(); _editRow=nullptr;
     for (int i=0;i<MAX_EQS;++i) { _eqNode[i].reset(); _eqRowData[i]=nullptr; }
-    _giacResult={}; _derivation={}; _stepIndex=0; _teachingPage=0; _stepDetail=true;
+    _giacResult={}; _stepsPending=false; _derivation={}; _stepIndex=0; _teachingPage=0; _stepDetail=true;
     _statusBar.destroy();
     if (_screen) lv_obj_delete(_screen);
     _screen=_title=_body=_hint=nullptr;
@@ -287,7 +289,7 @@ void EquationsApp::refreshEditor() {
 void EquationsApp::invalidateAnswer() {
     ++_equationEpoch; _solveEpoch=_stepsEpoch=0; _giacResult={}; _page=0;
     _resultKind=ResultKind::None; _tutorStatus=TutorStatus::Disabled;
-    _derivation={}; _stepIndex=0; _teachingPage=0; _stepDetail=true; _tutorDiagnostic.clear();
+    _stepsPending=false; _derivation={}; _stepIndex=0; _teachingPage=0; _stepDetail=true; _tutorDiagnostic.clear();
 }
 void EquationsApp::confirmDraft() {
     // An explicitly saved incomplete row stays visible and is rejected at solve.
@@ -513,11 +515,8 @@ void EquationsApp::solveEquations() {
     numos::HwUxProbe probe("equations","solve");
     clearView(); _solveEpoch=_stepsEpoch=0; _page=0; _errorRow=-1;
     _giacResult={}; _resultKind=ResultKind::None; _tutorStatus=TutorStatus::Unavailable;
-    _derivation={}; _stepIndex=0; _teachingPage=0; _stepDetail=true; _tutorDiagnostic.clear();
+    _stepsPending=false; _derivation={}; _stepIndex=0; _teachingPage=0; _stepDetail=true; _tutorDiagnostic.clear();
     _state=State::SOLVING;
-    header(numos::tutor::messageFallback(numos::tutor::Message::ViewSolving,_stepLocale),
-           numos::tutor::messageFallback(numos::tutor::Message::ViewWait,_stepLocale));
-    lv_refr_now(nullptr);
     std::vector<numos::SolveEquation> equations;
     equations.reserve(_numEquations);
     for(int i=0;i<_numEquations;++i) {
@@ -533,11 +532,12 @@ void EquationsApp::solveEquations() {
         equations.push_back(std::move(eq));
     }
     const auto policy=setting_complex_enabled?numos::SolveDomainPolicy::RealAndComplex:numos::SolveDomainPolicy::RealOnly;
-    if(_numEquations==1) _giacResult=numos::GiacEngine::instance().solveStructured(equations[0],"x",policy);
-    else {
+    const bool solved=ui::busynotice::calculate([&]{
+        if(_numEquations==1) { _giacResult=numos::GiacEngine::instance().solveStructured(equations[0],"x",policy); return; }
         std::vector<std::string> vars={"x","y"}; if(_numEquations==3) vars.emplace_back("z");
         _giacResult=numos::GiacEngine::instance().solveSystemStructured(equations,vars,policy);
-    }
+    });
+    if(!solved) { _giacResult={}; showEqList(); ui::busynotice::stopped(); probe.finish("stopped","none","giac",0); return; }
     _solveEpoch=_equationEpoch;
     if(_numEquations==1 && !containsUnknown(equations[0]) &&
        _giacResult.status!=numos::MathEngineStatus::ParseError &&
@@ -547,19 +547,31 @@ void EquationsApp::solveEquations() {
         _giacResult={}; _giacResult.diagnostic=NO_UNKNOWN;
         showResult(); probe.finish("error","result","giac",0); return;
     }
-    // The source/answer are independent owners. An unsupported tutor cannot
-    // suppress or rewrite the ordinary result, including adapter refusals.
-    numos::tutor::Snapshot snapshot;
+    // The answer first: prepareSteps() explains it when somebody asks for that.
+    // Here is what it will need, as it was now.
+    auto& snapshot=_derivation.input;
     snapshot.inputEpoch=_equationEpoch;
     snapshot.engineGeneration=numos::GiacEngine::instance().generation();
     snapshot.complex=setting_complex_enabled;
     snapshot.degrees=numos::angleModeIsDeg();
     for(const auto& eq:equations) snapshot.authored.push_back({eq.lhs,eq.rhs});
     for(int i=0;i<_numEquations;++i) snapshot.variables.push_back(std::string(1,"xyz"[i]));
-    ++_tutorBuilds;
-    _derivation=numos::GiacEngine::instance().explainEquations(snapshot,_giacResult);
-    _tutorStatus=_derivation.status==numos::tutor::Status::Complete?TutorStatus::Complete:TutorStatus::Unavailable;
+    _stepsPending=true;
     showResult(); probe.finish(_giacResult.ok()?"ok":"error","result","giac",0);
+}
+// The source/answer are independent owners. An unsupported tutor cannot
+// suppress or rewrite the ordinary result, including adapter refusals.
+bool EquationsApp::prepareSteps() {
+    auto& engine=numos::GiacEngine::instance();
+    if(!_stepsPending || !engine.tutorSnapshotCurrent(_derivation.input,_equationEpoch,setting_complex_enabled)) return true;
+    numos::HwUxProbe probe("equations","explain");
+    numos::tutor::Derivation derivation;
+    if(!ui::busynotice::calculate([&]{derivation=engine.explainEquations(_derivation.input,_giacResult);})) return false;
+    _stepsPending=false; ++_tutorBuilds;
+    _derivation=std::move(derivation);
+    _tutorStatus=_derivation.status==numos::tutor::Status::Complete?TutorStatus::Complete:TutorStatus::Unavailable;
+    probe.finish("ok","steps","giac",0);
+    return true;
 }
 void EquationsApp::showResult() {
     using namespace numos::tutor;
@@ -587,6 +599,8 @@ void EquationsApp::showResult() {
         info(words(Message::ViewResult),words(Message::ViewNoUnknown)); return;
     }
     if(!_giacResult.ok()) {
+        const bool spanish=numos::i18n::isSpanish(numos::i18n::productLocale);
+        if(const char* cause=numos::engineMessage(_giacResult.diagnostic,spanish)) { info(words(Message::ViewSolveFailed),cause); return; }
         info(_giacResult.status==numos::MathEngineStatus::ParseError?words(Message::ViewInvalidEquation):
              _giacResult.status==numos::MathEngineStatus::Unsupported?words(Message::ViewUnresolved):
              _giacResult.status==numos::MathEngineStatus::OutOfMemory?words(Message::ViewNoMemory):words(Message::ViewSolveFailed),words(Message::ViewSolveError));
@@ -864,7 +878,7 @@ bool EquationsApp::debugAssert(const std::string& expected) {
     if(kind=="periodic") {
         if(value=="current")return numos::GiacEngine::instance().periodicAnswerCurrent(_giacResult);
         if(value=="stale")return !numos::GiacEngine::instance().periodicAnswerCurrent(_giacResult);
-        if(value=="equivalent")return _giacResult.coverage==numos::SolveCoverage::PeriodicComplete&&_derivation.reconciliation==numos::tutor::Verdict::Verified;
+        if(value=="equivalent")return prepareSteps()&& _giacResult.coverage==numos::SolveCoverage::PeriodicComplete&&_derivation.reconciliation==numos::tutor::Verdict::Verified;
         if(value=="count"){unsigned n=0;in>>n;return _giacResult.setKind==numos::SolutionSetKind::Periodic&&_giacResult.families.size()==n;}
         if(value=="dump"){
             auto quote=[](const std::string& s){std::string r="\"";for(char c:s){if(c=='\n')r+="\\n";else if(c=='\r')r+="\\r";else{if(c=='\"'||c=='\\')r+='\\';r+=c;}}return r+'\"';};
@@ -940,6 +954,7 @@ bool EquationsApp::debugAssert(const std::string& expected) {
     }
     if(kind=="trace") {
         using namespace numos::tutor;
+        if(value!="builds" && value!="stale" && !prepareSteps()) return false;
         if(value=="complete")return _derivation.status==Status::Complete&&_derivation.validity==Verdict::Verified&&_derivation.completeness==Verdict::Verified;
         if(value=="hidden")return _state==State::STEPS && _stepFormulaCount==0;
         if(value=="stale")return !numos::GiacEngine::instance().tutorSnapshotCurrent(_derivation.input,_equationEpoch,setting_complex_enabled);

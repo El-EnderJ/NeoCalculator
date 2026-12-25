@@ -2,6 +2,7 @@
 // Private Steps view implementation; included once by EquationsApp.cpp.
 void EquationsApp::showSteps() {
     using namespace numos::tutor;
+    if(!prepareSteps()) return;                      // stopped: the result stays on the screen
     clearView(); _state=State::STEPS;
     const auto hint=explain(Message::ViewGuidedHint,{},_stepLocale);
     header(messageFallback(Message::ViewSteps,_stepLocale),hint.c_str());

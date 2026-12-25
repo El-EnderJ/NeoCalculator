@@ -4565,6 +4565,9 @@ static void scriptStepBegin()
                 break;
             }
 
+            // The steps are calculated when they are opened.
+            if (sc.type == ScriptCmdType::AssertEquationsTutorStatus)
+                g_equationsApp->debugPrepareSteps();
             const char* actual =
                 sc.type == ScriptCmdType::AssertEquationsEngine
                     ? g_equationsApp->debugEngineName()

@@ -122,11 +122,13 @@ try{
       for(const key of [70,14,14,50,10,...keys,50,15,15,50])await press(key);
       await page.waitForFunction(expected=>{
         const e=window.numos.diagnosticState().equations;
-        return e.tutorStatus==='complete' && (expected.count===null || e.solutionCount===expected.count) &&
+        return e.status!=='idle' && (expected.count===null || e.solutionCount===expected.count) &&
           (expected.first===null ||
           (Array.isArray(expected.first)?expected.first.includes(e.x0Exact):e.x0Exact===expected.first));
       },{count,first},{timeout:20000});
+      await capture(name+'-result');await press(72); // the steps are calculated when they are opened
       const solved=await page.evaluate(()=>window.numos.diagnosticState());
+      assert.equal(solved.equations.tutorStatus,'complete');
       if(name==='composition-sine'||name==='composition-tangent') {
         assert.equal(solved.equations.answerOrigin,1);
         assert.equal(solved.equations.answerCoverage,1);
@@ -138,9 +140,8 @@ try{
         assert.equal(solved.equations.answerCoverage,1,'all branches converted');
         assert.equal(solved.equations.reconciliation,1,'exact set equality');
         assert.equal(solved.equations.periodicFamilies,name==='trig-impossible'?0:name==='trig-tangent'?1:2);
-        await fullPage(name+'-periodic-results');
+        await press(70);await fullPage(name+'-periodic-results');await press(72);
       }
-      await capture(name+'-result');await press(72);
       for(let i=0;i<solved.equations.teachingPages;++i) {
         const state=await page.evaluate(()=>window.numos.diagnosticState().equations);
         assert.equal(state.teachingPage,i);assert.ok(state.teachingFormulas>0 && state.teachingFormulas<=4);
@@ -163,9 +164,10 @@ try{
       await page.waitForFunction(()=>window.numos.diagnosticState().storage.angleMode==='deg');
       await press(69);await delay(400);await focusApp(2);await delay(300);
       for(const code of [50,50,38,42,17,16,78,41,30,42,16,50,15,15,50])await press(code);
-      await page.waitForFunction(()=>window.numos.diagnosticState().equations.tutorStatus==='complete');
+      await page.waitForFunction(()=>window.numos.diagnosticState().equations.resultKind!=='none');
+      await press(72);
       const solved=await page.evaluate(()=>window.numos.diagnosticState());
-      assert.equal(solved.storage.angleMode,'deg');await press(72);
+      assert.equal(solved.storage.angleMode,'deg');
       for(let i=0;i<solved.equations.teachingPages;++i){await fullPage('trig-affine-degree-'+i);if(i+1<solved.equations.teachingPages)await press(16);}
       await press(70);await press(72);
       const reopened=await page.evaluate(()=>window.numos.diagnosticState());

@@ -49,6 +49,7 @@ public:
     std::string debugSolutionExactText(const std::string&, int) const;
     const char* debugResultKindName() const;
     const char* debugTutorStatusName() const;
+    bool debugPrepareSteps() { return prepareSteps(); }
     unsigned debugTeachingPages() const { return numos::tutor::teachingPageCount(_derivation,_stepDetail); }
     unsigned debugTeachingPage() const { return _teachingPage; }
     unsigned debugTutorBuilds() const { return _tutorBuilds; }
@@ -95,7 +96,8 @@ private:
     ResultKind _resultKind = ResultKind::None;
     TutorStatus _tutorStatus = TutorStatus::Disabled;
     std::string _tutorDiagnostic;
-    numos::tutor::Derivation _derivation;
+    numos::tutor::Derivation _derivation;      // while _stepsPending, only its input
+    bool _stepsPending = false;
     int _stepIndex = 0;
     unsigned _teachingPage = 0;
     bool _stepDetail = true; // guided primitives are the default
@@ -114,6 +116,7 @@ private:
     void header(const char* title, const char* hint);
     lv_obj_t* text(lv_obj_t* parent, const char* value, int x, int y, int width = 0);
     int formula(int slot, vpam::NodeRow* row, int y, const char* label = nullptr);
+    bool prepareSteps();
     void showEqList();
     void showTemplate();
     void showEditing(int index, int templateIndex = -1);

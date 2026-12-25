@@ -1738,6 +1738,11 @@ private:
     int16_t _rightDelimiterAscent = 0, _rightDelimiterDescent = 0;
 };
 
+// The words of a definition by cases, English unless an app sets them for its
+// own screen (and puts them back in end()). At most three letters for "if ".
+struct CaseWords { const char* condition = "if "; const char* otherwise = "otherwise"; };
+extern CaseWords g_caseWords;
+
 class NodePiecewise : public MathNode {
 public:
     static constexpr uint8_t kCapacity = 6;

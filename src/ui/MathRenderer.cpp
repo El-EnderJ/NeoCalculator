@@ -2186,10 +2186,10 @@ void MathCanvas::drawPiecewiseBaseline(lv_layer_t* layer,
         drawNodeBaseline(layer, branch.expression.get(), expressionX, rowBase,
                          fm, font, depth + 1);
         if (branch.otherwise) {
-            drawTextBaseline(layer, conditionX, rowBase, "otherwise",
+            drawTextBaseline(layer, conditionX, rowBase, g_caseWords.otherwise,
                              node->scriptLevel(), lv_color_hex(0x555555));
         } else {
-            drawTextBaseline(layer, conditionX, rowBase, "if ",
+            drawTextBaseline(layer, conditionX, rowBase, g_caseWords.condition,
                              node->scriptLevel(), lv_color_hex(0x555555));
             drawNodeBaseline(layer, branch.condition.get(),
                 static_cast<int16_t>(conditionX + fm.charWidth * 3), rowBase,

@@ -1743,6 +1743,8 @@ void NodeInterval::calculateLayout(const FontMetrics& fm) {
     _layout.descent = std::max(leftGeometry.descent, rightGeometry.descent);
 }
 
+CaseWords g_caseWords;
+
 NodePiecewise::NodePiecewise() : MathNode(NodeType::Piecewise) {}
 
 bool NodePiecewise::appendBranch(NodePtr expression, NodePtr condition,
@@ -1789,7 +1791,7 @@ void NodePiecewise::calculateLayout(const FontMetrics& fm) {
                                           expressionLayout.width);
         rowAscents[i] = expressionLayout.ascent;
         rowDescents[i] = expressionLayout.descent;
-        const auto labelInk = fm.textInk(branch.condition ? "if " : "otherwise");
+        const auto labelInk = fm.textInk(branch.condition ? g_caseWords.condition : g_caseWords.otherwise);
         rowAscents[i] = std::max(rowAscents[i], labelInk.ascent);
         rowDescents[i] = std::max(rowDescents[i], labelInk.descent);
         if (branch.condition) {
@@ -1797,12 +1799,12 @@ void NodePiecewise::calculateLayout(const FontMetrics& fm) {
             const auto& conditionLayout = branch.condition->layout();
             _conditionColumnWidth = std::max(_conditionColumnWidth,
                 fm.coordinate(conditionLayout.width +
-                    boundedTextWidth("if ", fm)));
+                    boundedTextWidth(g_caseWords.condition, fm)));
             rowAscents[i] = std::max(rowAscents[i], conditionLayout.ascent);
             rowDescents[i] = std::max(rowDescents[i], conditionLayout.descent);
         } else {
             _conditionColumnWidth = std::max(_conditionColumnWidth,
-                boundedTextWidth("otherwise", fm));
+                boundedTextWidth(g_caseWords.otherwise, fm));
         }
         totalHeight += rowAscents[i] + rowDescents[i] +
             (i + 1 < _branches.size() ? rowGap : 0);

@@ -129,6 +129,27 @@ def _(f):
     f.keys('exe up right').check('branches 4').shot('four').check('test 3 otherwise', 'test 2 relation').keys('left').check('test 2 otherwise', 'term u 10 0').keys('left left').check('branches 1').keys('down').shot('one-again').keys('up right right').check('branches 3', 'term u 5 95')
 
 
+# The first 15 steps of the device checklist (docs/SEQUENCES_REVAMP_01.md), key by key.
+@flow('checklist')
+def _(f):
+    f.keys('exe down down 2 ^ n exe').check('term u 0 1', 'term u 3 8').shot('1')
+    f.keys('down exe down down 3 n ~ 2 down 1 exe').check('first v 1', 'term v 1 1', 'term v 3 7').shot('2')
+    f.keys('down exe down down n ^ 3 exe').check('term w 3 27').shot('3')
+    f.keys('shift+2').check('cell 0 1 1', 'cell 0 2 \u2014', 'cell 0 3 0').keys('10 exe').check('n 10', 'cell 0 1 1024', 'cell 0 2 28', 'cell 0 3 1000').shot('4')
+    f.keys('back up up toolbox down exe down down exe').check('confirm yes').keys('exe').check('term u 1 -1/2').shot('5')
+    f.keys('shift+2').check('n 10', 'cell 0 1 \u2212173051/1024').keys('exe').check('view full').shot('6').keys('back').check('view table')
+    f.keys('back down toolbox down exe down down down exe exe').check('term v 5 5').keys('shift+2 100 exe right exe').check('view full').shot('7')
+    f.keys('back back down toolbox down exe down down down down exe exe').check('term w 8 1').shot('8')
+    f.keys('exe up up').check('field type0').keys('right left').check('type 1', 'term w 8 1').keys('back').check('view define')
+    f.keys('up up format down format').check('visible u no', 'visible v no').keys('shift+3').check('view graph', 'selected w').shot('10')
+    f.keys('back up up format').check('visible u yes').keys('exe ac').check('usable u no').keys('2.5 shift+1 ( 1 ~ shift+1 ) down down ac 0.2 exe').check('view define', 'term u 1 2/5', 'term u 2 3/5').shot('11')
+    f.keys('shift+3 toolbox down exe').check('plot cobweb').keys('0 exe right right').check('n 2').shot('12')
+    f.keys('toolbox up up exe').check('vary 0.2').keys('right right right').check('vary 0.23').shot('13').keys('back').check('vary none', 'term u 0 1/5')
+    f.keys('back down exe up up left ac').check('field type0', 'type 1')
+    f.keys('left').check('type 0').keys('down down ac 1 / n down 0 exe').check('term v 0 undefined:zero', 'term v 1 1').shot('14')
+    f.keys('exe ac 9 ^ 9 ^ n exe').check('view define').shot('15').keys('exe ac n exe').check('term v 5 5')
+
+
 # Changing the type keeps everything that was typed.
 @flow('types')
 def _(f):

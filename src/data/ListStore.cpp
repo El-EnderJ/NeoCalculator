@@ -55,7 +55,7 @@ struct Reader {
     uint8_t u8() { return need(1) ? p[at++] : 0; }
     uint16_t u16() { const uint16_t lo = u8(); return static_cast<uint16_t>(lo | (u8() << 8)); }
     void bytes(void* dst, size_t k) {
-        if (!need(k)) return;
+        if (k == 0 || !need(k)) return;  // an empty list has no buffer: dst may be null
         std::memcpy(dst, p + at, k);
         at += k;
     }

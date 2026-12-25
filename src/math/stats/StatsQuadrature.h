@@ -3,6 +3,7 @@
 // an independent χ² scale (STATISTICS-REVAMP-01): the studentized range
 // (StatsAnova) and the noncentral t (StatsPower). Internal to numos::stats.
 #pragma once
+#include <algorithm>
 #include <cmath>
 
 #include "StatsDistributions.h"

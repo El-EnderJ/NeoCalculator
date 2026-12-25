@@ -487,8 +487,8 @@ namespace giac {
     modpoly::const_iterator th_it=th.begin(),th_itend=th.end();
     modpoly::const_iterator other_it=other.begin(),other_itend=other.end();
     environment * env=new environment;
+    std::unique_ptr<environment> own_env(env);
     Addmodpoly(th_it,th_itend,other_it,other_itend,env,new_coord);
-    delete env;
   }
   
   // modular polynomial arithmetic: gcd, egcd, simplify
@@ -650,8 +650,8 @@ namespace giac {
     modpoly::const_iterator th_it=th.begin(),th_itend=th.end();
     modpoly::const_iterator other_it=other.begin(),other_itend=other.end();
     environment * env=new environment;
+    std::unique_ptr<environment> own_env(env);
     Submodpoly(th_it,th_itend,other_it,other_itend,env,new_coord);
-    delete env;
   }
 
   modpoly operator_minus (const modpoly & th,const modpoly & other,environment * env) {  
@@ -939,6 +939,7 @@ namespace giac {
     }
     mpz_t prod;
     mpz_init(prod);
+    mpz_owner own_prod(prod);
     new_coord.resize((ita_end-ita0)+(itb_end-itb0)-1);
     modpoly::const_iterator ita_begin=ita0-1,ita=ita0,itb=itb0;
     gen * target=&new_coord.front();
@@ -949,6 +950,7 @@ namespace giac {
       taille=(128 << taille);
     }
     ref_mpz_t * res = new ref_mpz_t(taille); 
+    std::unique_ptr<ref_mpz_t> own(res);
     for ( ; ita!=ita_end; ++ita ){
       modpoly::const_iterator ita_cur=ita,itb_cur=itb;
       for (;itb_cur!=itb_end && ita_cur!=ita_begin;--ita_cur,++itb_cur) {
@@ -956,13 +958,15 @@ namespace giac {
         // res = res + longlong(*ita_cur) * (*itb_cur);
       }
       if (env && env->moduloon){
-	*target=smod(gen(res),env->modulo);
-	res = new ref_mpz_t(taille); 
+	*target=smod(gen(own.release()),env->modulo);
+	own.reset(res = new ref_mpz_t(taille)); 
       }
       else {
 	// *target=res; 
-	if (ref_mpz_t2gen(res,*target))
-	  res = new ref_mpz_t(taille); 
+	if (ref_mpz_t2gen(res,*target)){
+	  own.release();
+	  own.reset(res = new ref_mpz_t(taille)); 
+	}
 	else
 	  mpz_set_si(res->z,0);
       }
@@ -976,20 +980,21 @@ namespace giac {
 	add_mul(&res->z,prod,*ita_cur,*itb_cur); // res=res+((*ita_cur)) * ((*itb_cur));
       }
       if (env && env->moduloon){
-	*target=smod(gen(res),env->modulo);
-	res = new ref_mpz_t(taille); 
+	*target=smod(gen(own.release()),env->modulo);
+	own.reset(res = new ref_mpz_t(taille)); 
       }
       else {
 	// *target=res; 
-	if (ref_mpz_t2gen(res,*target))
-	  res = new ref_mpz_t(taille); 
+	if (ref_mpz_t2gen(res,*target)){
+	  own.release();
+	  own.reset(res = new ref_mpz_t(taille)); 
+	}
 	else
 	  mpz_set_si(res->z,0);
       }
       ++target;
     }
-    delete res;
-    mpz_clear(prod);
+    
   }
 
   void add_mulmodpoly(const modpoly::const_iterator & ita0,const modpoly::const_iterator & ita_end,const modpoly::const_iterator & itb0,const modpoly::const_iterator & itb_end,environment * env,modpoly & new_coord){
@@ -998,6 +1003,7 @@ namespace giac {
     bool same=ita0==itb0 && ita_end==itb_end;
     mpz_t prod;
     mpz_init(prod);
+    mpz_owner own_prod(prod);
     int ncs=int(new_coord.size());
     int news=int((ita_end-ita0)+(itb_end-itb0)-1);
     if (ncs<news)
@@ -1016,6 +1022,7 @@ namespace giac {
       }
       else {
 	ref_mpz_t * res=new ref_mpz_t; 
+	std::unique_ptr<ref_mpz_t> own(res);
 	mpz_t * resz=&res->z;
 	if (target->type==_INT_)
 	  mpz_set_si(*resz,target->val);
@@ -1026,9 +1033,9 @@ namespace giac {
 	  add_mul(resz,prod,*ita_cur,*itb_cur); // res = res + (*ita_cur) * (*itb_cur);
 	}
 	if (env && env->moduloon)
-	  *target=smod(gen(res),env->modulo);
+	  *target=smod(gen(own.release()),env->modulo);
 	else
-	  *target=res;
+	  *target=own.release();
       }
     }
     --ita;
@@ -1043,6 +1050,7 @@ namespace giac {
       }
       else {
 	ref_mpz_t * res=new ref_mpz_t; 
+	std::unique_ptr<ref_mpz_t> own(res);
 	mpz_t * resz=&res->z;
 	if (target->type==_INT_)
 	  mpz_set_si(*resz,target->val);
@@ -1053,12 +1061,12 @@ namespace giac {
 	  add_mul(resz,prod,*ita_cur,*itb_cur); // res = res + (*ita_cur) * (*itb_cur);
 	}
 	if (env && env->moduloon)
-	  *target=smod(gen(res),env->modulo);
+	  *target=smod(gen(own.release()),env->modulo);
 	else
-	  *target=res;
+	  *target=own.release();
       }
     }
-    mpz_clear(prod);
+    
   }
 
   // new_coord memory must be reserved, Mulmodpoly clears new_coord
@@ -2005,6 +2013,7 @@ namespace giac {
     // copy rem to an array
     modpoly::const_iterator remit=rem.begin(); // ,remend=rem.end();
     gen * tmp=new gen[a+1]; // must use new/delete
+    std::unique_ptr<gen[]> own(tmp);
     gen * tmpend=&tmp[a];
     gen * tmpptr=tmpend; // tmpend points to the highest degree coeff of A
     /*
@@ -2029,7 +2038,6 @@ namespace giac {
 	q=rdiv(*tmpend,coeff,context0);
 	if (!allowrational){
 	  if (q.type==_FRAC){
-	    delete [] tmp;
 	    return false;
 	  }
 	}
@@ -2094,7 +2102,6 @@ namespace giac {
       }
     }
     // COUT << "DivRem" << th << "-" << other << "*" << quo << "=" << rem << " " << th-other*quo << "\n";
-    delete [] tmp;
     return true;
   }
 
@@ -2114,8 +2121,8 @@ namespace giac {
       }
     }
     environment * env=new environment;
+    std::unique_ptr<environment> own_env(env);
     bool res=DivRem(th,other,env,quo,rem,false);
-    delete env;
     return res;
   }
 
@@ -4351,12 +4358,16 @@ namespace giac {
       mpz_init_set_si(numz,num.val);
     else
       mpz_init_set(numz,*num._ZINTptr);
+    mpz_owner own_numz(numz);
     if (den.type==_INT_)
       mpz_init_set_si(denz,den.val);
     else
       mpz_init_set(denz,*den._ZINTptr);
+    mpz_owner own_denz(denz);
     mpz_init_set(dz,denz);
+    mpz_owner own_dz(dz);
     mpz_init(resz);
+    mpz_owner own_resz(resz);
     modpoly::const_iterator it=p.begin(),itend=p.end();
     if (it->type==_INT_)
       mpz_set_si(resz,it->val);
@@ -4384,10 +4395,6 @@ namespace giac {
       res=rdiv(gen(resz),gen(dz),context0);
     else
       res=fraction(gen(resz),gen(dz));
-    mpz_clear(resz);
-    mpz_clear(dz);
-    mpz_clear(denz);
-    mpz_clear(numz);
     return res;
   }
 
@@ -4684,6 +4691,7 @@ namespace giac {
       res=int((res.val*longlong(invmod(smod(D,m).val,m)))%m);
     mpz_t tmpz;
     mpz_init(tmpz);
+    mpz_owner own_tmpz(tmpz);
     int proba=0;
     int probamax=RAND_MAX;
     if (eps>0)
@@ -4716,7 +4724,6 @@ namespace giac {
 	res=ichinrem(res,r,pim,m);
       pim=m*pim;
     }
-    mpz_clear(tmpz);
     return smod(res,pim)*D;
   }
 
@@ -5417,6 +5424,7 @@ namespace giac {
       return false;
     mpz_t tmpz;
     mpz_init(tmpz);
+    mpz_owner own_tmpz(tmpz);
     for (;a!=a_end;++a,++b){
       // smod(*a+((u*(*b-*a))%qmod)*pmod,pqmod)
 #ifndef USE_GMP_REPLACEMENTS
@@ -5453,7 +5461,6 @@ namespace giac {
       *a = smod(*a,pqmod);
 #endif
     }
-    mpz_clear(tmpz);
     if (debug_infolevel>2)
       CERR << CLOCK()*1e-6 << " ichinrem end"<< "\n";
     return true;
@@ -5481,6 +5488,7 @@ namespace giac {
     bool changed=false;
     mpz_t tmpz;
     mpz_init(tmpz);
+    mpz_owner own_tmpz(tmpz);
     for (;a!=a_end;++a,++b){
       // smod(*a+((u*(*b-*a))%qmod)*pmod,pqmod)
 #ifndef USE_GMP_REPLACEMENTS
@@ -5520,7 +5528,6 @@ namespace giac {
       *a = smod(*a,pqmod);
 #endif
     }
-    mpz_clear(tmpz);
     if (debug_infolevel>2)
       CERR << CLOCK()*1e-6 << " ichinrem end"<< "\n";
     return changed?1:2;

@@ -3196,6 +3196,7 @@ namespace giac {
     }
     if (p_simp.dim==1){ // integer modular try, was p_simp.dim==1 && est_reel
       environment * env= new environment;
+      std::unique_ptr<environment> own_env(env);
       bool avoid_it=false;
       dense_POLY1 pp,qq;
 #ifndef NO_STDEXCEPT
@@ -3227,7 +3228,6 @@ namespace giac {
 	if (!Dbdeg)
 	  break;
       }
-      delete env;
       if (!Dbdeg){
 	d=polynome(gen(1),p_simp.dim);
 	return true;
@@ -4869,6 +4869,7 @@ namespace giac {
     if (d<=1){
       // find linear factors now!
       environment * env=new environment;
+      std::unique_ptr<environment> own_env(env);
       polynome temp(1);
       int ithprime=1;
       int bound=linearfind(p,env,temp,v,ithprime);
@@ -4906,7 +4907,6 @@ namespace giac {
 	if (signe==-1)
 	  v.back()=-v.back();
       }
-      delete env;
     }
     else { // gcddeg!=1, take the largest divisor of d
       //if (p.coord.size()==2){

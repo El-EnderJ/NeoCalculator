@@ -1,3 +1,9 @@
+/*
+ * Modified for NumOS / NeoCalculator in 2026 for ESP32-S3 and host integration.
+ * See ../NUMOS_CHANGES.md for provenance and the file-by-file history.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 // -*- mode:C++ ; compile-command: "g++-3.4 -DHAVE_CONFIG_H -I. -I..  -DIN_GIAC -g -c sym2poly.cc" -*-
 #include "giacPCH.h"
 /*
@@ -411,6 +417,7 @@ namespace giac {
     }
     if ((n.type==_POLY) && (d.type==_POLY)){
       ref_polynome * pptr = new ref_polynome(n._POLYptr->dim);
+      std::unique_ptr<ref_polynome> own(pptr);
       if (
 #ifndef SMARTPTR64
 	  n.__POLYptr->ref_count==1 && d.__POLYptr->ref_count==1
@@ -420,7 +427,7 @@ namespace giac {
 #endif
 	  ){
 	simplify(*n._POLYptr,*d._POLYptr,pptr->t);
-	return pptr;
+	return own.release();
       }
       polynome np(*n._POLYptr),dp(*d._POLYptr);
       simplify(np,dp,pptr->t);
@@ -430,9 +437,9 @@ namespace giac {
 	tmpmult=polynome(monomial<gen>(tmpmult,index_t(pptr->t.dim)));
       gen g;
       if (is_one(tmpmult))
-	g=pptr;
+	g=own.release();
       else
-	g=fraction(tmpmult*pptr,tmpmult); // polynome(tmpmult,np.dim));
+	g=fraction(tmpmult*gen(own.release()),tmpmult); // polynome(tmpmult,np.dim));
       // changed 4 nov. 2012 failure on f(x):=sqrt(x)/(x+1); F:=normal(f'(x));
       // Fix 9/2/2013: np and dp may have denominators if there are _EXT coeffs
       tmpmult=1;
@@ -1902,11 +1909,11 @@ namespace giac {
 
   static gen niceprod(ref_vecteur * res,bool negatif){
     gen tmp;
+    std::unique_ptr<ref_vecteur> own(res);
     if (res->v.size()!=1)
-      tmp=symbolic(at_prod,gen(res,_SEQ__VECT));
+      tmp=symbolic(at_prod,gen(own.release(),_SEQ__VECT));
     else {
       tmp=res->v.front();
-      delete_ref_vecteur(res);
     }
     return negatif?-tmp:tmp;
   }
@@ -1919,6 +1926,7 @@ namespace giac {
     vecteur::const_iterator l_it=l.begin();
     index_t::const_iterator it=i.begin(),itend=i.end();
     ref_vecteur * res=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(res);
     res->v.reserve(itend-it+1);
     bool negatif=false;
     if (!is_one(e) || (e.type==_MOD) ){
@@ -1934,11 +1942,9 @@ namespace giac {
       if ((*it))
 	res->v.push_back(pow(*l_it,*it));
     }
-    if (res->v.empty()){
-      delete_ref_vecteur(res);
+    if (res->v.empty())
       return e;
-    }
-    return niceprod(res,negatif);
+    return niceprod(own.release(),negatif);
   }
 
   static gen r2sym2(const polynome & p, const vecteur & l,GIAC_CONTEXT){
@@ -1947,18 +1953,16 @@ namespace giac {
     if (itend-it==1)
       return r2sym(it->value,it->index,l,contextptr);
     ref_vecteur * res=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(res);
     res->v.reserve(itend-it);
     for (;it!=itend;++it){
       res->v.push_back(r2sym(it->value,it->index,l,contextptr)) ;
     }
-    if (res->v.size()==1){
-      gen tmp=res->v.front();
-      delete res;
-      return tmp;
-    }
+    if (res->v.size()==1)
+      return res->v.front();
     if (increasing_power(contextptr)) 
       vreverse(res->v.begin(),res->v.end());
-    return symbolic(at_plus,gen(res,_SEQ__VECT));
+    return symbolic(at_plus,gen(own.release(),_SEQ__VECT));
   }
 
   gen r2sym(const polynome & p, const vecteur & l,GIAC_CONTEXT){
@@ -2002,10 +2006,11 @@ namespace giac {
   gen r2sym(const vecteur & v,const vecteur & l,GIAC_CONTEXT){
     const_iterateur it=v.begin(),itend=v.end();
     ref_vecteur * res=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(res);
     res->v.reserve(itend-it);
     for (;it!=itend;++it)
       res->v.push_back(r2sym(*it,l,contextptr));
-    return res;
+    return own.release();
   }
 
   static gen r2sym(const gen & p, const const_iterateur & lt, const const_iterateur & ltend,GIAC_CONTEXT);

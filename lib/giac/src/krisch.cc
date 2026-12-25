@@ -1,3 +1,9 @@
+/*
+ * Modified for NumOS / NeoCalculator in 2026 for ESP32-S3 and host integration.
+ * See ../NUMOS_CHANGES.md for provenance and the file-by-file history.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 // -*- mode:C++ ; compile-command: "g++-3.4 -I.. -g -c risch.cc -DHAVE_CONFIG_H -DIN_GIAC" -*-
 #include "giacPCH.h"
 /*
@@ -93,12 +99,12 @@ namespace giac {
 #endif
     }
     environment * env=new environment;
+    std::unique_ptr<environment> own_env(env);
     polynome temp(1);
     vectpoly v;
     int ithprime=1;
     if (!linearfind(p0,env,temp,v,ithprime)) // FIXME??
       res.clear();// int bound=
-    delete env;
     d=int(v.size());
     for (int i=0;i<d;++i){
       vecteur tmpv=polynome2poly1(v[i]);

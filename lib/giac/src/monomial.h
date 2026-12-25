@@ -1030,6 +1030,7 @@ namespace giac {
     permut.clear();
     permut.push_back(0); // 0 -> 0 convention for permutations
     T* pivotcol = new T[rows+1];
+    std::unique_ptr<T[]> own(pivotcol);
     int pivotr;
     for (int pivotc=1;pivotc<=cols;pivotc++){
       std::vector< monomial<T> > pivotline;
@@ -1057,7 +1058,6 @@ namespace giac {
       v=newcoord;
       // COUT << v << std::endl;
     }
-    delete [] pivotcol;
   }
 
   template <class T>
@@ -1093,6 +1093,7 @@ namespace giac {
     // divide each non-zero row by leading coeff and order
     typename std::vector< monomial<T> >::const_iterator it=v.begin(),itend=v.end();
     typename std::vector< monomial<T> >::const_iterator *beg = new typename std::vector< monomial<T> >::const_iterator[cols+1];
+    std::unique_ptr<typename std::vector< monomial<T> >::const_iterator[]> own(beg);
     std::vector< monomial<T> > temp,newcoord;
     Findbeginofrows(it,itend,cols,beg);
     int r=1;
@@ -1109,7 +1110,6 @@ namespace giac {
 	break;
     }
     v=newcoord;
-    delete [] beg;
   }
 
 #ifndef NO_NAMESPACE_GIAC

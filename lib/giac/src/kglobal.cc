@@ -1911,14 +1911,19 @@ extern "C" void Sleep(unsigned int miliSecond);
   context::context() { 
     // CERR << "new context " << this << "\n";
     parent=0;
-    tabptr=new sym_tab; 
-    globalcontextptr=this; previous=0; globalptr=new global; 
-    quoted_global_vars=new vecteur;
-    rootofs=new vecteur;
-    history_in_ptr=new vecteur;
-    history_out_ptr=new vecteur;
-    history_plot_ptr=new vecteur;
+    // NumOS: a constructor that an exception leaves has no destructor.
+    globalcontextptr=this; previous=0;
+    std::unique_ptr<sym_tab> tab(new sym_tab);
+    std::unique_ptr<global> g(new global);
+    std::unique_ptr<vecteur> quoted(new vecteur),roots(new vecteur),in(new vecteur),out(new vecteur),plot(new vecteur);
     context_list().push_back(this);
+    tabptr=tab.release();
+    globalptr=g.release();
+    quoted_global_vars=quoted.release();
+    rootofs=roots.release();
+    history_in_ptr=in.release();
+    history_out_ptr=out.release();
+    history_plot_ptr=plot.release();
   }
 
 
@@ -2083,10 +2088,11 @@ extern "C" void Sleep(unsigned int miliSecond);
   }
 
   debug_struct::debug_struct():indent_spaces(0),debug_mode(false),sst_mode(false),sst_in_mode(false),debug_allowed(true),current_instruction(-1),debug_refresh(false){
-    debug_info_ptr=new gen;
-    fast_debug_info_ptr=new gen;
-    debug_prog_name=new gen;
-    debug_localvars=new gen;
+    std::unique_ptr<gen> info(new gen),fast_info(new gen),prog_name(new gen),localvars(new gen);
+    debug_info_ptr=info.release();
+    fast_debug_info_ptr=fast_info.release();
+    debug_prog_name=prog_name.release();
+    debug_localvars=localvars.release();
     debug_contextptr=0;
   }
   
@@ -2195,9 +2201,9 @@ extern "C" void Sleep(unsigned int miliSecond);
 #endif
   { 
     _pl._i_sqrt_minus1_=1;
-    _debug_ptr=new debug_struct;
-    _thread_param_ptr=new thread_param;
-    _parsed_genptr_=new gen;
+    std::unique_ptr<debug_struct> debug(new debug_struct);
+    std::unique_ptr<thread_param> thread(new thread_param);
+    std::unique_ptr<gen> parsed(new gen);
 #ifdef GIAC_HAS_STO_38
     _autoname_="GA";
 #else
@@ -2206,6 +2212,9 @@ extern "C" void Sleep(unsigned int miliSecond);
     _autosimplify_="regroup";
     _lastprog_name_="lastprog";
     _format_double_="";
+    _debug_ptr=debug.release();
+    _thread_param_ptr=thread.release();
+    _parsed_genptr_=parsed.release();
 #ifdef HAVE_LIBPTHREAD
     _mutexptr = new pthread_mutex_t;
     pthread_mutex_init(_mutexptr,0);

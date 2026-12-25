@@ -1049,10 +1049,10 @@ namespace giac {
 	}
       }
       environment * env = new environment;
+      std::unique_ptr<environment> own_env(env);
       env->moduloon=true;
       env->modulo=modulo;
       fft(v,w,res,env);
-      delete env;
       if (direct==1)
 	return res;
       else

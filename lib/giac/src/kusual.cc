@@ -4853,6 +4853,7 @@ double my_tan(double arg){
 	// Add remaining elements to the symbolic sum, check float/inf/undef
 	// FIXME should crunch if it->type is _DOUBLE_/_FLOAT_/_REAL e.g. for 1+sqrt(2)+sqrt(3.0)
 	ref_vecteur * vptr=new ref_vecteur(*sum._SYMBptr->feuille._VECTptr);
+	std::unique_ptr<ref_vecteur> own(vptr);
 	vptr->v.reserve(vptr->v.size()+(itend-it));
 	for (;it!=itend;++it){
 	  if (it->type==_SYMB && it->_SYMBptr->sommet==at_plus && it->_SYMBptr->feuille.type==_VECT){
@@ -4874,12 +4875,10 @@ double my_tan(double arg){
 	}
 	if (is_zero(vptr->v.back(),contextptr))
 	  vptr->v.pop_back();
-	if (vptr->v.size()==1){
-	  sum=vptr->v.front();
-	  delete vptr;
-	}
+	if (vptr->v.size()==1)
+	  sum=gen(vptr->v.front());
 	else
-	  sum=symb_plus(vptr);
+	  sum=symb_plus(own.release());
 	if (it==itend)
 	  break;
       }
@@ -6378,8 +6377,8 @@ double my_tan(double arg){
       return gensizeerr(gettext("Division by 0"));
     vecteur q,r;
     environment * env=new environment;
+    std::unique_ptr<environment> own_env(env);
     DivRem(*a._VECTptr,*b._VECTptr,env,q,r,true);
-    delete env;
     return makevecteur(gen(q,_POLY1__VECT),gen(r,_POLY1__VECT));
   }
   gen _quorem(const gen & args,GIAC_CONTEXT){

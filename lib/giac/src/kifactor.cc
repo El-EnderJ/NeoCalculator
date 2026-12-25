@@ -568,16 +568,25 @@ namespace giac {
       return u;
     if (n.type==_ZINT){
       ref_mpz_t * cur = new ref_mpz_t;
+      std::unique_ptr<ref_mpz_t> own(cur);
       mpz_t div,q,r,alloc1,alloc2,alloc3,alloc4,alloc5;
       mpz_set(cur->z,*n._ZINTptr);
       mpz_init_set(q,*n._ZINTptr);
+    mpz_owner own_q(q);
       mpz_init(r);
+    mpz_owner own_r(r);
       mpz_init(div);
+    mpz_owner own_div(div);
       mpz_init(alloc1);
+    mpz_owner own_alloc1(alloc1);
       mpz_init(alloc2);
+    mpz_owner own_alloc2(alloc2);
       mpz_init(alloc3);
+    mpz_owner own_alloc3(alloc3);
       mpz_init(alloc4);
+    mpz_owner own_alloc4(alloc4);
       mpz_init(alloc5);
+    mpz_owner own_alloc5(alloc5);
       for (i=0;i<int(sizeof(giac_primes)/sizeof(short int));++i){
 	if (mpz_cmp_si(cur->z,1)==0) 
 	  break;
@@ -616,13 +625,7 @@ namespace giac {
 	}
 #endif
       } // end for on smal primes
-      mpz_clear(alloc5);
-      mpz_clear(alloc4);
-      mpz_clear(alloc3);
-      mpz_clear(alloc2);
-      mpz_clear(alloc1);
-      mpz_clear(div); mpz_clear(r); mpz_clear(q);
-      n=cur;
+      n=own.release();
     }
     else {
       for (i=0;i<int(sizeof(giac_primes)/sizeof(short int));++i){

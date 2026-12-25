@@ -153,6 +153,7 @@ namespace giac {
     // and find maximal degree of v
 #if 1 // def VISUALC
     modpoly::const_iterator *itv = new modpoly::const_iterator[d],*itvptr;
+    std::unique_ptr<modpoly::const_iterator[]> own_itv(itv);
 #else
     modpoly::const_iterator itv[d],*itvptr;
 #endif
@@ -163,6 +164,7 @@ namespace giac {
     }
 #if 1 // def VISUALC
     gen * res = new gen[maxdeg];
+    std::unique_ptr<gen[]> own_res(res);
 #else
     gen res[maxdeg];
 #endif
@@ -233,8 +235,6 @@ namespace giac {
       }      
     }
 #if 1 // def VISUALC
-    delete [] itv;
-    delete [] res;
 #endif
     return true;
   }
@@ -644,6 +644,7 @@ namespace giac {
     }
 #if 1 // def VISUALC
     vector<modpoly>::const_iterator * it=new vector<modpoly>::const_iterator[n+1],itend=v_in.end(),itbegin=v_in.begin(), current;
+    std::unique_ptr<vector<modpoly>::const_iterator[]> own(it);
 #else
     vector<modpoly>::const_iterator it[n+1],itend=v_in.end(),itbegin=v_in.begin(), current;
 #endif
@@ -692,7 +693,6 @@ namespace giac {
       if (2*tmp>signed(q.size())-1){
 	v_out.push_back(unmodularize(q));
 #if 1 // def VISUALC
-	delete [] it;
 #endif
 	return ;
       }
@@ -767,7 +767,6 @@ namespace giac {
 		combine(quo,v_new,env,v_out,new_possible_degrees,k);
 	      }
 #if 1 // def VISUALC
-	      delete [] it;
 #endif
 	      return;
 	    }
@@ -816,7 +815,6 @@ namespace giac {
     // k==n
     v_out.push_back(unmodularize(q));
 #if 1 // def VISUALC
-    delete [] it;
 #endif
   }
 

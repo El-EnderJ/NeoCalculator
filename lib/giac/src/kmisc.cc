@@ -1412,8 +1412,8 @@ static define_unary_function_eval (__set_language,&_set_language,_set_language_s
       a.push_back(zero);
     vecteur quo,rem;
     environment * env=new environment;
+    std::unique_ptr<environment> own_env(env);
     DivRem(a,b,env,quo,rem);
-    delete env;
     vreverse(quo.begin(),quo.end());
     gen res(vecteur2polynome(quo,int(lv.size())));
     res=rdiv(res*bad,aad,contextptr);

@@ -2108,6 +2108,7 @@ namespace giac {
 	return false;
     }
     vptr = new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(itend-g._VECTptr->begin());
     if (subtype!=_SET__VECT && subtype!=_SEQ__VECT){
       for (jt=g._VECTptr->begin();jt!=it;++jt)
@@ -2125,7 +2126,7 @@ namespace giac {
       }
       ++it;
     }
-    evaled=gen(vptr,subtype);
+    evaled=gen(own.release(),subtype);
     for (;it!=itend;++it){
       if (it->is_symb_of_sommet(at_comment))
 	continue;
@@ -2879,10 +2880,11 @@ namespace giac {
     }
     if (g0.type==_VECT){
       ref_vecteur *vptr = new_ref_vecteur(*g0._VECTptr);
+      std::unique_ptr<ref_vecteur> own(vptr);
       iterateur it=vptr->v.begin(),itend=vptr->v.end();
       for (;it!=itend;++it)
 	*it=evalf2double_nock(*it,level,contextptr);
-      return gen(vptr,g0.subtype);
+      return gen(own.release(),g0.subtype);
     }
     if (is_inf(g0)||is_undef(g0))
       return g0;
@@ -4255,8 +4257,9 @@ namespace giac {
       return th;
     }
     ref_polynome * resptr=new ref_polynome(th._POLYptr->dim);
+    std::unique_ptr<ref_polynome> own(resptr);
     Add_gen(a,a_end,b,b_end,resptr->t.coord,th._POLYptr->is_strictly_greater);
-    return resptr;
+    return own.release();
   }
 
   polynome addpoly(const polynome & p,const gen & c){
@@ -4981,8 +4984,9 @@ namespace giac {
       return th;
     }
     ref_polynome * resptr=new ref_polynome(th._POLYptr->dim);
+    std::unique_ptr<ref_polynome> own(resptr);
     Sub_gen(a,a_end,b,b_end,resptr->t.coord,th._POLYptr->is_strictly_greater);
-    return resptr;
+    return own.release();
   }
 
   polynome subpoly(const polynome & p,const gen & c){
@@ -5471,8 +5475,9 @@ namespace giac {
     if (c2==1)
       return th._POLYptr->shift(other._POLYptr->coord.front().index,other._POLYptr->coord.front().value);
     ref_polynome * resptr = new ref_polynome(th._POLYptr->dim);
+    std::unique_ptr<ref_polynome> own(resptr);
     mulpoly(*th._POLYptr,*other._POLYptr,resptr->t,0);
-    return resptr;
+    return own.release();
   }
 
   static vecteur multfirst(const gen & a,const vecteur & v){
@@ -5671,6 +5676,9 @@ namespace giac {
 #else
       int n1=mpz_size(ax)+mpz_size(bx),n2=mpz_size(ay)+mpz_size(by);
       mpz_init2(axbx,n1); mpz_init2(ayby,n2); mpz_init2(r,giacmax(n1,n2)+2);
+    mpz_owner own_r(r);
+    mpz_owner own_ayby(ayby);
+    mpz_owner own_axbx(axbx);
 #endif
       mpz_mul(axbx,ax,bx);
       mpz_add(r,ax,ay);
@@ -5683,7 +5691,6 @@ namespace giac {
       mpz_sub(r,axbx,ayby);
       gen R=r;
       R=gen(R,I);
-      mpz_clear(r); mpz_clear(ayby); mpz_clear(axbx);
       return R;
     }
 #if defined HAVE_LIBMPFR && !defined NO_RTTI
@@ -7087,6 +7094,7 @@ namespace giac {
   static void _ZINTdiv (const gen & a,const gen & b,ref_mpz_t * & quo){
     // at least one is not an int, uncoerce remaining int
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -7094,7 +7102,7 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr=new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (b.type!=_INT_)
@@ -7104,16 +7112,16 @@ namespace giac {
       bptr=b.__ZINTptr;
 #endif
     else {
-      bptr=new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,b.val);
     }
     quo=new ref_mpz_t;
     mpz_tdiv_q(quo->z,aptr->z,bptr->z);
     if (a.type==_INT_){
-      delete aptr;
+      own_a.reset();
     }
     if (b.type==_INT_){
-      delete bptr;
+      own_b.reset();
     }
   }
 
@@ -7473,10 +7481,11 @@ namespace giac {
 	if (is_minus_one(a)) return -symb_inv(b);
 	if (a.is_prod() && a._SYMBptr->feuille.type==_VECT){
 	  ref_vecteur * vptr = new_ref_vecteur(0);
+	  std::unique_ptr<ref_vecteur> own(vptr);
 	  vptr->v.reserve(a._SYMBptr->feuille._VECTptr->size()+1);
 	  vptr->v=*a._SYMBptr->feuille._VECTptr;
 	  vptr->v.push_back(symb_inv(b));
-	  return symb_prod(vptr);
+	  return symb_prod(own.release());
 	}
 	return operator_times(a,symb_inv(b),contextptr);
       }
@@ -9844,8 +9853,9 @@ namespace giac {
 
   static gen polygcd(const polynome & a,const polynome & b){
     ref_polynome * resptr=new ref_polynome(a.dim);
+    std::unique_ptr<ref_polynome> own(resptr);
     gcd(a,b,resptr->t);
-    return resptr;
+    return own.release();
   }
 
   // gcd(undef,x)=x to be used inside series
@@ -9866,8 +9876,8 @@ namespace giac {
       if ( (*(a._EXTptr+1)!=*(b._EXTptr+1)) || (a._EXTptr->type!=_VECT) || (b._EXTptr->type!=_VECT) )
 	return plus_one;
       environment *env=new environment;
+      std::unique_ptr<environment> own_env(env);
       vecteur g=gcd(*a._EXTptr->_VECTptr,*b._EXTptr->_VECTptr,env);
-      delete env;
       return ext_reduce(g,*(a._EXTptr+1));
     }
     if ( (a.type==_FRAC) || (b.type==_FRAC))
@@ -9966,8 +9976,8 @@ namespace giac {
     if (n.type==_VECT){
       if (d.type==_VECT){
 	environment * env=new environment;
+	std::unique_ptr<environment> own_env(env);
 	vecteur g=gcd(*n._VECTptr,*d._VECTptr,env);
-	delete env;
 	n=gen(*n._VECTptr/g,_POLY1__VECT);
 	d=gen(*d._VECTptr/g,_POLY1__VECT);
 	return gen(g,_POLY1__VECT);
@@ -10188,6 +10198,7 @@ namespace giac {
       return _ZINTmod(a,-b,rem);
     // at least one is not an int, uncoerce remaining int
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10195,7 +10206,7 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr=new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (b.type!=_INT_)
@@ -10205,15 +10216,15 @@ namespace giac {
       bptr=b.__ZINTptr;
 #endif
     else {
-      bptr=new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,b.val);
     }
     rem=new ref_mpz_t;
     mpz_tdiv_r(rem->z,aptr->z,bptr->z);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     if (b.type==_INT_)
-      delete bptr;
+      own_b.reset();
   }
 
   gen operator %(const gen & a,const gen & b){
@@ -10242,6 +10253,7 @@ namespace giac {
   static void _ZINTrem(const gen & a,const gen &b,gen & q,ref_mpz_t * & rem){
     // COUT << a << " irem " << b << endl;
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10249,7 +10261,7 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (b.type!=_INT_)
@@ -10259,16 +10271,16 @@ namespace giac {
       bptr=b.__ZINTptr;
 #endif
     else {
-      bptr = new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,b.val);
     }
-    rem=new ref_mpz_t;
     q.uncoerce();
+    rem=new ref_mpz_t;
     mpz_tdiv_qr(*q._ZINTptr,rem->z,aptr->z,bptr->z);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     if (b.type==_INT_)
-      delete bptr;
+      own_b.reset();
   }
 
   gen irem(const gen & a,const gen & b,gen & q){
@@ -10309,6 +10321,7 @@ namespace giac {
   static void _ZINTsmod(const gen & a, const gen & b, ref_mpz_t * & rem){
     // at least one is not an int, uncoerce remaining int
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10316,7 +10329,7 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (b.type!=_INT_)
@@ -10326,7 +10339,7 @@ namespace giac {
       bptr=b.__ZINTptr;
 #endif
     else {
-      bptr = new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,b.val);
     }
     rem = new ref_mpz_t;
@@ -10344,9 +10357,9 @@ namespace giac {
     else
       mpz_set(rem->z,rem1);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     if (b.type==_INT_)
-      delete bptr;
+      own_b.reset();
     mpz_clear(rem1); mpz_clear(rem2); mpz_clear(rem3); 
   }
 
@@ -10444,6 +10457,7 @@ namespace giac {
 
   static bool _ZINTinvmod(const gen & a,const gen & modulo, ref_mpz_t * & res){
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10451,7 +10465,7 @@ namespace giac {
       aptr = a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (modulo.type)
@@ -10461,15 +10475,15 @@ namespace giac {
       bptr = modulo.__ZINTptr;
 #endif
     else {
-      bptr = new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,modulo.val);
     }
     res = new ref_mpz_t;
     bool ok=my_mpz_invert(res->z,aptr->z,bptr->z)!=0;
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     if (!modulo.type)
-      delete bptr;
+      own_b.reset();
     if (!ok){
 #ifndef NO_STDEXCEPT
       setsizeerr(gettext("Not invertible ")+a.print(context0)+" mod "+modulo.print(context0));
@@ -10648,6 +10662,7 @@ namespace giac {
 
   static void _ZINTpowmod(const gen & base,const gen & expo,const gen & modulo, ref_mpz_t * & res){
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (base.type)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &base) >> 16);
@@ -10655,7 +10670,7 @@ namespace giac {
       aptr=base.__ZINTptr;
 #endif
     else { 
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,base.val);
     }
     if (modulo.type)
@@ -10665,7 +10680,7 @@ namespace giac {
       bptr=modulo.__ZINTptr;
 #endif
     else {
-      bptr = new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,modulo.val);
     }
     res = new ref_mpz_t;
@@ -10674,9 +10689,9 @@ namespace giac {
     else
       mpz_powm (res->z,aptr->z,*expo._ZINTptr,bptr->z);
     if (!base.type)
-      delete aptr;
+      own_a.reset();
     if (!modulo.type)
-      delete bptr;
+      own_b.reset();
   }
 
   gen powmod(const gen &base,const gen & expo,const gen & modulo){
@@ -10737,6 +10752,7 @@ namespace giac {
     if ( (a.type!=_INT_) && (a.type!=_ZINT))
       return gentypeerr(gettext("isqrt"));
     ref_mpz_t *aptr;
+    std::unique_ptr<ref_mpz_t> own_a;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10744,13 +10760,13 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     ref_mpz_t *res = new ref_mpz_t;
     mpz_sqrt(res->z,aptr->z);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     return res;
   }
 
@@ -10758,6 +10774,7 @@ namespace giac {
     if ( (a.type!=_INT_) && (a.type!=_ZINT))
       return false;
     ref_mpz_t *aptr;
+    std::unique_ptr<ref_mpz_t> own_a;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10765,12 +10782,12 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     int res= mpz_perfect_square_p(aptr->z);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     return res;
   }
 
@@ -10793,6 +10810,7 @@ namespace giac {
       }
     }
     ref_mpz_t *aptr;
+    std::unique_ptr<ref_mpz_t> own_a;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10800,12 +10818,12 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     int res= mpz_probab_prime_p(aptr->z,TEST_PROBAB_PRIME);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     return res;
   }
 
@@ -10856,6 +10874,7 @@ namespace giac {
       return -RAND_MAX;
     }
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10863,7 +10882,7 @@ namespace giac {
       aptr = a.__ZINTptr;
 #endif
     else {
-      aptr = new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (b.type!=_INT_)
@@ -10873,14 +10892,14 @@ namespace giac {
       bptr=b.__ZINTptr;
 #endif
     else {
-      bptr = new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,b.val);
     }
     int res= mpz_jacobi(aptr->z,bptr->z);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     if (b.type==_INT_)
-      delete bptr;
+      own_b.reset();
     return res;
   }
 
@@ -10892,6 +10911,7 @@ namespace giac {
       return -RAND_MAX;
     }
     ref_mpz_t *aptr,*bptr;
+    std::unique_ptr<ref_mpz_t> own_a,own_b;
     if (a.type!=_INT_)
 #ifdef SMARTPTR64
       aptr= (ref_mpz_t *) (* ((ulonglong * ) &a) >> 16);
@@ -10899,7 +10919,7 @@ namespace giac {
       aptr=a.__ZINTptr;
 #endif
     else {
-      aptr= new ref_mpz_t;
+      own_a.reset(aptr=new ref_mpz_t);
       mpz_set_si(aptr->z,a.val);
     }
     if (b.type!=_INT_)
@@ -10909,14 +10929,14 @@ namespace giac {
       bptr=b.__ZINTptr;
 #endif
     else {
-      bptr= new ref_mpz_t;
+      own_b.reset(bptr=new ref_mpz_t);
       mpz_set_si(bptr->z,b.val);
     }
     int res=mpz_legendre(aptr->z,bptr->z);
     if (a.type==_INT_)
-      delete aptr;
+      own_a.reset();
     if (b.type==_INT_)
-      delete bptr;
+      own_b.reset();
     return res;
   }
 

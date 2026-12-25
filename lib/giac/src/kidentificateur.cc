@@ -585,6 +585,7 @@ namespace giac {
 
   identificateur::identificateur(){
     int_string_shortint_bool * ptr = new int_string_shortint_bool;
+    std::unique_ptr<int_string_shortint_bool> own(ptr);
     ptr->i=1;
     ptr->b=0;
     ptr->s_dynalloc=true;
@@ -595,6 +596,7 @@ namespace giac {
 #endif
     int l=int(tmp.size());
     char * c = new char[l+1];
+    std::unique_ptr<char[]> own_c(c);
     strcpy(c,tmp.c_str());
     ptr->s=c;
     ref_count = &ptr->i ;
@@ -602,15 +604,18 @@ namespace giac {
     quoted = &ptr->b ;
     localvalue = 0;
     id_name = ptr->s ;
+    own.release(); own_c.release();
   }
 
   identificateur::identificateur(const string & s){
     bool b=strchr(s.c_str(),' ')?true:false;
     int_string_shortint_bool * ptr = new int_string_shortint_bool;
+    std::unique_ptr<int_string_shortint_bool> own(ptr);
     ptr->i=1;
     ptr->b=0;
     ptr->s_dynalloc=true;
     char * c = new char[s.size()+(b?3:1)];
+    std::unique_ptr<char[]> own_c(c);
 #if defined NSPIRE_NEWLIB || defined FXCG || defined TICE
     if (b){
       string s1=('`'+s+'`');
@@ -632,15 +637,18 @@ namespace giac {
     quoted = &ptr->b ;
     localvalue = 0;
     id_name = ptr->s ;
+    own.release(); own_c.release();
   }
 
   identificateur::identificateur(const string & s,const gen & e){
     bool b=strchr(s.c_str(),' ')?true:false;
     int_string_shortint_bool * ptr = new int_string_shortint_bool;
+    std::unique_ptr<int_string_shortint_bool> own(ptr);
     ptr->i=1;
     ptr->b=0;
     ptr->s_dynalloc=true;
     char * c = new char[s.size()+(b?3:1)];
+    std::unique_ptr<char[]> own_c(c);
 #if defined NSPIRE_NEWLIB || defined FXCG || defined TICE
     if (b){
       string s1=('`'+s+'`');
@@ -662,6 +670,7 @@ namespace giac {
     localvalue = 0;
     id_name = ptr->s ;
     value = new gen(e);
+    own.release(); own_c.release();
   }
 
   identificateur::identificateur(const char * s){
@@ -672,6 +681,7 @@ namespace giac {
       return;
     }
     int_string_shortint_bool * ptr = new int_string_shortint_bool;
+    std::unique_ptr<int_string_shortint_bool> own(ptr);
     ptr->i=1;
     ptr->b=0;
     ptr->s=s;
@@ -681,6 +691,7 @@ namespace giac {
     quoted = &ptr->b ;
     localvalue = 0;
     id_name = ptr->s ;
+    own.release();
   }
 
 #ifdef GIAC_HAS_STO_38
@@ -699,6 +710,7 @@ namespace giac {
       return;
     }
     int_string_shortint_bool * ptr = new int_string_shortint_bool;
+    std::unique_ptr<int_string_shortint_bool> own(ptr);
     ptr->i=1;
     ptr->b=0;
     ptr->s=s;
@@ -708,6 +720,7 @@ namespace giac {
     quoted = &ptr->b ;
     localvalue = 0;
     id_name = ptr->s ;
+    own.release();
   }
 #endif
 
@@ -718,6 +731,7 @@ namespace giac {
       return;
     }
     int_string_shortint_bool * ptr = new int_string_shortint_bool;
+    std::unique_ptr<int_string_shortint_bool> own(ptr);
     ptr->i=1;
     ptr->b=0;
     ptr->s=s;
@@ -727,6 +741,7 @@ namespace giac {
     localvalue = 0;
     id_name = ptr->s ;
     value = new gen(e);
+    own.release();
   }
 
   identificateur::identificateur(const identificateur & s){

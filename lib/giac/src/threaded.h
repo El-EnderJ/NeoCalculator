@@ -1,3 +1,9 @@
+/*
+ * Modified for NumOS / NeoCalculator in 2026 for ESP32-S3 and host integration.
+ * See ../NUMOS_CHANGES.md for provenance and the file-by-file history.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* -*- mode:C++ ; compile-command: "g++ -I.. -g -c threaded.cc" -*- */
 /*  Multivariate GCD for large data not covered by the heuristic GCD algo
  *  Copyright (C) 2000,2014 B. Parisse, Institut Fourier, 38402 St Martin d'Heres
@@ -1158,6 +1164,7 @@ namespace giac {
 	CERR << "array multiplication, v1 size " << v1s << " v2 size " << v2s << " u1+u2 " << u12 << std::endl;
       // array multiplication
       T * prod = new T[unsigned(u12+1)];
+      std::unique_ptr<T[]> own_prod(prod);
       for (u=0;u<=u12;++u)
 	prod[u]=T(0);
       typename std::vector< T_unsigned<T,U> >::const_iterator slice_it2beg=it2beg,slice_it2end=it2end;
@@ -1196,7 +1203,6 @@ namespace giac {
 	if (!u)
 	  break;
       }
-      delete [] prod ;
       return;
     }
     bool use_heap=(heap_mult>0 && v1v2>=heap_mult);
@@ -1222,7 +1228,8 @@ namespace giac {
 #ifdef HEAP_STATS
 	double count1=0,count2=0,total=double(v1s)*v2s;
 #endif
-	U_unsigned<U> * heap = new U_unsigned<U>[v1s] ; // pointers to v2 monomials
+	U_unsigned<U> * heap = new U_unsigned<U>[v1s] ;
+      std::unique_ptr<U_unsigned<U>[]> own_heap(heap); // pointers to v2 monomials
 	U_unsigned<U> * heap0, *heapbeg=heap,* heapend=heap+v1s;
 	for (it1=it1beg,heap0=heap;heap0!=heapend;++heap0,++it1){
 	  // vindex[it1-it1beg]=vector_size64< std::pair<unsigned,unsigned> >(1,std::pair<unsigned,unsigned>(it1-it1beg,0));
@@ -1319,7 +1326,6 @@ namespace giac {
 	if (debug_infolevel>20)
 	  CERR << CLOCK() << " heap_mult, %age of chains" << count1/total << " " << count2/total << " " << std::endl;
 #endif
-	delete [] heap;
 	return;
       }
 #ifndef USTL
@@ -1416,7 +1422,8 @@ namespace giac {
       }
 #endif
       // using heap
-      u_pair_index<U> newelem, * heap = new u_pair_index<U>[v1s] ; // pointers to v2 monomials
+      u_pair_index<U> newelem, * heap = new u_pair_index<U>[v1s] ;
+      std::unique_ptr<u_pair_index<U>[]> own_heap(heap); // pointers to v2 monomials
       u_pair_index<U> * heap0, *heapbeg=heap,* heapend=heap+v1s, * heaplast=heap+v1s-1;
       for (it1=it1beg,heap0=heap;heap0!=heapend;++heap0,++it1){
 	*heap0=u_pair_index<U>(unsigned(it1-it1beg),0,it1->u+u2);
@@ -1458,7 +1465,6 @@ namespace giac {
 	  // in_out_heap(heapbeg,heapend-heapbeg,newelem);
 	}
       }
-      delete [] heap;
     } // end if (heapmult)
     else {
 #ifdef HASH_MAP_NAMESPACE
@@ -2397,6 +2403,7 @@ namespace giac {
 	CERR << CLOCK()*1e-6 << " array division, a size " << a.size() << " b size " << b.size() << " u " << umax << std::endl;
       // array division
       T * rem = new T[unsigned(umax+1)];
+      std::unique_ptr<T[]> own_rem(rem);
       for (u=0;u<=umax;++u)
 	rem[u]=T(0);
       // find maincoeff of b
@@ -2437,11 +2444,9 @@ namespace giac {
 	  else {
 	    res=maincoeff.front().g/binv;
 	    if (qmax && res>qmax){
-	      delete [] rem;
 	      return -1;
 	    }
 	    if (!allowrational && !is_zero(maincoeff.front().g%binv) ){
-	      delete [] rem;
 	      return 0;
 	    }
 	  }
@@ -2451,11 +2456,9 @@ namespace giac {
 	else {
 	  int recdivres=hashdivrem(maincoeff,lcoeffb,quo,tmp,std::vector<U>(vars.begin()+1,vars.end()),reduce,qmax,allowrational);
 	  if (recdivres<1){
-	    delete [] rem;
 	    return recdivres;
 	  }
 	  if (!tmp.empty()){
-	    delete [] rem;
 	    return 0;
 	  }
 	  for (it1=quo.begin(),it1end=quo.end();it1!=it1end;++it1){
@@ -2497,7 +2500,6 @@ namespace giac {
 	if (umax==0)
 	  break;
       }
-      delete [] rem;
       return 1;
     } // end array division
     bool use_heap=false && 
@@ -2540,6 +2542,7 @@ namespace giac {
       // it contains pairs of index in g and q
       std::vector< std::vector< std::pair<unsigned,unsigned> > > vindex(bs) ; // ,std::vector< std::pair<unsigned,unsigned> >(4));
       U_unsigned<U> * heap = new U_unsigned<U>[bs], * heapbeg =heap, * heapend=heap ;
+      std::unique_ptr<U_unsigned<U>[]> own_heap(heap);
       T g;
       U heapu,u;
       // qnouveau is used to store new pairs of products g*q when the monomial in q is not yet known
@@ -2675,7 +2678,6 @@ namespace giac {
 	if (is_zero(g))
 	  break;
 	if (is_zero(reduce) && !allowrational && !is_zero(g % binv)){
-	  delete [] heap;
 	  return 0;
 	}
 	// g=reduce?smod(g*binv,reduce):g/binv;
@@ -2684,7 +2686,6 @@ namespace giac {
 	else
 	  g=g/binv;
 	if (qmax && (g>qmax || -g>qmax)){
-	  delete [] heap;
 	  return -1;
 	}
 	// FIXME check that heapu has all components>=bu, otherwise should be in remainder
@@ -2761,7 +2762,6 @@ namespace giac {
       if (debug_infolevel>2)
 	CERR << CLOCK()*1e-6 << " Finished computing quotient, size " << q.size() << std::endl ;
       if (quo_only==2 || quo_only==-2){
-	delete [] heap;
 	return 1;
       }
       if (quo_only==-1 ){
@@ -2773,7 +2773,6 @@ namespace giac {
 	if (qb>100){
 	  // the coefficients might be not optimal (mpz_class instead of int)
 	  if (hashdivrem_finish_later(a.front().g)){
-	    delete [] heap;
 	    return 2;
 	  }
 	  // the monomials are not stored efficiently for array *, compress
@@ -2799,7 +2798,6 @@ namespace giac {
 	  convert(r,newvars,vars);
 	  if (debug_infolevel>1)
 	    CERR << CLOCK()*1e-6 << " uncompress monomials end"<< std::endl;
-	  delete [] heap;
 	  return 1;
 	}
       }
@@ -2893,7 +2891,6 @@ namespace giac {
       } // end for (heapbeg!=heapend)
       for (;ita!=itaend;++ita)
 	r.push_back(*ita);
-      delete [] heap;
       return 1;
     }    
 #endif // heap division

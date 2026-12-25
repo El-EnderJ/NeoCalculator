@@ -1,3 +1,9 @@
+/*
+ * Modified for NumOS / NeoCalculator in 2026 for ESP32-S3 and host integration.
+ * See ../NUMOS_CHANGES.md for provenance and the file-by-file history.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 // -*- mode:C++ ; compile-command: "g++ -I.. -I../include -g -c -Wall -DHAVE_CONFIG_H -DIN_GIAC csturm.cc" -*-
 #include "giacPCH.h"
 
@@ -108,11 +114,11 @@ namespace giac {
     int i=1;
     polynome qrem;
     environment * env= new environment;
+    std::unique_ptr<environment> own_env(env);
     env->complexe=complexe || !is_zero(im(p,context0));
     vecteur w;
     if (!do_linearfind(p,env,qrem,v,w,i))
       w.clear();
-    delete env;
     p=qrem;
     return w;
   }

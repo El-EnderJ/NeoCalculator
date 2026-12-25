@@ -1,3 +1,9 @@
+/*
+ * Modified for NumOS / NeoCalculator in 2026 for ESP32-S3 and host integration.
+ * See ../NUMOS_CHANGES.md for provenance and the file-by-file history.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 /* -*- mode:C++ ; compile-command: "g++-3.4 -I.. -g -c permu.cc -DHAVE_CONFIG_H -DIN_GIAC" -*- */
 #include "giacPCH.h"
 /*
@@ -307,6 +313,7 @@ namespace giac {
     gen res(0);
     mpz_t tmpz;
     mpz_init(tmpz);
+    mpz_owner own_tmpz(tmpz);
     for (;it!=itend;++it){
       if (res.type==_ZINT && is_integer(*it)){
 #if defined(INT128) && !defined(USE_GMP_REPLACEMENTS)
@@ -329,7 +336,6 @@ namespace giac {
       else
 	res +=  (*it)*(*it);
     }
-    mpz_clear(tmpz);
     return res;
   }
 

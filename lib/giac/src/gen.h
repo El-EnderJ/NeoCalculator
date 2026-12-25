@@ -63,6 +63,7 @@
 #endif
 #include "iostream"
 #include <string>
+#include <memory>
 #include "vector.h"
 #include <map>
 #include "dispatch.h"
@@ -260,6 +261,16 @@ namespace giac {
   typedef Tfraction<gen> fraction;
   template<class T> class Tref_fraction; 
   typedef Tref_fraction<gen> ref_fraction;
+
+  // NumOS: std::unique_ptr and mpz_owner free what a function is building when
+  // an exception leaves it: no memory, or a calculation that the user stops.
+  struct mpz_owner {
+    mpz_t & z;
+    explicit mpz_owner(mpz_t & Z):z(Z) {}
+    ~mpz_owner(){ mpz_clear(z); }
+    mpz_owner(const mpz_owner &)=delete;
+    mpz_owner & operator = (const mpz_owner &)=delete;
+  };
 
   struct ref_vecteur;
   void delete_ref_vecteur(ref_vecteur * ptr);

@@ -1,3 +1,9 @@
+/*
+ * Modified for NumOS / NeoCalculator in 2026 for ESP32-S3 and host integration.
+ * See ../NUMOS_CHANGES.md for provenance and the file-by-file history.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 // -*- mode:C++ ; compile-command: "g++ -I. -I.. -I../include -g -c vecteur.cc -fno-strict-aliasing -DGIAC_GENERIC_CONSTANTS -DHAVE_CONFIG_H -DIN_GIAC" -*-
 #include "giacPCH.h"
 /*
@@ -449,44 +455,49 @@ namespace giac {
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b){
     ref_vecteur *vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(2);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(3);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
     vptr->v.push_back(c);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c,const gen & d){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(4);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
     vptr->v.push_back(c);
     vptr->v.push_back(d);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c,const gen & d,const gen & e){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(5);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
     vptr->v.push_back(c);
     vptr->v.push_back(d);
     vptr->v.push_back(e);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c,const gen & d,const gen & e,const gen & f){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(6);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
@@ -494,11 +505,12 @@ namespace giac {
     vptr->v.push_back(d);
     vptr->v.push_back(e);
     vptr->v.push_back(f);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c,const gen & d,const gen & e,const gen & f,const gen & g){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(7);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
@@ -507,11 +519,12 @@ namespace giac {
     vptr->v.push_back(e);
     vptr->v.push_back(f);
     vptr->v.push_back(g);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c,const gen & d,const gen & e,const gen & f,const gen & g,const gen & h){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(8);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
@@ -521,11 +534,12 @@ namespace giac {
     vptr->v.push_back(f);
     vptr->v.push_back(g);
     vptr->v.push_back(h);
-    return vptr;
+    return own.release();
   }
 
   ref_vecteur * makenewvecteur(const gen & a,const gen & b,const gen & c,const gen & d,const gen & e,const gen & f,const gen & g,const gen & h,const gen & i){
     ref_vecteur * vptr=new_ref_vecteur(0);
+    std::unique_ptr<ref_vecteur> own(vptr);
     vptr->v.reserve(9);
     vptr->v.push_back(a);
     vptr->v.push_back(b);
@@ -536,7 +550,7 @@ namespace giac {
     vptr->v.push_back(g);
     vptr->v.push_back(h);
     vptr->v.push_back(i);
-    return vptr;
+    return own.release();
   }
 
   // make a matrix with free rows 
@@ -1100,6 +1114,7 @@ namespace giac {
       if (Y>=ncols)
 	Y=ncols-1;
       ref_vecteur * resptr=new_ref_vecteur(0);
+      std::unique_ptr<ref_vecteur> own(resptr);
       resptr->v.reserve((X-x+1)*(Y-y+1));
       ref_vecteur * vptr=0;
       for (int x0=x;x0<=X;++x0){
@@ -1114,7 +1129,7 @@ namespace giac {
 	    resptr->v.push_back(tmp);
 	}
       }
-      return resptr;
+      return own.release();
     }
     return mptr?symbolic(at_deuxpoints,args):zero;
   }
@@ -2146,6 +2161,7 @@ namespace giac {
       iterateur it=res.begin(),itend=res.end();
       mpz_t tmpz;
       mpz_init(tmpz);
+    mpz_owner own_tmpz(tmpz);
       for (;it!=itend;++it){
 	if (it->type==_VECT){
 	  vecteur temp;
@@ -2169,7 +2185,6 @@ namespace giac {
 	    *it=rdiv(*it,a,context0);
 	}
       }
-      mpz_clear(tmpz);
       return;
     }
     if (b.front().type==_VECT && ckmatrix(b)){
@@ -2371,6 +2386,7 @@ namespace giac {
     // find begin of each row
 #if 1 // def VISUALC
     vecteur::const_iterator * itr=new vecteur::const_iterator[ncolres];
+    std::unique_ptr<vecteur::const_iterator[]> own(itr);
 #else
     vecteur::const_iterator itr[ncolres];
 #endif
@@ -2407,9 +2423,7 @@ namespace giac {
       }
       res.push_back(cr);
     }
-#if 1 // def VISUALC
-    delete [] itr;
-#endif
+
   }
 
 
@@ -2693,10 +2707,10 @@ namespace giac {
 
   gen exact_div(const gen & a,const gen & b){
     if (a.type==_POLY && b.type==_POLY){
-      polynome *quoptr=new polynome, rem;
-      if (!divrem1(*a._POLYptr,*b._POLYptr,*quoptr,rem,2)) 
+      polynome quo, rem; // NumOS: was a new polynome that nobody freed
+      if (!divrem1(*a._POLYptr,*b._POLYptr,quo,rem,2)) 
 	CERR << "bad quo("+a.print()+","+b.print()+")" << "\n";
-      gen res= *quoptr;
+      gen res= quo;
       // if (!is_zero(a-b*res))
       //	CERR << "Bad division" << "\n";
       return res;

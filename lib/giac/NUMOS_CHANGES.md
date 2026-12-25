@@ -40,7 +40,9 @@ functional NumOS differences after import:
 `input_lexer.h`, `input_parser.cc`, `kgausspol.cc`, `kintg.cc`, `kintgab.cc`,
 `kmisc.cc`, `kmodfactor.cc`, `kmodpoly.cc`, `kplot.cc`, `kprog.cc`, `krpn.cc`,
 `kseries.cc`, `ksolve.cc`, `ksubst.cc`, `kthreaded.cc`, `kusual.cc`, and
-`usual.h`.
+`usual.h`. RESPONSIVE-CORE-01 (2026-12-25, below) added six more:
+`kcsturm.cc`, `kpermu.cc`, `krisch.cc`, `ksym2poly.cc`, `kvecteur.cc`, and
+`threaded.h`.
 
 Eight of the 18 already-divergent files were also changed again after import:
 
@@ -222,3 +224,34 @@ Unchanged and wrong for operands that are not integers: `irem(15/2,2)` gives 0,
 and `irem(x,5)` and `irem(pi,2)` give the first operand. Reproducer:
 `scripts/test-integer-remainder.py`. No external source was imported;
 GPL-3.0-or-later provenance is unchanged.
+
+## RESPONSIVE-CORE-01: no memory is lost when a calculation is stopped
+
+AC stops a calculation with an exception that `operator new` throws, as it does
+for `bad_alloc` (`src/math/LongTask.h`). Giac's own flag, `ctrl_c`, is not safe
+here: see `docs/SEQUENCES_REVAMP_01.md`. An exception only passes cleanly where
+every block of memory has an owner, and Giac keeps many temporary ones in plain
+pointers: about 100 blocks were lost for every 80 stops, and the same would
+happen when the memory runs out.
+
+These temporaries now have an owner: `std::unique_ptr`, or `mpz_owner` in
+`gen.h` for a big integer that does not have its reference count yet. The
+constructors of `context`, `global` and `debug_struct` free what they had made
+when one of their own allocations fails. **No operation, order or result
+changes**: a value is released (`.release()`) at the point where the old code
+handed the pointer over. Files: `gen.h`, `kcsturm.cc`, `kgausspol.cc`,
+`kgen.cc`, `kglobal.cc`, `kidentificateur.cc`, `kifactor.cc`, `kmaple.cc`,
+`kmisc.cc`, `kmodfactor.cc`, `kmodpoly.cc`, `kpermu.cc`, `krisch.cc`,
+`ksym2poly.cc`, `kusual.cc`, `kvecteur.cc`, `monomial.h`, `threaded.h`.
+
+One leak that did not need a stop is gone with it: `exact_div` in `kvecteur.cc`
+never freed the two polynomials it divided into.
+
+Seen and not changed: `simplify` in `ksym2poly.cc` reads `pptr->t.dim` after
+the object it belongs to may have been freed; `isolate_sinh`, `isolate_cosh`
+and `isolate_tanh` lose one `identificateur` in every call; `_ZINTinvmod` loses
+one integer when there is no inverse.
+
+Reproducer: `scripts/test-long-task.py`, which stops 19 kinds of calculation at
+hundreds of their allocations each and counts the blocks. No external source
+was imported; GPL-3.0-or-later provenance is unchanged.

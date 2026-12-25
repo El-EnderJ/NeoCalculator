@@ -21,6 +21,7 @@
 | `TooLong` | `expression too long` | R13 |
 | `ConstantRelation` | `constant relation` | R10 |
 | `Unsupported` | `unsupported node` | R14 |
+| `TooLarge` | `numbers too large` | the size limits of the engine (`docs/CALC_INTEGERS_01.md`) |
 
 ### A.3 Definitions (verified semantics of the primitives)
 - *references y*: tokenization yields an `Identifier` token exactly `y`/`Y` (`referencesY`, `GraphModel.cpp:95-109`; identifiers are maximal `[A-Za-z_][A-Za-z_0-9]*` runs, `Tokenizer.cpp:54-60,147-169` — note **digits are identifier-parts**, so `x2` is ONE identifier). *references x* is the new mirror.

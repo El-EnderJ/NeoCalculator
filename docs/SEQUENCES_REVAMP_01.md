@@ -47,17 +47,18 @@ There were no recursions, sums or graph. The file was replaced completely.
   compares up to three terms with Calculation. If one differed, that sequence would use
   Calculation from then on and the log would say so. The keys wait for a call to Calculation, so
   only terms that are cheap and have small numbers are compared (`Engine::quick`).
-- **Time limit.** `GiacTimeLimit` stops a call after 2 s: `operator new` looks at the clock and
+- **Time limit.** `LongTask` (it was `GiacTimeLimit`; since RESPONSIVE-CORE-01 all the applications
+  share it, see `docs/RESPONSIVE_CORE_01.md`) stops a call after 2 s: `operator new` looks at the clock and
   throws. The term is then "it takes too much work", and after three such calls the definition is
   not tried again until it is edited. Giac is rebuilt after a stopped call, because it does not
-  restore its modes. Only Sequences uses it. What does not allocate through C++ (one product of very
+  restore its modes. What does not allocate through C++ (one product of very
   large numbers) still runs to its end. Giac's own `ctrl_c` flag was tried first and is not safe: part
   of Giac answers it with an error value that its matrix code reads as a number, and it crashed
   once in 17 runs of the test.
 - **While a slow term is computed** the footer says "computing…    the keys answer after each term".
   The keypad needs several scans to accept a press, and it was not scanned during a call to
-  Calculation, so a short press was lost. Now the same clock check scans it every 2 ms, and the key
-  is obeyed as soon as the term ends.
+  Calculation, so a short press was lost. Now it has a task of its own (RESPONSIVE-CORE-01), and the
+  key is obeyed as soon as the term ends. AC and BACK stop the term.
 - **Exact numbers** use the big integers already in the firmware (libtommath). Decimals typed by
   the user are exact fractions: 1.5 is 3/2.
 - **Recursions** read index n of every sequence, so a coupled system uses the old values by

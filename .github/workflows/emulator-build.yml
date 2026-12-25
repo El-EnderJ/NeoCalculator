@@ -254,6 +254,18 @@ jobs:
       - name: Sequences UI flows (assert-only)
         run: python scripts/test-sequences-revamp.py --bin .pio/build/emulator_pc/program --out out/sequences-revamp/ci
 
+      # RESPONSIVE-CORE-01: a calculation that is stopped loses no memory and
+      # changes no later result; keys during a calculation; where a real
+      # expression has no value.
+      - name: Responsive core host checks
+        run: |
+          set -euo pipefail
+          python scripts/test-long-task.py --build .pio/build/emulator_pc --points 60 --out out/responsive-core/long-task
+          python scripts/test-real-values.py --build .pio/build/emulator_pc --out out/responsive-core/real-values
+
+      - name: Responsive core UI flows (assert-only)
+        run: python scripts/test-responsive-core.py --bin .pio/build/emulator_pc/program --out out/responsive-core/ci
+
       - name: Upload Linux emulator binary
         uses: actions/upload-artifact@v4
         with:

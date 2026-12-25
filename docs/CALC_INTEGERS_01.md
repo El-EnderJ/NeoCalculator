@@ -16,8 +16,12 @@ writes the value in its place, leaves the node to Giac, or stops the whole
 expression with a reason. Giac is not patched for this. A reason is an exception
 that is not a `std::exception`, so no function around it can turn it into a value.
 
-Only Calculation and the apps that evaluate through `CalculationEngine`
-(Sequences) use this layer.
+All the applications use this layer since RESPONSIVE-CORE-01: it is inside
+`GiacEngine`, for what is evaluated, solved, derived, integrated, transformed,
+expanded or compiled for a plot. Only Calculation, and Sequences through it,
+turns a number that is too long into its decimal value; the others say "Result
+too large". Grapher checks the expression and samples it as it was written. The
+words are in `src/math/EngineMessages.h`.
 
 ## Rules
 
@@ -66,4 +70,3 @@ beginning of a number of that length.
 - A number of hundreds of digits is shown as plain text under the heading "Giac
   text fallback (rendered_size_limit)" and is cut at the bottom of the screen.
 - The decimal form of `e^(-1000)` is 0.0.
-- Equations, Grapher and NeoLanguage call Giac without this layer.

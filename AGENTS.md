@@ -32,6 +32,39 @@
 Conserva los cambios existentes del usuario y de otras tareas. Las instrucciones
 de arquitectura C++/ESP32 de las instrucciones globales también se aplican aquí.
 
+## Working on main
+
+Pull requests are not needed. An agent may push directly to `main` when the
+checks below pass.
+
+- Fast-forward only, never with force. If `main` has moved, rebase and repeat
+  the checks.
+- Before every push, all of these must be true:
+  1. Every local suite passes, and so does every step of `emulator-build.yml`
+     that can run on this computer.
+  2. The firmware, the emulator and the web version compile.
+  3. The goldens are identical, or the owner has said "ok" to the new ones.
+  4. A search for private data (names of third parties, private conversations,
+     personal paths, addresses or ports, tokens) in the messages and the added
+     lines of the new commits finds nothing.
+  5. Every commit follows "Commit attribution" below.
+- If any of them fails, do not push: tell the owner.
+- Push finished phases, not half-done work.
+- After each push, wait for the CI. If it is red, fixing it comes before
+  anything else.
+
+Three things always need the owner's word:
+
+| Word | What it allows |
+|---|---|
+| "flash" | Writing to a calculator |
+| "ok" | Changing the goldens |
+| "release" | Publishing |
+
+A push to `main` runs the emulator CI and publishes nothing.
+`compile-and-release.yml` runs only when it is started by hand or by a tag that
+starts with `v`; both are a release, so both need the owner's word.
+
 ## Commit attribution
 
 Applies to this repository and every worktree of it, with no exceptions:

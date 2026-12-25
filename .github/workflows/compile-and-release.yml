@@ -1,14 +1,15 @@
 name: Build and Release NumOS
 
+# A release is a decision of the owner: started by hand, or by a tag "v...".
+# A push to main never publishes (emulator-build.yml is what checks it).
 on:
+  workflow_dispatch:
   push:
-    branches:
-      - main
+    tags:
+      - 'v*'
 
 jobs:
   build:
-    # Advanced Filter
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, 'no build') && !contains(github.event.head_commit.message, '[no build]') && !contains(github.event.head_commit.message, '[SKIP CI]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -25,9 +26,23 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Get Current Date
-        id: date
-        run: echo "DATE=$(date +'%Y-%m-%d')" >> $GITHUB_ENV
+      # Neither a manual start nor every tag carries `head_commit`, so the
+      # commit is read from the checkout. A pushed tag names its own release.
+      - name: Name the release
+        run: |
+          set -euo pipefail
+          DATE="$(date +'%Y-%m-%d')"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            TAG="$GITHUB_REF_NAME"; NAME="NumOS $GITHUB_REF_NAME [$DATE]"
+          else
+            TAG="v1.0-alpha-$DATE-build$GITHUB_RUN_NUMBER"; NAME="NumOS v1.0-alpha [$DATE]"
+          fi
+          {
+            echo "DATE=$DATE"
+            echo "RELEASE_TAG=$TAG"
+            echo "RELEASE_NAME=$NAME"
+            echo "COMMIT=$(git log -1 --format='%h %s')"
+          } >> "$GITHUB_ENV"
 
       - name: Patch platformio.ini for Ubuntu
         # Remove the Windows-only build_dir (e.g. `build_dir = C:/.piobuild/numOS`) so it
@@ -104,8 +119,10 @@ jobs:
         uses: ncipollo/release-action@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag: "v1.0-alpha-${{ env.DATE }}-build${{ github.run_number }}"
-          name: "NumOS v1.0-alpha [${{ env.DATE }}]"
+          tag: "${{ env.RELEASE_TAG }}"
+          name: "${{ env.RELEASE_NAME }}"
+          # Without it a new tag would point to the tip of main, not to what was built.
+          commit: ${{ github.sha }}
           artifacts: "${{ env.COMPLETE_FILE }},${{ env.APP_FILE }},SHA256SUMS.txt"
           artifactErrorsFailBuild: true
           allowUpdates: true
@@ -113,7 +130,7 @@ jobs:
           prerelease: true
           body: |
             ## ⚠️ Alpha Release
-            This version is an **automated alpha build** (WIP).
+            This version is an **alpha build** (WIP).
             
             For the NeoCalculator (ESP32-S3-WROOM-1U-N16R8, 16 MB). It is not for the first
             prototype with a CH343 USB chip, whose display is wired differently.
@@ -158,7 +175,7 @@ jobs:
             ### Build Details
             - **Status:** Alpha / Experimental
             - **Date:** ${{ env.DATE }}
-            - **Commit:** ${{ github.event.head_commit.message }}
+            - **Commit:** ${{ env.COMMIT }}
             
             > [!IMPORTANT]
             > The "Source code" files below are automatically generated and are not required for flashing.

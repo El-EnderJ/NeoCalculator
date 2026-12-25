@@ -12,8 +12,10 @@ name: Build Emulator (native)
 # docs/emulator-sdl2-quickstart.md.
 
 on:
+  # Every push to main, whatever it changes: it is the check after a direct push.
   push:
     branches: [ main ]
+  pull_request:
     paths:
       - 'src/**'
       - 'tests/emulator/**'
@@ -23,24 +25,7 @@ on:
       # The visual gate's own logic: changing the comparator or candidate
       # generator must re-run the gate. (Promoting a golden already triggers via
       # 'tests/emulator/**'. The human-run promote-emulator-golden.py is
-      # deliberately NOT listed — CI never invokes it.)
-      - 'scripts/compare-ppm.py'
-      - 'scripts/generate-emulator-candidates.py'
-      - 'scripts/check-keycode-digit-patterns.py'
-      - 'scripts/test-calculation-input.py'
-      - 'wasm/numos-keypad.js'
-      - 'tests/wasm/keycode-catalog.mjs'
-      - 'scripts/test-equations-rebuild.py'
-      - '.github/workflows/emulator-build.yml'
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'tests/emulator/**'
-      - 'tests/host/**'
-      - 'platformio.ini'
-      - 'scripts/sdl2_env.py'
-      # Keep in sync with push.paths above: the gate must re-run when its own
-      # comparator / candidate generator changes.
+      # deliberately NOT listed: CI never invokes it.)
       - 'scripts/compare-ppm.py'
       - 'scripts/generate-emulator-candidates.py'
       - 'scripts/check-keycode-digit-patterns.py'
@@ -54,7 +39,6 @@ on:
 jobs:
   emulator-linux:
     name: Linux emulator (Ubuntu + system SDL2)
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[no build]') }}
     runs-on: ubuntu-latest
 
     # Use the portable default build dir instead of the repo's Windows-only

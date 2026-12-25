@@ -2,17 +2,14 @@
 
 Implementation candidate, 2026-12-13, branch `matrices-ui-01` (local, not pushed).
 **No push, no golden promotion.** Every emulator screenshot listed here was opened and
-inspected. At the owner's request, the baseline and candidate firmware were each flashed to
-the owner's NeoCalculator and driven over the USB serial bridge to measure memory. The
-visual acceptance on the LCD is the checklist at the end.
+inspected. The baseline and candidate firmware were each flashed to a calculator and driven
+over the USB serial bridge to measure memory. The visual acceptance on the LCD is the checklist at the end.
 
 ## Baseline and preservation
 
-Immediate source: `main` at `36973b3`. The user's checkout (`main`, only the untracked
-`Claude outputs/` folder) was not touched: no stash, reset, branch switch or history
-rewrite. Work happened in the worktree `C:/numos-wt/matrices-ui-01`. A second detached
-worktree `C:/numos-wt/mx-baseline` built the unchanged firmware and the baseline emulator
-probes.
+Immediate source: `main` at `36973b3`. The `main` checkout was not touched: no stash, reset,
+branch switch or history rewrite. Work happened in a separate worktree. A second detached
+worktree built the unchanged firmware and the baseline emulator probes.
 
 The unchanged Matrices app was not compiled into `emulator_pc` at all: it did not open in
 the emulator. Commit `6e74731` adds it to the emulator source filter and wires it in
@@ -240,13 +237,10 @@ fail identically on `main`, so they are pre-existing. No golden was modified, pr
 re-blessed.
 
 **Firmware**: production `numos-esp32-s3-wroom-1u-n16r8` builds (sizes above). The
-candidate was flashed to the owner's device over USB (COM9) and is running on it. The final
-serial session left the device on Matrices Home with A (5×5), B (3×3) and C (A⁻¹ 3×3)
-set. Device memory logs: `out/matrices-rebuild/device/`.
+candidate was flashed to a calculator over USB and ran on it. Device memory logs: `out/matrices-rebuild/device/`.
 
-**Published emulator**: `scripts/publish-emulator-windows.ps1` installed this build at
-`C:\.piobuild\numOS\emulator_pc\program.exe` (the previous one is kept as
-`previous-program.exe`). The usual `scripts/run-emulator-windows.ps1` launches it, and a
+**Published emulator**: `scripts/publish-emulator-windows.ps1` installed this build
+(the previous one is kept as `previous-program.exe`). The usual `scripts/run-emulator-windows.ps1` launches it, and a
 replay through that launcher opens Matrices from its card and returns with BACK.
 
 ## What was not done, and why

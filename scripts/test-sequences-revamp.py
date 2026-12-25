@@ -258,7 +258,8 @@ def _(f):
     f.keys('exe down down').shot('empty').keys('2 &').shot('incomplete')
     f.keys('ac var').check('view insert').shot('insert').keys('right right right').shot('insert-any').keys('back').check('view edit').keys('ac alpha+7').check('problem u 13').shot('self-explicit')
     f.keys('up up right').check('type 1').keys('down down').keys('ac var exe').shot('inserted').keys('ac shift+2').check('problem u 1').keys('down down 1').check('problem u 11').shot('needs-other').keys('exe').check('view define').keys('exe')
-    f.keys('ac shift+& 1 right 5 right n').shot('sigma').keys('ac shift+~ 0 right 1 right n').shot('integral').keys('back').check('view define').shot('card')
+    f.keys('ac shift+& 1 right 5 right n').shot('sigma').keys('ac shift+~ 0 right 1 right n').shot('integral')
+    f.keys('ac shift+~ 0 right n right n square right right n').check('usable u yes', 'term u 3 8/3', 'term u 4 9').shot('integral-whole').keys('exe').check('view define').keys('exe').check('field rule0').keys('back').check('view define').shot('card')
 
 
 @flow('memory-file', start=True)

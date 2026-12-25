@@ -285,7 +285,7 @@ char SequencesApp::indexLetter() const {
     for (const MathNode* node = c.row ? c.row->parent() : nullptr; node; below = node, node = node->parent()) {
         const MathNode* name = nullptr;
         if (node->type() == NodeType::Summation && (below == node->child(2) || below == node->child(0))) name = node->child(0);
-        else if (node->type() == NodeType::DefIntegral && below == static_cast<const NodeDefIntegral*>(node)->body()) name = static_cast<const NodeDefIntegral*>(node)->variable();
+        else if (const auto* area = node->type() == NodeType::DefIntegral ? static_cast<const NodeDefIntegral*>(node) : nullptr; area && (below == area->body() || below == area->variable())) name = area->variable();
         if (!name) continue;
         for (int i = 0; i < name->childCount(); ++i)
             if (name->child(i)->type() == NodeType::Variable) return static_cast<const NodeVariable*>(name->child(i))->name();

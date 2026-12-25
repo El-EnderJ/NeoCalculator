@@ -43,7 +43,7 @@ CANDIDATES = [
     # MATH-RESULTS-01: compact Calculation infinity output plus the full
     # MathRenderer semantic-result sweep. The sweep writes the other focused
     # candidate PPMs itself; this final entry validates its last frame too.
-    ("calc_structured_infinity", "tests/emulator/scripts/calc_error_div_by_zero.numos", 1400),
+    ("calc_division_by_zero", "tests/emulator/scripts/calc_error_div_by_zero.numos", 1400),
     ("math_results_undefined_unevaluated", "tests/emulator/scripts/math_results_visuals.numos", 1400),
     # Phase 5A: additional safe apps (Settings + Math Showcase). Each script
     # opens its app via `open_app`, screenshots, and asserts the active app name;

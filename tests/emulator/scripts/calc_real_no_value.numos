@@ -1,0 +1,55 @@
+# RESPONSIVE-CORE-01 — with real numbers, a division by zero, tan(90 deg) and
+# ln(0) are not defined, and the screen says why. Ans keeps its value. An
+# improper integral keeps its infinity.
+wait 200
+open_app calculation
+wait 30
+set_angle_mode deg
+key 6
+key *
+key 7
+key exe
+wait 20
+assert_calc_exact 42
+key ac
+key frac
+key neg
+key 1
+key down
+key 0
+key exe
+wait 20
+assert_calc_status undefined
+assert_error Not defined: division by zero
+screenshot out/calc_real_no_value_division.ppm
+key ac
+key tan
+key 9
+key 0
+key exe
+wait 20
+assert_calc_status undefined
+assert_error Not defined: tan has no value here
+screenshot out/calc_real_no_value_tangent.ppm
+key ac
+key ln
+key 0
+key exe
+wait 20
+assert_calc_status undefined
+assert_error Not defined: logarithm of zero
+assert_variable ans 42
+key ac
+key ans
+key +
+key 1
+key exe
+wait 20
+assert_calc_exact 43
+# From the history the reason is still there.
+key ac
+key up
+key up
+wait 10
+screenshot out/calc_real_no_value_history.ppm
+log "calc_real_no_value: done"

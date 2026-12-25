@@ -1467,7 +1467,8 @@ CalculationEvaluation CalculationEngine::evaluate(const vpam::MathNode* root) {
     syncVariablesToGiac(ev.diagnostic);
 
     StructuredEngineResult sr =
-        GiacEngine::instance().evaluateStructured(ev.serialized.c_str(), true);
+        GiacEngine::instance().evaluateStructured(ev.serialized.c_str(), true,
+                                                  GiacEngine::EvaluationAngle::Current, /*realValue=*/true);
     ev.status = sr.base.status;
     ev.exactText = sr.base.exactText;
     ev.approximateText = sr.base.approximateText;

@@ -38,9 +38,9 @@ def main():
         fs=folder/'fs';fs.mkdir(exist_ok=True)
         source=path.read_text(encoding='utf8')
         adaptations=[]
-        if a.current_contract and name in ('calc_error_div_by_zero','calc_semantic_giac_infinity_undef','calc_semantic_giac_free_symbol'):
+        if a.current_contract and name=='calc_semantic_giac_free_symbol':
             # The scalar ExactVal mirror reports an error for valid typed
-            # infinity/symbolic results. The script already asserts typed
+            # symbolic results. The script already asserts typed
             # status, result kind, and exact value independently.
             assert 'assert_calc_status ok' in source and 'assert_calc_exact ' in source
             source=source.replace('assert_no_error\n','')

@@ -1,7 +1,7 @@
 # calc_semantic_giac_infinity_undef.numos — GIAC-B01 honest failure semantics:
 #
-#   1/0 -> Giac infinity ("oo"): status OK, semantic SpecialValue node.
-#   0/0 -> Giac undef: typed error status "undefined", drawn as "undefined".
+#   1/0 and 0/0 have no value (RESPONSIVE-CORE-01): typed error status
+#   "undefined", and the message gives the reason.
 #   1/0 does not change Ans, the scalar that the other apps read.
 #
 # Assert-only smoke: NO screenshot, NO golden.
@@ -22,7 +22,7 @@ assert_variable ans 4
 key ac
 wait 10
 
-# 1/0 -> oo (Ok + structured infinity).
+# 1/0 -> not defined.
 key 1
 key FRAC
 key 0
@@ -30,12 +30,10 @@ key RIGHT
 key ENTER
 wait 120
 assert_app Calculation
-assert_no_error
-assert_calc_status ok
-assert_calc_result_kind structured
-assert_calc_exact oo
+assert_calc_status undefined
+assert_error Not defined: division by zero
 assert_variable ans 4
-log "calc_semantic_giac_infinity_undef: 1/0 == oo (structured)"
+log "calc_semantic_giac_infinity_undef: 1/0 is not defined, and says why"
 
 key ac
 wait 10
@@ -48,5 +46,5 @@ key RIGHT
 key ENTER
 wait 120
 assert_calc_status undefined
-assert_error undef
+assert_error Not defined: division by zero
 log "calc_semantic_giac_infinity_undef: 0/0 == undefined (typed error)"

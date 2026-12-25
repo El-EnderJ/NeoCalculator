@@ -509,22 +509,17 @@ int main() {
                       ev.exactText == "-x",
                   "b01-eval-free-symbol", ev.exactText);
         }
-        {   // Infinity and undefined retain semantic result nodes.
-            auto r = rowPtr();
-            asRow(r)->appendChild(makeFraction(numRow("1"), numRow("0")));
-            auto ev = calc.evaluate(r.get());
-            check(ev.ok() && ev.kind == numos::CalcResultKind::Structured &&
-                      ev.exactAST != nullptr &&
-                      firstAstChild(ev.exactAST)->type() == NodeType::SpecialValue &&
-                      ev.exactText == "oo",
-                  "b01-eval-one-over-zero-oo", ev.exactText);
-            auto r2 = rowPtr();
-            asRow(r2)->appendChild(makeFraction(numRow("0"), numRow("0")));
-            auto ev2 = calc.evaluate(r2.get());
-            check(!ev2.ok() && ev2.displayable() &&
-                      ev2.status == numos::MathEngineStatus::Undefined &&
-                      firstAstChild(ev2.exactAST)->type() == NodeType::SpecialValue,
-                  "b01-eval-zero-over-zero-undef", ev2.diagnostic);
+        {   // With real numbers 1/0 and 0/0 have no value, and the diagnostic says why.
+            for (const char* top : {"1", "0"}) {
+                auto r = rowPtr();
+                asRow(r)->appendChild(makeFraction(numRow(top), numRow("0")));
+                auto ev = calc.evaluate(r.get());
+                check(!ev.ok() && ev.status == numos::MathEngineStatus::Undefined &&
+                          ev.exactAST == nullptr &&
+                          ev.diagnostic == "undefined: division by zero",
+                      *top == '1' ? "b01-eval-one-over-zero-undef" : "b01-eval-zero-over-zero-undef",
+                      ev.diagnostic);
+            }
         }
         {   // incomplete input: typed reject, never ambiguous text
             auto r = rowPtr();

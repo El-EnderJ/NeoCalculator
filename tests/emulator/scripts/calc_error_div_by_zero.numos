@@ -1,11 +1,9 @@
-# calc_error_div_by_zero.numos — evaluate 1/0 under the GIAC-B01 engine.
+# calc_error_div_by_zero.numos — evaluate 1/0.
 #
-# INTENDED SEMANTIC CHANGE (GIAC-B01): the legacy evaluator returned
-# "Math ERROR" for 1/0; Giac's honest semantics are 1/0 == infinity ("oo"),
-# an OK result presented through the structured infinity node. The old
-# assert_error expectation was legacy-specific and is superseded here;
-# 0/0 (a genuine undef) keeps the error contract and is covered by
-# calc_semantic_giac_infinity_undef.numos.
+# RESPONSIVE-CORE-01: with real numbers 1/0 has no value. Giac answers it with
+# an infinity (GIAC-B01 showed that one); Calculation now says "Not defined"
+# with the reason, like 0/0. Limits and improper integrals keep their
+# infinities: tests/host/real_value_checks.cpp.
 #
 # Phase 8B lineage; NO screenshot, NO golden.
 #
@@ -29,11 +27,8 @@ key RIGHT
 key ENTER
 wait 120
 
-# GIAC-B01 semantics: 1/0 is Giac infinity — OK status, text fallback "oo".
 assert_app Calculation
-assert_no_error
 assert_calc_engine giac
-assert_calc_status ok
-assert_calc_result_kind structured
-assert_calc_exact oo
-log "calc_error_div_by_zero: assertions passed (1/0 == oo, honest Giac semantics)"
+assert_calc_status undefined
+assert_error Not defined: division by zero
+log "calc_error_div_by_zero: assertions passed (1/0 is not defined with real numbers)"

@@ -17,6 +17,8 @@ The branch starts at `5923ef3`, the tip of `probability-revamp-01`. It contains 
 | `7a97704` | The new app |
 | `b1ed13e` | Smoke scripts, engine checks and flows in CI |
 | `bf7c6b3`, `c1a58ea`, `2a76222` | Cobweb drawing fixes, the device checklist as a flow |
+| `bff9e29` | Giac: the integer remainder never divides by zero (IREM-01) |
+| `8cc03d9` | Terms that Calculation cannot compute at once are not compared with it |
 
 ## What was wrong
 
@@ -39,8 +41,9 @@ There were no recursions, sums or graph. The file was replaced completely.
   through `inputrow::visit`, the contract Calculation uses for precedence, signs and implicit
   products, so there is no second parser. What has a native operation runs natively; what does not
   (an integral, a derivative, …) is sent to Calculation for each term. When the app is idle it
-  compares three terms with Calculation. If one differed, that sequence would use Calculation
-  from then on and the log would say so.
+  compares up to three terms with Calculation. If one differed, that sequence would use
+  Calculation from then on and the log would say so. A call to Calculation cannot be interrupted,
+  so only terms that are cheap and have small numbers are compared (`Engine::quick`).
 - **Exact numbers** use the big integers already in the firmware (libtommath). Decimals typed by
   the user are exact fractions: 1.5 is 3/2.
 - **Recursions** read index n of every sequence, so a coupled system uses the old values by
@@ -89,12 +92,12 @@ Fraction, and mpmath with 50 digits). Exact results must be identical; decimals 
 | Coupled | 5 | 36 | 36 | 0 |
 | By cases | 14 | 183 | 183 | 0 |
 | Sums | 7 | 30 | 30 | 0 |
-| Undefined terms | 12 | 35 | 35 | 0 |
+| Undefined terms | 13 | 41 | 41 | 0 |
 | Large n | 8 | 18 | 18 | 0 |
 | Messages | 15 | 15 | 15 | 0 |
 | Random expressions | 60 | 360 | 360 | 0 |
-| Native against Calculation | 146 | 1,022 | 1,022 | 0 |
-| **Total** | **350** | **2,048** | **2,048** | **0** |
+| Native against Calculation | 144 | 1,008 | 1,008 | 0 |
+| **Total** | **349** | **2,040** | **2,040** | **0** |
 
 It includes every anchor value of the request: u(10) = −173051/1024, F(100) =
 354224848179261915075, 2047/1024, 355, the coupled system (r(2) = 212.1388, x(2) = 20.42624) and
@@ -144,10 +147,10 @@ Code outside the app: BACK routing in `SystemApp.cpp`, the case words in `MathAS
 
 | Check | Result |
 |---|---|
-| `scripts/validate-sequences.py` | 2,048 checks, 0 fail |
-| `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 171 checks, 0 fail |
+| `scripts/validate-sequences.py` | 2,040 checks, 0 fail |
+| `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 186 checks, 0 fail |
 | `tests/host/sequences_model_checks.cpp` (saved file, 20,000 damaged files) | 1,631 checks, 0 fail |
-| `scripts/test-sequences-revamp.py` (24 emulator flows; layout and glyph audit at every screenshot) | 577 checks, 0 fail |
+| `scripts/test-sequences-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot) | 591 checks, 0 fail |
 | The 241 emulator scripts against the base | 237 pixel-identical |
 
 `scripts/test-sequences-engine.py` runs the first three. All of it is in the CI file, which has not
@@ -165,25 +168,25 @@ periodic-results-ui, system-locales, tutor-ui, tutor-composition-ui,
 tutor-composition-host, filming-regressions, matrices-rebuild, regression-revamp,
 probability-revamp, stats-core, regression-engine and probability-engine.
 
-**Seven do not pass, and they did not pass on the base either**, at the same points:
+Also pass, run as they expect: calculus-rebuild with its default 50 cycles, and
+calculation-format, calculation-format-presentation and calculation-viewport with the binary that
+`scripts/build-calculation-observer.py` makes (with a normal emulator they fail at the start).
 
-| Suite | Fails at |
-|---|---|
-| `test-toolbox` | 1 of 208 cases, `catalog-750-0` (measurements) |
-| `test-equations-rebuild` | `physical-unsupported-variable` |
-| `test-calculus-rebuild` | an object count when leaving to the menu; it stops there |
-| `test-calculation-format` | complex format choices |
-| `test-calculation-format-presentation` | labels of the format menu |
-| `test-calculation-viewport` | the observer it looks for no longer exists |
-| `test-stretchy-parens` | the parenthesis is not found where it looks |
+**Three do not pass. They fail in the same way on the base and on `main` (`36973b3`):**
 
-They were not touched: they belong to other apps.
+| Suite | Fails at | First commit that fails | What it is |
+|---|---|---|---|
+| `test-toolbox` | 1 of 208 cases, `catalog-750-0`: `assert_calc_input complete` | `9c2aef8`, which added entry 750 | the test: 12 ± 1 is not an input the generic check can judge |
+| `test-equations-rebuild` | `physical-unsupported-variable`: expects `parse_error`, gets `no_solution` | `7a21767` | the app: G = 0 with unknown x answers "No solutions" |
+| `test-stretchy-parens` | `parX`, "missing delimiter" | `0f48c8e` | the test: it reads a second trace, from a measuring pass at (0, 0); the drawing has the same pixels |
+
+They were not touched: they belong to other apps and wait for a decision.
 
 ## Firmware, memory and speed
 
 | | Base | Now | Difference |
 |---|---:|---:|---:|
-| Flash | 6,955,389 B | 7,122,425 B (54.3 %) | +167,036 B |
+| Flash | 6,955,389 B | 7,122,929 B (54.3 %) | +167,540 B |
 | Static RAM | 122,400 B | 122,448 B | +48 B |
 
 LVGL pool, in the emulator with the firmware's fixed 64 KB pool. Its 64-bit objects take more than
@@ -200,17 +203,25 @@ on the ESP32-S3, so the calculator will use less.
 There is no leak. Terms are in PSRAM: three recursions of 100,000 terms take 2.6 MB, which is freed
 when the app closes.
 
-Speed on the development PC: the longest slice of ordinary work is under 0.4 ms. With formulas
-written to be as slow as possible, such as the sum of k! up to 10^n, the longest slice was 8 ms
-and the whole request 0.8 s, with the keys working all the time.
+Speed on the development PC: the longest slice of ordinary work is under 0.4 ms. With native
+formulas written to be as slow as possible, such as the sum of k! up to 10^n, the longest slice
+was 8 ms and the whole request 0.8 s, with the keys working all the time.
 
-**Pending until a flash is approved:** internal heap and PSRAM per screen, and the real time from
+A formula that goes through Calculation is different: one term is one call, and the keys wait for
+it. The worst found takes 0.4 s per term on the PC (the integral of sin(x^4) from 0 to 100), and
+99 integrals added up take 0.3 s. It will be longer on the calculator.
+
+**Not measured yet on the calculator:** internal heap and PSRAM per screen, and the real time from
 key to screen.
 
 ## Giac problems found
 
-- `irem(a, 0)`, for example `irem(7, 0)`, divides by zero and stops the processor. It also happens
-  in Calculation. Sequences never sends it. Not patched; to be reported upstream.
+- `irem(a, 0)`, for example `irem(7, 0)`, divided by zero and stopped the processor, and large
+  remainders were wrong. Patched in its own commit (`bff9e29`, IREM-01 in `NUMOS_CHANGES.md`).
+- `binomial(n, k)` with a negative n gives 2^32 − 1 or never ends (`binomial(−1, −1)`), and it takes
+  minutes when k is close to a large n (`binomial(1000000, 999999)`). Here a negative total has no
+  value and the native arithmetic is used; the comparison with Calculation froze the app with
+  `binomial(n−1, n−1)` until it was limited to cheap terms. Not patched in Giac.
 - `sum(k, k)` gives a result with a division by 0 (already known). Sums here do not use Giac's `sum`.
 
 ## Not done, and known limits

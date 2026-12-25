@@ -251,6 +251,16 @@ jobs:
       - name: Probability UI flows (assert-only)
         run: python scripts/test-probability-revamp.py --bin .pio/build/emulator_pc/program --out out/probability-revamp/ci
 
+      # SEQUENCES-REVAMP-01: the engine against Fraction and mpmath, damaged
+      # files, and every screen in English and Spanish — golden-free.
+      - name: Sequences engine host checks
+        run: |
+          python -m pip install mpmath
+          python scripts/test-sequences-engine.py --build .pio/build/emulator_pc --out out/sequences-revamp/host
+
+      - name: Sequences UI flows (assert-only)
+        run: python scripts/test-sequences-revamp.py --bin .pio/build/emulator_pc/program --out out/sequences-revamp/ci
+
       - name: Upload Linux emulator binary
         uses: actions/upload-artifact@v4
         with:

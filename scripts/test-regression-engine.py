@@ -9,6 +9,7 @@ engine, for a baseline count).
 """
 import argparse, os, shutil, subprocess, sys
 from pathlib import Path
+from host_check_output import report
 
 ROOT = Path(__file__).resolve().parents[1]
 ap = argparse.ArgumentParser(description=__doc__)
@@ -28,6 +29,6 @@ if build.returncode:
     sys.stdout.write(build.stdout + build.stderr)
     sys.exit('RegressionEngine host build failed')
 run = subprocess.run([str(exe)], capture_output=True, text=True)
-sys.stdout.write(run.stdout)
+report(run)
 (a.out / (exe.stem + '.log')).write_text(run.stdout)
 sys.exit(run.returncode)

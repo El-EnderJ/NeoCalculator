@@ -180,12 +180,16 @@ jobs:
       # Statistics + Regression engine host checks (STATISTICS-REVAMP-01,
       # REGRESSION-REVAMP-01). Plain g++ builds of src/math/stats and the
       # regression engine against reference values generated with scipy /
-      # statsmodels; no emulator needed, so they fail fast.
-      - name: Statistics, Regression and Probability engine host checks
-        run: |
-          python scripts/test-stats-core.py --out out/statistics-revamp/engine
-          python scripts/test-regression-engine.py --out out/regression-revamp/engine
-          python scripts/test-probability-engine.py --out out/probability-revamp/engine
+      # statsmodels; no emulator needed, so they fail fast. They print only the
+      # failures and the summary; the complete output is in --out.
+      - name: Statistics engine host checks
+        run: python scripts/test-stats-core.py --out out/statistics-revamp/engine
+
+      - name: Regression engine host checks
+        run: python scripts/test-regression-engine.py --out out/regression-revamp/engine
+
+      - name: Probability engine host checks
+        run: python scripts/test-probability-engine.py --out out/probability-revamp/engine
 
       - name: Build emulator (emulator_pc)
         run: pio run -e emulator_pc

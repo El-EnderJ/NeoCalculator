@@ -8,6 +8,7 @@ The accuracy table against mpmath/scipy is scripts/validate-probability.py.
 """
 import argparse, os, shutil, subprocess, sys
 from pathlib import Path
+from host_check_output import report
 
 ROOT = Path(__file__).resolve().parents[1]
 ap = argparse.ArgumentParser(description=__doc__)
@@ -30,7 +31,7 @@ for name, sources in (('probability_checks', stats), ('probability_entry_checks'
         sys.stdout.write(build.stdout + build.stderr)
         sys.exit(name + ': host build failed')
     run = subprocess.run([str(exe)], capture_output=True, text=True, encoding='utf-8', errors='replace')
-    sys.stdout.write(name + '\n' + run.stdout)
+    report(run, name)
     (a.out / (name + '.log')).write_text(run.stdout, encoding='utf-8')
     failed |= run.returncode != 0
 sys.exit(1 if failed else 0)

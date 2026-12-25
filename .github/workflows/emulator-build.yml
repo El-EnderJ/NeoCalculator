@@ -113,7 +113,7 @@ jobs:
           # compile or the test itself fails (set -e exits through EXIT).
           KDT_TMP="$(mktemp -d)"
           trap 'rm -rf "$KDT_TMP"' EXIT
-          g++ -std=c++17 -Wall -Wextra tests/host/keycode_digit_test.cpp -o "$KDT_TMP/keycode_digit_test"
+          g++ -std=c++17 -ffp-contract=off -Wall -Wextra tests/host/keycode_digit_test.cpp -o "$KDT_TMP/keycode_digit_test"
           "$KDT_TMP/keycode_digit_test"
 
       # ---------------------------------------------------------------------

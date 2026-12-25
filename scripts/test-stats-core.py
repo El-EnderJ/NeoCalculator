@@ -17,7 +17,7 @@ ap.add_argument('--cxx', default=shutil.which('g++') or 'C:/mingw64/bin/g++.exe'
 a = ap.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 exe = a.out / 'stats_core_checks.exe'
-cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
+cmd = [a.cxx, '-std=c++17', '-ffp-contract=off', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
        str(a.source / 'src/data/ListStore.cpp'), str(a.source / 'src/math/stats/StatsDescriptive.cpp'),
        str(a.source / 'src/math/stats/StatsDistributions.cpp'),
        str(a.source / 'src/math/stats/ListFormula.cpp'), str(a.source / 'src/math/stats/StatsPlots.cpp'), str(a.source / 'src/math/stats/StatsTests.cpp'), str(a.source / 'src/math/stats/StatsProbability.cpp'), str(a.source / 'src/math/stats/StatsInference.cpp'), str(a.source / 'src/math/stats/StatsAnova.cpp'), str(a.source / 'src/math/stats/StatsNonParam.cpp'), str(a.source / 'src/math/stats/StatsPower.cpp'), str(a.source / 'src/math/stats/StatsRandom.cpp'), str(ROOT / 'tests/host/stats_core_checks.cpp'),

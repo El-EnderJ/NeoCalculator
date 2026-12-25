@@ -48,7 +48,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="numos-mathkern-") as temp:
         path = Path(temp)
         (path / "checks.cpp").write_text("\n".join(lines), encoding="utf-8")
-        subprocess.run([args.compiler, "-std=c++17", "-O0", "-I", str(ROOT / "src"), str(path / "checks.cpp"), "-o", str(path / "checks.exe")], check=True)
+        subprocess.run([args.compiler, "-std=c++17", "-ffp-contract=off", "-O0", "-I", str(ROOT / "src"), str(path / "checks.cpp"), "-o", str(path / "checks.exe")], check=True)
         subprocess.run([str(path / "checks.exe")], check=True)
 
 

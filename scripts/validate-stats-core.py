@@ -28,7 +28,7 @@ ap.add_argument('--cxx', default=shutil.which('g++') or 'C:/mingw64/bin/g++.exe'
 a = ap.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 exe = a.out / 'stats_core_dump.exe'
-cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'src'),
+cmd = [a.cxx, '-std=c++17', '-ffp-contract=off', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'src'),
        str(ROOT / 'src/math/stats/StatsDistributions.cpp'), str(ROOT / 'src/math/stats/StatsDescriptive.cpp'),
        str(ROOT / 'tests/host/stats_core_dump.cpp'), '-o', str(exe)]
 if os.name == 'nt': cmd.insert(1, '-static')

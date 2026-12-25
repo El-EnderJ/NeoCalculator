@@ -18,7 +18,7 @@ ap.add_argument('--cxx', default=shutil.which('g++') or 'C:/mingw64/bin/g++.exe'
 a = ap.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 exe = a.out / ('matrix_engine_checks' + ('_baseline' if a.baseline else '') + '.exe')
-cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
+cmd = [a.cxx, '-std=c++17', '-ffp-contract=off', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
        str(a.source / 'src/apps/MatrixEngine.cpp'), str(ROOT / 'tests/host/matrix_engine_checks.cpp'),
        '-o', str(exe)]
 if os.name == 'nt': cmd.insert(1, '-static')

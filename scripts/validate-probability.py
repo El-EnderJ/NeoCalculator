@@ -361,7 +361,7 @@ def main():
     started = time.perf_counter()
     a.out.mkdir(parents=True, exist_ok=True)
     exe = a.out / 'probability_dump.exe'
-    cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'src'),
+    cmd = [a.cxx, '-std=c++17', '-ffp-contract=off', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'src'),
            str(ROOT / 'src/math/stats/StatsDistributions.cpp'), str(ROOT / 'src/math/stats/StatsProbability.cpp'),
            str(ROOT / 'tests/host/probability_dump.cpp'), '-o', str(exe)]
     if os.name == 'nt': cmd.insert(1, '-static')

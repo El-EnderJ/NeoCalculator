@@ -8,7 +8,7 @@ a=p.parse_args();root=Path(__file__).resolve().parents[1];out=(root/a.out).resol
 build=Path('C:/.piobuild/scientific-kernel');build.mkdir(parents=True,exist_ok=True)
 exe=build/'scientific-profile.exe'
 sources=['tests/host/scientific_kernel_profile.cpp','src/math/ScientificUncertainty.cpp','src/math/scientific/PhysicalConstants.cpp']
-cmd=['C:/mingw64/bin/g++.exe','-std=c++17','-O2','-Isrc',*sources,'-o',str(exe)]
+cmd=['C:/mingw64/bin/g++.exe','-std=c++17','-ffp-contract=off','-O2','-Isrc',*sources,'-o',str(exe)]
 compile=subprocess.run(cmd,cwd=root,text=True,capture_output=True)
 (out/'compile.log').write_text(compile.stdout+compile.stderr,encoding='utf8');compile.check_returncode()
 env=dict(os.environ,PATH='C:/mingw64/bin;'+os.environ.get('PATH',''))

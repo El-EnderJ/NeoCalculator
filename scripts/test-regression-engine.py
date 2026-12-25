@@ -18,7 +18,7 @@ ap.add_argument('--cxx', default=shutil.which('g++') or 'C:/mingw64/bin/g++.exe'
 a = ap.parse_args()
 a.out.mkdir(parents=True, exist_ok=True)
 exe = a.out / 'regression_engine_checks.exe'
-cmd = [a.cxx, '-std=c++17', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
+cmd = [a.cxx, '-std=c++17', '-ffp-contract=off', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(a.source / 'src'),
        str(a.source / 'src/apps/RegressionEngine.cpp'),
        str(a.source / 'src/math/stats/StatsDistributions.cpp'), str(ROOT / 'tests/host/regression_engine_checks.cpp'),
        '-o', str(exe)]

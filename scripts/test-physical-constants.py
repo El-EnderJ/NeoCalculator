@@ -102,7 +102,7 @@ def main():
     # MinGW's linker uses narrow path arguments; relative repository paths
     # preserve reproducibility when the Windows account has non-ASCII letters.
     relative=lambda path:os.path.relpath(path,ROOT)
-    base=[args.cxx,'-std=c++17','-O2','-Wall','-Wextra','-Werror','-fno-exceptions','-fno-rtti',
+    base=[args.cxx,'-std=c++17','-ffp-contract=off','-O2','-Wall','-Wextra','-Werror','-fno-exceptions','-fno-rtti',
           '-Isrc','-Isrc/math/scientific','tests/physical_constants_contract.cpp']
     run(base+[relative(cpp),'-o',relative(executable)])
     result=run([str(executable)])

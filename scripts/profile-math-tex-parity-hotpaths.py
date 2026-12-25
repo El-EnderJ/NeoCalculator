@@ -118,7 +118,7 @@ def main():
         commands.append(dict(name=name,command=list(map(str,command)),exit=r.returncode,seconds=time.perf_counter()-start))
         (out/'commands.json').write_text(json.dumps(commands,indent=2),encoding='utf-8')
         if r.returncode:raise RuntimeError(name+': '+(r.stdout+r.stderr).decode(errors='replace')[-4000:])
-    flags=['-std=c++17','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-DNUMOS_MATH_AST_TEST_ALLOCATOR','-I'+str(dst),'-I'+str(ovl/'src'),'-I'+str(ovl/'src/math'),'-I'+str(ovl/'src/ui'),'-I'+str(src/'src'),'-I'+str(src/'src/math'),'-I'+str(src/'src/ui'),'-I'+str(src),'-I'+str(dep/'.pio/libdeps/emulator_pc/lvgl')]
+    flags=['-std=c++17','-ffp-contract=off','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-DNUMOS_MATH_AST_TEST_ALLOCATOR','-I'+str(dst),'-I'+str(ovl/'src'),'-I'+str(ovl/'src/math'),'-I'+str(ovl/'src/ui'),'-I'+str(src/'src'),'-I'+str(src/'src/math'),'-I'+str(src/'src/ui'),'-I'+str(src),'-I'+str(dep/'.pio/libdeps/emulator_pc/lvgl')]
     if has_guard:flags.append('-DNUMOS_RESOURCE_GUARD')
     units=[('probe',dep/'tests/host/math-tex-parity-resources.cpp'),('MathAST',ovl/'src/math/MathAST.cpp'),('MathRenderer',ovl/'src/ui/MathRenderer.cpp'),('CursorController',ovl/'src/math/CursorController.cpp'),('MathTypography',ovl/'src/ui/MathTypography.cpp'),('MathGlyphAssembly',ovl/'src/math/font/MathGlyphAssembly.cpp')]
     own=[]

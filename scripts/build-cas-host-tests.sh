@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 CXX=${CXX:-g++}
 # -D_USE_MATH_DEFINES: MinGW math.h hides M_PI/M_E under -std=c++17 strict
 # ANSI (MathEvaluator.cpp uses both); no-op on glibc.
-FLAGS="-std=c++17 -O1 -Wall -Wextra -Wno-unused-parameter -D_USE_MATH_DEFINES -I src"
+FLAGS="-std=c++17 -O1 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter -D_USE_MATH_DEFINES -I src"
 # Windows/MSYS local runs: link the runtime statically — otherwise the binary
 # resolves Git Bash's mismatched libstdc++-6.dll at runtime and segfaults in
 # iostreams. Linux CI is unaffected.

@@ -5,7 +5,7 @@ $probeOutput='out/tutor-engine-01/review-math'
 New-Item -ItemType Directory -Force -Path $probeOutput | Out-Null
 $sourceFiles=@('src/math/giac/GiacEngine.cpp','src/math/giac/GiacTutor.inc','src/math/tutor/Derivation.h','src/math/tutor/Messages.inc','src/math/tutor/TraceAllocator.h','lib/giac/src/kgen.cc')
 $sourceBefore=@($sourceFiles|ForEach-Object {(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash})
-$flags=@('-std=gnu++17','-O1','-fexceptions','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES','-DNUMOS_GIAC_HOST_HARNESS=1','-DHAVE_CONFIG_H','-DIN_GIAC','-DGIAC_KHICAS','-DNO_GUI','-DGIAC_GENERIC','-DEMBEDDED','-DUSE_GMP_REPLACEMENTS','-DUMAP','-DDOUBLEVAL','-D__MINGW_H','-fpermissive','-Ilib/giac','-Ilib/giac/src','-Ilib/libtommath','-Isrc','-w')
+$flags=@('-std=gnu++17','-ffp-contract=off','-O1','-fexceptions','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES','-DNUMOS_GIAC_HOST_HARNESS=1','-DHAVE_CONFIG_H','-DIN_GIAC','-DGIAC_KHICAS','-DNO_GUI','-DGIAC_GENERIC','-DEMBEDDED','-DUSE_GMP_REPLACEMENTS','-DUMAP','-DDOUBLEVAL','-D__MINGW_H','-fpermissive','-Ilib/giac','-Ilib/giac/src','-Ilib/libtommath','-Isrc','-w')
 & g++ @flags '-c' 'src/math/giac/GiacEngine.cpp' '-o' "$probeOutput/candidate-GiacEngine.o"
 if($LASTEXITCODE -ne 0){throw 'candidate GiacEngine compilation failed'}
 $sourceAfter=@($sourceFiles|ForEach-Object {(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash})

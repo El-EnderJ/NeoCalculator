@@ -35,9 +35,9 @@ INC="-Ilib/giac -Ilib/giac/src -Ilib/libtommath -Isrc"
 # -ffunction-sections + --gc-sections mirrors the ESP32 link so unreachable
 # KhiCAS console/UI code drops out; src/math/giac/GiacHostStubs.cpp covers
 # the two symbols PE/COFF cannot strip (see that file's header).
-GIAC_CXXFLAGS="-std=gnu++17 -O1 -fexceptions -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES $GIAC_DEFS $INC -w"
-CFLAGS="-O1 -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -Ilib/libtommath -w"
-PROJ_CXXFLAGS="-std=gnu++17 -O1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -DNUMOS_GIAC_HOST_HARNESS=1 -Isrc"
+GIAC_CXXFLAGS="-std=gnu++17 -O1 -ffp-contract=off -fexceptions -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES $GIAC_DEFS $INC -w"
+CFLAGS="-O1 -ffp-contract=off -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -Ilib/libtommath -w"
+PROJ_CXXFLAGS="-std=gnu++17 -O1 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -DNUMOS_GIAC_HOST_HARNESS=1 -Isrc"
 LDFLAGS="-Wl,--gc-sections"
 case "$(uname -s)" in
   Darwin)

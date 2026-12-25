@@ -31,7 +31,7 @@ def main():
     lvgl = a.lvgl or next((c for c in [source / '.pio/libdeps/emulator_pc/lvgl', ROOT / '.pio/libdeps/emulator_pc/lvgl'] if c.exists()), None)
     if lvgl is None:
         sys.exit('LVGL headers not found; pass --lvgl')
-    flags = ['-std=c++17', '-ffunction-sections', '-fdata-sections', '-DNATIVE_SIM', '-DLV_CONF_INCLUDE_SIMPLE',
+    flags = ['-std=c++17', '-ffp-contract=off', '-ffunction-sections', '-fdata-sections', '-DNATIVE_SIM', '-DLV_CONF_INCLUDE_SIMPLE',
              '-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB', '-I.', '-Isrc', '-I' + str(lvgl.resolve())]
     env = dict(os.environ)
     env['PATH'] = 'C:/mingw64/bin;C:/SDL2/x86_64-w64-mingw32/bin;' + env.get('PATH', '')

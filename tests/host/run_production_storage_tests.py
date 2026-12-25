@@ -44,7 +44,7 @@ for name, expected in [('CircuitCoreApp.cpp', 3), ('Fluid2DApp.cpp', 3), ('NeoLa
     retry_counts[name] = expected
 fakes = ROOT/'tests/host/fakes/storage'
 relative = lambda p: os.path.relpath(p, ROOT).replace('\\', '/')
-cmd = ['g++', '-std=c++17', '-Wall', '-Wextra', '-Wno-unused-parameter',
+cmd = ['g++', '-std=c++17', '-ffp-contract=off', '-Wall', '-Wextra', '-Wno-unused-parameter',
        '-DARDUINO=10819', '-DNUMOS_BOARD_PROD_WROOM1U_N16R8=1', '-DNUMOS_PRODUCTION_DEMO_PROFILE=0',
        '-I'+relative(out), '-I'+relative(fakes), '-Isrc', 'tests/host/production_storage_test.cpp',
        'src/math/VariableManager.cpp', '-o', relative(out/'storage-test.exe')]

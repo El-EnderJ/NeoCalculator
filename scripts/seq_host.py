@@ -11,7 +11,7 @@ def build(name, build_dir, out, extra=()):
     cxx = shutil.which('g++') or 'C:/mingw64/bin/g++.exe'
     env = dict(os.environ, PATH=str(Path(cxx).parent) + os.pathsep + os.environ['PATH'])
     out.mkdir(parents=True, exist_ok=True)
-    flags = ['-std=gnu++17', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-variable', '-Wno-misleading-indentation', '-DNATIVE_SIM', '-D_USE_MATH_DEFINES', '-DHAVE_CONFIG_H', '-DDOUBLEVAL', *(['-D__MINGW_H'] if os.name == 'nt' else []),
+    flags = ['-std=gnu++17', '-ffp-contract=off', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-variable', '-Wno-misleading-indentation', '-DNATIVE_SIM', '-D_USE_MATH_DEFINES', '-DHAVE_CONFIG_H', '-DDOUBLEVAL', *(['-D__MINGW_H'] if os.name == 'nt' else []),
              '-Isrc', '-Isrc/hal', '-Ilib/libtommath', '-Ilib/giac', '-Ilib/giac/src', '-Itests/host', '-IC:/SDL2/x86_64-w64-mingw32/include', '-DSDL_MAIN_HANDLED']
     settings = out / 'settings.cpp'
     settings.write_text('bool setting_complex_enabled = false;\n')

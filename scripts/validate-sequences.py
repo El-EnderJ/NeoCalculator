@@ -215,6 +215,8 @@ case('sums', 'outside the sequence', seq('u', 'explicit', 2, 'n'), [('range u 0 
 
 # ── undefined terms ─────────────────────────────────────────────────────────
 case('undefined', '1/(n-2)', seq('u', 'explicit', 0, '1/(n-2)'), [('term u 1', Q(-1)), ('term u 2', 'div0'), ('term u 3', Q(1))])
+case('undefined', 'combinations and permutations of a negative total', seq('u', 'explicit', 0, 'binomial(n-1,n-1)') + seq('v', 'explicit', 0, 'perm(n-1,2)') + seq('w', 'explicit', 0, 'binomial(n,-1)'),
+     [('term u 0', 'domain'), ('term u 1', Q(1)), ('term u 9', Q(1)), ('term v 0', 'domain'), ('term v 5', Q(12)), ('term w 3', Q(0))])
 case('undefined', 'sqrt(3-n)', seq('u', 'explicit', 0, 'sqrt(3-n)'), [('term u 2', Q(1)), ('term u 3', Q(0)), ('term u 4', 'notreal')])
 case('undefined', 'complex on, real result', ['complex'] + seq('u', 'explicit', 0, 'sqrt(-n)^2'), [('term u 0', Q(0)), ('term u 4', Q(-4))])
 case('undefined', 'complex on, complex result', ['complex'] + seq('u', 'explicit', 0, 'sqrt(-n)'), [('term u 4', 'notreal')])
@@ -270,7 +272,7 @@ for i in range(60):
 
 # ── the same expression through Calculation (Giac), term by term ────────────
 EXTRA = ['n^n', '0^n', '(-8)^(1/3)+n', '(-2)^n', '(-n)^3', 'n^(1/2)', '(n/2)!', '(-n)!', 'round(n/2)', 'round(-n/2)', 'round(n/3)', 'ceil(-n/2)', 
-         'gcd(n,0)', 'lcm(-n,6)', 'lcm(-n,-6)', 'lcm(n,-4)', 'gcd(-n,6)', 'gcd(n/2,3)', 'binomial(5,n)', 'binomial(-n,2)', 'binomial(n,-1)', 'perm(5,n)', 'perm(n,5)', 'log(n/100)', 'logb(n,8)', 'logb(1/2,n)', 'ln(-n)',
+         'gcd(n,0)', 'lcm(-n,6)', 'lcm(-n,-6)', 'lcm(n,-4)', 'gcd(-n,6)', 'gcd(n/2,3)', 'binomial(5,n)', 'binomial(n,-1)', 'perm(5,n)', 'perm(n,5)', 'log(n/100)', 'logb(n,8)', 'logb(1/2,n)', 'ln(-n)',
          'asin(n)', 'acos(n)', 'acos(-n/2)', 'atan(-n)', 'tan(n*pi/2)', 'tan(n*pi/3)', 'sin(-n*pi/3)', 'cos(n*pi/12)', 'sin(n/7)', 'sinh(n)', 'acosh(n)', 'atanh(n)', 'asinh(-n)', 'root(3,n-3)',
          'root(4,n-3)', 'root(n,-8)', '|n-3|/(n-3)', 'e^n', 'e^(-n/2)', 'ln(e^n)', 'sqrt(n)*sqrt(n)', 'sum(k,n,3,k)', 'sum(k,3,n,k)', 'sum(k,0,n,(-1)^k/(2k+1))', '1:2n', '1/2n', '-n^2', '(-n)^2',
          '2^(3^(n/2))', 'n-3*-n', '2-(-n)', '(1/3)^n', '0.1^n', '1/(n^2-4)', 'sqrt(n^2-9)', 're(n)', 'im(n)+n', 'conj(n)', 'arg(-n)', 'floor(-n/3)', 'n*pi', 'pi/n', 'pi^n', 'A^n', 'e*n', '(n+1)/(n-2)*(n-2)']

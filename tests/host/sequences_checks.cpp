@@ -168,6 +168,22 @@ int main() {
         e.define(0, deep);
         check(!term(e, 0, 5000).defined(), "a chain that is too deep ends");
     }
+    {   // What is compared with Calculation: a call to it cannot be interrupted
+        struct { const char* rule; int first; bool quick; } const cases[] = {{"2^n", 3, true}, {"n^2/3", 5, true}, {"sin(n)", 2, true}, {"n!", 6, true}, {"binomial(n,3)", 9, true}, {"sum(k,1,n,1/k)", 4, true},
+            {"binomial(n-1,n-1)", 0, false}, {"perm(n-1,n-1)", 0, false}, {"binomial(n,n-1)", 1000000, false}, {"2^n", 1000000, false}, {"9^(9^n)", 4, false}, {"n!", 100000, false}, {"sum(k,1,n,1/k)", 5000, false}, {"int(x,0,1,x^n)", 1, false}};
+        for (const auto& c : cases) {
+            Engine e(none);
+            const auto rule = t(c.rule);
+            Definition d; d.rule[0] = rule; d.first = c.first;
+            e.define(0, d);
+            check(e.quick(0, c.first) == c.quick, c.rule);
+        }
+        Engine e(none);
+        const auto rule = t("binomial(n-1,n-1)");
+        Definition d; d.rule[0] = rule;
+        e.define(0, d);
+        check(term(e, 0, 0).why == Why::Domain && term(e, 0, 1).isExact(), "a negative total has no value");
+    }
     check(none.calls == 0, "Calculation was never needed");
     std::printf("%d passed, %d failed\n", passed, failed);
     return failed != 0;

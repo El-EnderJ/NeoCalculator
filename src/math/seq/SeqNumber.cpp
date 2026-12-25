@@ -685,7 +685,10 @@ Value call(Fn f, const Value& a, const Value& b) {
             return Value::exact(q);
         }
         case Fn::Binomial: case Fn::Perm: {
-            if (!small || n < 0 || k < 0) return Value::undefined(Why::AskEngine);
+            // WHY: with a negative number this Giac never comes back, or gives 2^32 − 1.
+            if (a.r.sign() < 0 || (f == Fn::Perm && b.r.sign() < 0)) return Value::undefined(Why::Domain);
+            if (b.r.sign() < 0) return Value::exact(0);
+            if (!small) return Value::undefined(Why::AskEngine);
             if (k > n) return Value::exact(0);
             const int64_t times = f == Fn::Binomial ? std::min(k, n - k) : k;
             Rational r(1);

@@ -246,6 +246,13 @@ def _(f):
     f.keys('shift+1 down').write(0, 'sqrt 5 ~ n').check('term v 5 0', 'term v 6 undefined:real')
 
 
+# Combinations of a negative total never come back from Giac: they are not sent to it.
+@flow('negative-total')
+def _(f):
+    f.keys('exe down down toolbox ' + 'down ' * 5 + 'exe down down down exe n ~ 1 right n ~ 1').check('usable u yes', 'term u 0 undefined:domain', 'term u 1 1').shot('rule').keys('exe').check('view define').do('wait 60')
+    f.keys('shift+2').check('cell 0 1 undefined', 'cell 1 1 1').shot('table').keys('back exe').check('field rule0').keys('ac 2 ^ n right down').check('field first0').keys('ac 1000000 exe').check('view define', 'first u 1000000').do('wait 60').keys('shift+2').check('view table').shot('large')
+
+
 @flow('errors')
 def _(f):
     f.keys('exe down down').shot('empty').keys('2 &').shot('incomplete')

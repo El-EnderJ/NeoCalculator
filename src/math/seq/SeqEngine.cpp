@@ -583,6 +583,11 @@ Engine::Step Engine::evaluate(Task& t, int32_t n, Value& out) {
     }
 }
 
+// Numerator and denominator, or the decimal, up to a limit.
+static bool within(const Value& v, double most) {
+    return v.kind == Kind::Approx ? std::fabs(v.d) <= most : v.r.small() && std::fabs(static_cast<double>(v.r.num64())) <= most && static_cast<double>(v.r.den64()) <= most;
+}
+
 Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
     std::vector<Value>& st = t.stack;
     auto stop = [&](Value v) { out = std::move(v); return Step::Done; };
@@ -620,6 +625,7 @@ Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
                 const Value b = std::move(st.back());
                 st.pop_back();
                 Value& a = st.back();
+                if (i.op == Op::Pow || i.op == Op::Call2) _light = _light && within(b, 1000) && (i.op == Op::Pow || within(a, 1000));
                 a = i.op == Op::Add ? add(a, b) : i.op == Op::Sub ? sub(a, b) : i.op == Op::Mul ? mul(a, b) : i.op == Op::Div ? div(a, b) :
                     i.op == Op::Pow ? power(a, b) : call(static_cast<Fn>(i.a), a, b);
                 break;
@@ -653,6 +659,7 @@ Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
                 break;
             }
             case Op::Engine: {
+                if (_light) return stop(Value::undefined(Why::Engine));
                 Value v = runEngine(p, st.data() + (st.size() - i.a), n);
                 st.resize(st.size() - i.a);
                 st.push_back(std::move(v));
@@ -663,6 +670,7 @@ Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
         }
         charge(t, st.back());
         if (!st.back().defined()) return stop(st.back());
+        _light = _light && within(st.back(), 1e6);
         ++t.pc;
     }
     out = st.empty() ? Value::undefined(Why::Engine) : std::move(st.back());
@@ -690,6 +698,22 @@ Value Engine::at(int seq, const Value& x, int32_t n) {
     if (r == Step::Wait) cancel();
     v.settle();
     return r == Step::Done ? v : Value::undefined(Why::TooMuchWork);
+}
+
+bool Engine::quick(int seq, int32_t n) {
+    if (!usable(seq) || n < first(seq) + order(type(seq))) return false;
+    Task t;
+    t.seq = static_cast<int8_t>(seq);
+    Value v;
+    const int64_t kept = _budget;
+    _budget = 1000;
+    _light = true;
+    const Step r = evaluate(t, n - order(type(seq)), v);
+    _budget = kept;
+    if (r == Step::Wait) cancel();
+    const bool light = _light;
+    _light = false;
+    return r == Step::Done && v.defined() && light;
 }
 
 bool Engine::throughCalculation(int seq, int32_t n, Value& out) {

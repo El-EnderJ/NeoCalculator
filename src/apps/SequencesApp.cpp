@@ -273,7 +273,7 @@ void SequencesApp::verify() {
     const int32_t n = _engine->first(seq) + sq::order(_engine->type(seq)) + CHECKS[_verifyStep];
     Value own, other;
     if (!_engine->term(seq, n, own)) return;               // computed by the next slices
-    if (_engine->throughCalculation(seq, n, other)) {
+    if (_engine->quick(seq, n) && _engine->throughCalculation(seq, n, other)) {
         other.settle();
         const double a = own.number(), b = other.number();
         const bool same = own.defined() == other.defined() && (!own.defined() || std::fabs(a - b) <= 1e-9 * std::max(1.0, std::max(std::fabs(a), std::fabs(b))));

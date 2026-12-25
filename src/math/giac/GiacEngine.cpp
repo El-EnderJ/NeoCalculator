@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <new>
@@ -54,6 +55,7 @@
 #include "math/giac/GiacEngine.h"
 #include "math/giac/GiacEngineInternal.h"
 #include "math/giac/EngineContracts.h"
+#include "math/giac/GiacIntegers.h"
 #include "Config.h"
 
 #if NUMOS_PRODUCTION_DEMO_PROFILE
@@ -894,7 +896,39 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
             r.diagnostic = "logarithm base must differ from zero and one";
             return r;
         }
-        giac::gen out = giac::eval(parsed, giac::eval_level(ctx), ctx);
+        giac::gen out;
+        auto problem = giacinternal::IntegerProblem::None;
+        if (calculationPolicy) {
+            try {
+                out = giac::eval(giacinternal::prepare(parsed, ctx), giac::eval_level(ctx), ctx);
+                // WHY: printing takes the square of the number of digits.
+                if (giacinternal::tooLong(out)) problem = giacinternal::IntegerProblem::TooLarge;
+            } catch (const giacinternal::IntegerError& e) { problem = e.problem; }
+        } else {
+            out = giac::eval(parsed, giac::eval_level(ctx), ctx);
+        }
+        if (problem == giacinternal::IntegerProblem::TooLarge) {
+            giacinternal::Decimal decimal;
+            if (!giacinternal::decimalOf(parsed, ctx, decimal)) problem = giacinternal::IntegerProblem::LargeNumbers;
+            else if (!decimal.inRange) problem = decimal.text.find("e-") != std::string::npos ? giacinternal::IntegerProblem::TooSmall : problem;
+            else {
+                problem = giacinternal::IntegerProblem::None;
+                out = giac::gen(std::strtod(decimal.text.c_str(), nullptr));
+            }
+        }
+        if (problem != giacinternal::IntegerProblem::None) {
+            r.status = MathEngineStatus::EvaluationError;
+            r.diagnostic = giacinternal::problemText(problem);
+            if (problem == giacinternal::IntegerProblem::Factorial && outTree && outHasTree) {
+                r.status = MathEngineStatus::Undefined;
+                *outTree = EngineResultNode{};
+                outTree->kind = EngineNodeKind::Undefined;
+                r.exactText = "undefined";
+                recordStructuredTree(*outTree);
+                *outHasTree = true;
+            }
+            return r;
+        }
         if (simplifyMode && !giac::is_undef(out) &&
             // No implicit cancellation of a variable denominator: Calculation
             // has no conditions surface on which to retain the removed hole.
@@ -956,7 +990,17 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
         // Companion numeric form, only when it adds information.
         try {
             giac::gen approx = giac::evalf(out, 1, ctx);
-            if (!giac::is_undef(approx)) {
+            giacinternal::Decimal wide;
+            if (calculationPolicy && giac::is_inf(approx) && !giac::is_inf(out)) {
+                // A finite number that a double cannot hold.
+                if (giacinternal::decimalOf(out, ctx, wide) && outApproximateTree && outHasApproximateTree) {
+                    r.approximateText = wide.text;
+                    *outApproximateTree = EngineResultNode{};
+                    outApproximateTree->kind = EngineNodeKind::Decimal;
+                    outApproximateTree->text = wide.text;
+                    *outHasApproximateTree = true;
+                }
+            } else if (!giac::is_undef(approx)) {
                 std::string printed = approx.print(ctx);
                 if (printed != r.exactText) {
                     r.approximateText = printed;

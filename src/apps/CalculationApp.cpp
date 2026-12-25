@@ -865,7 +865,16 @@ void CalculationApp::evaluateExpression() {
         } else {
             const char* text=ev.status==numos::MathEngineStatus::ParseError?"Syntax ERROR":
                 ev.status==numos::MathEngineStatus::Unsupported?(spanish?"Limite de expresion":"Expression limit"):"Math ERROR";
-            // A cause that can be told: the divisor of a remainder is 0.
+            // Causes that can be told: the integer functions and large numbers
+            // (GiacIntegers.cpp), and the divisor of a remainder.
+            static constexpr const char* causes[][3]={
+                {"integer: too large","Result too large","Resultado demasiado grande"},
+                {"integer: too small","Result too small","Resultado demasiado pequeño"},
+                {"integer: large numbers","Numbers too large","Números demasiado grandes"},
+                {"integer: negative argument","Not defined for negative numbers","No definido para números negativos"},
+                {"integer: integers only","Integers only","Solo números enteros"}};
+            if(ev.status==numos::MathEngineStatus::EvaluationError)for(const auto& cause:causes)
+                if(ev.diagnostic.find(cause[0])!=std::string::npos)text=cause[spanish?2:1];
             if(ev.status==numos::MathEngineStatus::EvaluationError && ev.diagnostic.find("Division by 0")!=std::string::npos)
                 text=numos::quantity::errorMessage(numos::quantity::Error::DivisionByZero,spanish);
             if(ev.quantityError!=numos::quantity::Error::None)text=numos::quantity::errorMessage(ev.quantityError,spanish);

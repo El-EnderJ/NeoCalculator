@@ -19,7 +19,7 @@ The branch starts at `5923ef3`, the tip of `probability-revamp-01`. It contains 
 | `bff9e29` | Giac: the integer remainder never divides by zero (IREM-01) |
 | `8cc03d9` | Terms that Calculation cannot compute at once are not compared with it |
 | `ffb3f04` | The X key writes x, not n, in the variable of an integral |
-| `4f339f2`, `3541389` | A call to Calculation stops after 2 s, and there is only one between two keys |
+| `4f339f2`, `3541389` | A call to Calculation stops after 2 s, and there is only one between two keys. The commit after `bfebf07` makes the stop safe |
 
 ## What was wrong
 
@@ -45,11 +45,13 @@ There were no recursions, sums or graph. The file was replaced completely.
   compares up to three terms with Calculation. If one differed, that sequence would use
   Calculation from then on and the log would say so. The keys wait for a call to Calculation, so
   only terms that are cheap and have small numbers are compared (`Engine::quick`).
-- **Time limit.** `GiacTimeLimit` sets Giac's own `ctrl_c` flag after 2 s; Giac asks for it while it
-  evaluates and leaves. The term is then "it takes too much work", and after three such calls the
-  definition is not tried again until it is edited. Giac is rebuilt after a stopped call, because
-  it can be left in complex mode. Only Sequences uses it. What does not ask for the flag (the
-  product of very large numbers) still runs to its end.
+- **Time limit.** `GiacTimeLimit` stops a call after 2 s: `operator new` looks at the clock and
+  throws. The term is then "it takes too much work", and after three such calls the definition is
+  not tried again until it is edited. Giac is rebuilt after a stopped call, because it does not
+  restore its modes. Only Sequences uses it. What does not allocate through C++ (one product of very
+  large numbers) still runs to its end. Giac's own `ctrl_c` flag was tried first and is not safe: part
+  of Giac answers it with an error value that its matrix code reads as a number, and it crashed
+  once in 17 runs of the test.
 - **Exact numbers** use the big integers already in the firmware (libtommath). Decimals typed by
   the user are exact fractions: 1.5 is 3/2.
 - **Recursions** read index n of every sequence, so a coupled system uses the old values by
@@ -157,7 +159,7 @@ Code outside the app: BACK routing in `SystemApp.cpp`, the case words in `MathAS
 | `scripts/validate-sequences.py` | 2,040 checks, 0 fail |
 | `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 186 checks, 0 fail |
 | `tests/host/sequences_model_checks.cpp` (saved file, 20,000 damaged files) | 1,631 checks, 0 fail |
-| `tests/host/sequences_limit_checks.cpp` (calls stopped at many moments; later results do not change) | 80 checks, 0 fail |
+| `tests/host/sequences_limit_checks.cpp` (1,621 calls stopped at different allocations; later results do not change) | 116 checks, 0 fail |
 | `scripts/test-sequences-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot) | 597 checks, 0 fail |
 | The 241 emulator scripts against the base | 237 pixel-identical |
 

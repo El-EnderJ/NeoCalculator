@@ -3,10 +3,13 @@
 // afterwards is what it would have been without it.
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include "seq_text.h"
 #include "math/AngleModeRuntime.h"
 #include "math/CalculationEngine.h"
+#include "math/giac/GiacEngine.h"
+#include "math/giac/GiacTimeLimit.h"
 #include "math/seq/SeqBackend.h"
 #include "math/seq/SeqEngine.h"
 using namespace numos::seq;
@@ -25,22 +28,37 @@ static std::string everything() {
     return all;
 }
 
-int main() {
+int main(int argc, char** argv) {
     CalculationBackend backend;
     const std::string before = everything();
-    int stopped = 0;
-    for (const char* t : {"int(x,0,100,sin(x^4))", "sum(k,1,60,int(x,0,1,x^k*e^x))", "int(x,0,30,sin(x^2))", "int(x,0,9,x^3*sin(x)*e^x)"}) {
+    int stopped = 0, runs = 0;
+    // At any allocation: all the first ones, then further and further apart.
+    const uint32_t step = argc > 1 ? static_cast<uint32_t>(std::atoi(argv[1])) : 40;
+    auto& engine = numos::CalculationEngine::instance();
+    for (const char* t : {"int(x,0,100,sin(x^4))", "sum(k,1,9,int(x,0,1,x^k*e^x))", "int(x,0,30,sin(x^2))", "int(x,0,9,x^3*sin(x)*e^x)", "int(x,1,3,1/(x^3+x+1))", "sqrt(5+2*sqrt(6))*binomial(30,7)"}) {
         const auto tree = seqtext::read(t);
-        for (uint32_t limit = 1; limit < 60; limit += limit < 12 ? 1 : 7) {
-            backend.limit = limit;
-            Value v;
-            if (backend.evaluate(tree.get(), v) || v.why != Why::TooMuchWork) continue;
+        bool expired = true;
+        for (uint32_t n = 1 + static_cast<uint32_t>(runs) % step; expired; n += 1 + n / step) {
+            {
+                const auto limit = numos::GiacTimeLimit::afterAllocations(n);
+                try { engine.evaluate(tree.get()); } catch (const numos::GiacTimeLimit::Expired&) {}
+                expired = limit.expired();
+            }
+            if (!expired) break;
             ++stopped;
+            numos::GiacEngine::instance().reset();
+            if (++runs % 25) continue;
             const std::string after = everything();
-            check(after == before, std::string(t) + " stopped after " + std::to_string(limit) + " ms changes\n" + after);
+            check(after == before, std::string(t) + " stopped at allocation " + std::to_string(n) + " changes\n" + after);
         }
+        check(everything() == before, std::string(t) + " changes what follows");
     }
-    check(stopped >= 20, "only " + std::to_string(stopped) + " calls stopped");
+    check(stopped >= 500, "only " + std::to_string(stopped) + " calls stopped");
+    backend.limit = 5;
+    Value w;
+    const auto endless = seqtext::read("int(x,0,100,sin(x^4))");
+    check(!backend.evaluate(endless.get(), w) && w.why == Why::TooMuchWork, "stopped by the clock");
+    check(everything() == before, "the clock changes what follows");
 
     // Three calls are stopped at most; a new definition starts again.
     Engine e(backend);

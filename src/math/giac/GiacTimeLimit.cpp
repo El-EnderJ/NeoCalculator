@@ -1,80 +1,76 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "GiacTimeLimit.h"
 
+#include <cstdlib>
+#include <exception>
+#include <new>
+
 #if defined(ARDUINO)
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
-#elif !defined(__EMSCRIPTEN__)
-#include <condition_variable>
-#include <mutex>
+#include <freertos/task.h>
+#else
+#include <chrono>
 #include <thread>
 #endif
 
-namespace giac {
-extern volatile bool ctrl_c, interrupted;                  // global.h, without the rest of Giac
-}
-
 namespace numos {
 
-namespace {
-volatile bool g_expired = false;
-#if defined(ARDUINO)
-portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
-volatile bool g_running = false;
-esp_timer_handle_t g_timer = nullptr;
+volatile bool GiacTimeLimit::_armed = false;
 
-void fire(void*) {
-    portENTER_CRITICAL(&g_lock);
-    if (g_running) g_expired = giac::ctrl_c = true;
-    portEXIT_CRITICAL(&g_lock);
-}
-#elif !defined(__EMSCRIPTEN__)
-std::mutex g_mutex;
-std::condition_variable g_wake;
-bool g_running = false;
-std::thread g_thread;
+namespace {
+#if defined(ARDUINO)
+using Owner = TaskHandle_t;
+Owner self() { return xTaskGetCurrentTaskHandle(); }
+int64_t microseconds() { return esp_timer_get_time(); }
+#else
+using Owner = std::thread::id;
+Owner self() { return std::this_thread::get_id(); }
+int64_t microseconds() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 #endif
+Owner g_owner;
+int64_t g_deadline = 0;                              // 0: only the count
+uint32_t g_left = 0, g_count = 0;                    // allocations until it expires; seen
+bool g_expired = false;
 }  // namespace
 
-GiacTimeLimit::GiacTimeLimit(uint32_t milliseconds) {
+GiacTimeLimit::GiacTimeLimit(uint32_t milliseconds) : GiacTimeLimit(milliseconds, 0) {}
+
+GiacTimeLimit::GiacTimeLimit(uint32_t milliseconds, uint32_t allocations) {
+    g_owner = self();
+    g_deadline = allocations ? 0 : microseconds() + static_cast<int64_t>(milliseconds) * 1000;
+    g_left = allocations;
+    g_count = 0;
     g_expired = false;
-#if defined(ARDUINO)
-    g_running = true;
-    if (!g_timer) {
-        esp_timer_create_args_t args = {};
-        args.callback = fire;
-        args.name = "giac-limit";
-        esp_timer_create(&args, &g_timer);
-    }
-    if (g_timer) esp_timer_start_once(g_timer, static_cast<uint64_t>(milliseconds) * 1000);
-#elif !defined(__EMSCRIPTEN__)
-    g_running = true;
-    g_thread = std::thread([milliseconds] {
-        std::unique_lock<std::mutex> lock(g_mutex);
-        if (!g_wake.wait_for(lock, std::chrono::milliseconds(milliseconds), [] { return !g_running; })) g_expired = giac::ctrl_c = true;
-    });
-#else
-    (void)milliseconds;                                    // one thread: nobody could set the flag
-#endif
+    _armed = true;
 }
 
-GiacTimeLimit::~GiacTimeLimit() {
-#if defined(ARDUINO)
-    if (g_timer) esp_timer_stop(g_timer);
-    portENTER_CRITICAL(&g_lock);
-    g_running = false;
-    portEXIT_CRITICAL(&g_lock);
-#elif !defined(__EMSCRIPTEN__)
-    {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        g_running = false;
-    }
-    g_wake.notify_all();
-    g_thread.join();
-#endif
-    giac::ctrl_c = giac::interrupted = false;
-}
+GiacTimeLimit::~GiacTimeLimit() { _armed = false; }
 
 bool GiacTimeLimit::expired() const { return g_expired; }
 
+void GiacTimeLimit::look() {
+    if (self() != g_owner) return;
+    if (!g_expired) {
+        ++g_count;
+        g_expired = g_deadline ? (g_count & 31) == 0 && microseconds() > g_deadline : g_count > g_left;
+    }
+    // A destructor that allocates while the exception goes up must not throw another.
+    if (g_expired && std::uncaught_exceptions() == 0) throw Expired();
+}
+
 }  // namespace numos
+
+// The calculator has its own operator new, in PSRAM (GiacAlloc.cpp).
+#if !defined(ARDUINO)
+void* operator new(std::size_t size) {
+    numos::GiacTimeLimit::check();
+    if (void* p = std::malloc(size ? size : 1)) return p;
+    throw std::bad_alloc();
+}
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
+#endif

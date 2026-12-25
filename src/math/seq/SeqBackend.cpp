@@ -36,15 +36,15 @@ bool CalculationBackend::variable(char name, Value& out) {
 bool CalculationBackend::evaluate(const vpam::MathNode* root, Value& out) {
     ++calls;
     CalculationEvaluation r;
-    bool late;
+    bool late = false;
     {
         const GiacTimeLimit time(limit);
-        r = CalculationEngine::instance().evaluate(root);
+        try { r = CalculationEngine::instance().evaluate(root); } catch (const GiacTimeLimit::Expired&) {}
         late = time.expired();
     }
     if (late) {
-        // WHY: Giac leaves a stopped integral with its complex mode still on.
-        // Grapher compiles its handles again after a reset.
+        // WHY: Giac does not restore its modes (complex, approximate) when an
+        // exception leaves it. Grapher compiles its handles again after a reset.
         GiacEngine::instance().reset();
         out = Value::undefined(Why::TooMuchWork);
         return false;

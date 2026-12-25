@@ -202,6 +202,19 @@ void testRepeatRecoveryAndWrap() {
                       rows[key.electricalRow],
                       pressTime + 5000U);
     CHECK(drain(scanner, KeyAction::REPEAT) == 1); // no catch-up burst
+    // Scans from inside a long calculation: nobody reads the queue, so a held
+    // key does not repeat, and a press or a release is still recorded.
+    for (uint32_t t = 6000; t < 12000; t += 5)
+        scanner.ingestRow(key.electricalRow, rows[key.electricalRow],
+                          pressTime + t, false);
+    CHECK(scanner.queuedEventCount() == 0);
+    for (uint32_t t = 0; t < 8; ++t)
+        scanner.ingestRow(key.electricalRow, 0, pressTime + 12000 + t, false);
+    CHECK(drain(scanner, KeyAction::RELEASE) == 1);
+    for (uint32_t t = 0; t < 8; ++t)
+        scanner.ingestRow(key.electricalRow, rows[key.electricalRow],
+                          pressTime + 13000 + t, false);
+    CHECK(drain(scanner, KeyAction::PRESS) == 1);
 
     scanner.forceReleaseAll(pressTime + 5001U);
     CHECK(drain(scanner, KeyAction::RELEASE) == 1);

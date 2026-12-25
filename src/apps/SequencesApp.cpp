@@ -234,6 +234,9 @@ void SequencesApp::markChanged() {
 
 void SequencesApp::define(int seq) {
     _engine->define(seq, _w[seq].definition());
+    // The first drawing does not wait for a call whose length is not known.
+    if (_engine->callsCalculation(seq)) _slow = true;
+    else if (_slow && !_engine->callsCalculation(0) && !_engine->callsCalculation(1) && !_engine->callsCalculation(2)) _slow = false;
     _windowReady = false;
     // Its own terms, and those of every sequence that uses it.
     for (int i = 0; i < SEQS; ++i) if (i == seq || _engine->usesOthers(i)) _toVerify |= static_cast<uint8_t>(1u << i);
@@ -249,15 +252,19 @@ void SequencesApp::workCb(lv_timer_t* t) { static_cast<SequencesApp*>(lv_timer_g
 
 bool SequencesApp::compute() {
     const uint32_t start = lv_tick_get();
+    const uint32_t calls = _backend.calls;
     bool more = _engine->busy();
     for (int i = 0; i < 40 && more && lv_tick_elaps(start) < SLICE_MS; ++i) more = _engine->run(SLICE_UNITS);
-    _slow = lv_tick_elaps(start) > SLOW_MS;
+    if (lv_tick_elaps(start) > SLOW_MS) _slow = true;
+    else if (_backend.calls != calls) _slow = false;
     return more;
 }
 
 void SequencesApp::work() {
     if (!_screen || !_engine) return;
     if (_engine->busy()) {
+        // The screen says that it is computing before a long call begins.
+        if (_slow && !_drawn && lv_tick_elaps(_lastDraw) < REDRAW_MS) return;
         if (compute() && !_slow && lv_tick_elaps(_lastDraw) < REDRAW_MS) return;
         refresh(!_slow);
         return;
@@ -351,6 +358,7 @@ void SequencesApp::refresh(bool computing) {
         prepare();
     }
     _lastDraw = lv_tick_get();
+    _drawn = false;
     if (_engine->busy() || _toVerify || (_view == View::GRAPH && _set.plot == 1 && _curveDone < static_cast<int>(_curve.size()))) lv_timer_resume(_workTimer);
     lv_obj_invalidate(_panel);
     lv_obj_invalidate(_footer);
@@ -365,6 +373,7 @@ std::string SequencesApp::hint() const {
         case Panel::STORE: return tr(S_F_STORE);
         default: break;
     }
+    if (waiting()) return tr(S_F_WAITING);
     if (_tabs) return tr(S_F_TABS);
     switch (_view) {
         case View::DEFINE: return tr(_w[_seq].empty() ? S_F_DEFINE_EMPTY : S_F_DEFINE);
@@ -784,6 +793,7 @@ bool SequencesApp::debugCheck(const std::string& query, std::string& detail) {
         const bool sum = what == "sum";
         return value(settle([&](Value& v) { return sum ? _engine->sum(seq, n, v) : _engine->term(seq, n, v); }));
     }
+    if (what == "busy") { detail = _engine->busy() ? "busy" : "idle"; return _engine->busy(); }
     if (what == "idle") { detail = _engine->busy() ? "busy" : "idle"; return !_engine->busy(); }
     if (what == "memory") { size_t most = 0; in >> most; detail = std::to_string(_engine->memory()); return _engine->memory() <= most; }
 #ifdef NATIVE_SIM

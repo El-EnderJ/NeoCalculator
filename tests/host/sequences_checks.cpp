@@ -177,6 +177,7 @@ int main() {
             Definition d; d.rule[0] = rule; d.first = c.first;
             e.define(0, d);
             check(e.quick(0, c.first) == c.quick, c.rule);
+            check(e.callsCalculation(0) == (std::string(c.rule).find("int(") == 0), c.rule);
         }
         Engine e(none);
         const auto rule = t("binomial(n-1,n-1)");

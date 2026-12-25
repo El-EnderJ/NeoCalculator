@@ -176,15 +176,17 @@ void SequencesApp::drawPanel(lv_event_t* e) {
 void SequencesApp::drawFooter(lv_event_t* e) {
     lv_layer_t* layer = lv_event_get_layer(e);
     if (!layer || !_footer) return;
+    _drawn = true;
     lv_area_t a;
     lv_obj_get_coords(_footer, &a);
     // Not through put(): the footer is outside the panel the audit measures.
     const std::string s = _notice.empty() ? hint() : _notice;
+    const uint32_t color = _notice.empty() && !(waiting() && !_confirm && _over == Panel::NONE) ? MUTED : ACCENT_DARK;
     int x = a.x1;
     for (const Piece& p : pieces(s)) {
         const lv_font_t* f = fontOf(p, 10);
         const int w = sui::textWidth(p.text.c_str(), f), y = a.y1 + (p.mode == LOW ? 5 : p.mode == HIGH ? -2 : 0);
-        sui::drawText(layer, p.text.c_str(), f, _notice.empty() ? MUTED : ACCENT_DARK, LV_TEXT_ALIGN_LEFT, x, y, x + w + 3, y + lv_font_get_line_height(f));
+        sui::drawText(layer, p.text.c_str(), f, color, LV_TEXT_ALIGN_LEFT, x, y, x + w + 3, y + lv_font_get_line_height(f));
         x += w + (p.mode ? 1 : 0);
     }
 }

@@ -101,6 +101,8 @@ public:
     // Whether Calculation can compute this term at once: a call to it cannot be
     // interrupted, so only short terms with small numbers are worth a comparison.
     bool quick(int seq, int32_t n);
+    // Whether its terms need Calculation: each call holds the processor until it ends.
+    bool callsCalculation(int seq);
     // Evaluates one term again through Calculation; the caller compares.
     bool throughCalculation(int seq, int32_t n, Value& out);
     void preferCalculation(int seq);                 // from now on
@@ -197,7 +199,8 @@ private:
     uint32_t _clock = 0;
     uint64_t _spent = 0;
     int64_t _budget = 0;
-    bool _light = false;                             // inside quick(): nothing large so far
+    bool _quick = false;                             // inside quick(): Calculation is not called
+    bool _light = false, _asked = false;             // and there: nothing large so far; it had to be called
     Value _rangeValue;
     Request _range{Job::Range, -1, 0, 0};
 };

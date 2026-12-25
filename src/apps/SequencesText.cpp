@@ -42,6 +42,7 @@ constexpr Pair TEXT[] = {
     {"← →  change it   ↑ ↓  step size   EXE  keep   BACK  undo", "← →  cambiarlo   ↑ ↓  salto   EXE  dejarlo   BACK  deshacer"},
     {"TOOLS  other graphs     BACK  define", "TOOLS  otras gráficas     BACK  definir"},
     {"↑ ↓  sequence     TOOLS  other graphs     BACK  define", "↑ ↓  sucesión     TOOLS  otras gráficas     BACK  definir"},
+    {"computing…    the keys answer after each term", "calculando…    las teclas responden tras cada término"},
     // Define
     {"Write %s", "Escribir %s"},
     {"from n = %d", "desde n = %d"},

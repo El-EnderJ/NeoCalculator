@@ -37,6 +37,10 @@ public:
     // at the scanner output, so it is dispatched exactly like a pressed key.
     bool injectPhysical(uint8_t row, uint8_t column, KeyAction action);
 
+    // One full scan from inside a long calculation, when it is due. A press is
+    // debounced and queued as usual; the loop dispatches it afterwards.
+    void scanWhileBusy();
+
     const numos::input::ProductionKeyState& diagnosticState(
         uint8_t row, uint8_t column) const;
     uint16_t diagnosticActiveColumns(uint8_t row) const;
@@ -54,6 +58,7 @@ private:
     numos::input::ProductionKeypadScanner _productionScanner;
     ScanPhase _scanPhase = ScanPhase::WaitingToSelect;
     uint8_t _currentRow = 0;
+    bool _busyScan = false;
     uint32_t _scanStartedUs = 0;
     uint32_t _phaseStartedUs = 0;
     uint32_t _nextSelectUs = 0;

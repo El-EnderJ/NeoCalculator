@@ -262,6 +262,25 @@ def _(f):
     f.keys('ac shift+~ 0 right n right n square right right n').check('usable u yes', 'term u 3 8/3', 'term u 4 9').shot('integral-whole').keys('exe').check('view define').keys('exe').check('field rule0').keys('back').check('view define').shot('card')
 
 
+# Terms that need Calculation: the screen says that it is computing before the
+# first of them, and BACK does not wait for the rest.
+def waiting(f, footer):
+    f.keys('exe down down shift+~ 0 right n right sin n square right right right').do('key x', 'assert_sequences footer ' + footer, 'screenshot %s-first.ppm' % f.name)
+    f.shots += 1
+    f.check('usable u yes').do('wait 200').check('idle', 'term u 0 0').shot('done').keys('exe').check('view define').keys('shift+2').do('wait 100').check('idle').keys('5 0')
+    f.do('key exe', 'key back', 'assert_sequences view define')
+
+
+@flow('waiting')
+def _(f): waiting(f, 'computing…____the_keys_answer_after_each_term')
+
+
+@flow('waiting-spanish', start=False)
+def _(f):
+    f.do('set_locale es-ES', 'open_app Sequences', 'wait 60')
+    waiting(f, 'calculando…____las_teclas_responden_tras_cada_término')
+
+
 @flow('memory-file', start=True)
 def _(f):
     f.start(4).keys('down').start(3).keys('format shift+2 toolbox exe back 7 exe').check('n 7').shot('before').do('key home', 'wait 60', 'open_app Sequences', 'wait 60')

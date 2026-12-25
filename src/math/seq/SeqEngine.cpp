@@ -660,7 +660,7 @@ Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
                 break;
             }
             case Op::Engine: {
-                if (_light) return stop(Value::undefined(Why::Engine));
+                if (_quick) { _asked = true; return stop(Value::undefined(Why::Engine)); }
                 Value v = runEngine(_s[t.seq], p, st.data() + (st.size() - i.a), n);
                 st.resize(st.size() - i.a);
                 st.push_back(std::move(v));
@@ -712,13 +712,20 @@ bool Engine::quick(int seq, int32_t n) {
     Value v;
     const int64_t kept = _budget;
     _budget = 1000;
-    _light = true;
+    _quick = _light = true;
+    _asked = false;
     const Step r = evaluate(t, n - order(type(seq)), v);
     _budget = kept;
     if (r == Step::Wait) cancel();
     const bool light = _light;
-    _light = false;
+    _quick = _light = false;
     return r == Step::Done && v.defined() && light;
+}
+
+bool Engine::callsCalculation(int seq) {
+    if (!usable(seq)) return false;
+    quick(seq, first(seq) + order(type(seq)));
+    return _asked;
 }
 
 bool Engine::throughCalculation(int seq, int32_t n, Value& out) {

@@ -25,6 +25,10 @@ public:
     GiacTimeLimit& operator=(const GiacTimeLimit&) = delete;
     bool expired() const;
 
+    // Called every few milliseconds inside a limited call, by the task that owns
+    // it: the calculator reads its keys there. Must not allocate or throw.
+    static void (*whileRunning)();
+
     static void check() { if (_armed) look(); }      // from operator new
 
 private:

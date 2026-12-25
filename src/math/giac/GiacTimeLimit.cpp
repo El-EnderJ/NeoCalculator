@@ -17,6 +17,7 @@
 namespace numos {
 
 volatile bool GiacTimeLimit::_armed = false;
+void (*GiacTimeLimit::whileRunning)() = nullptr;
 
 namespace {
 #if defined(ARDUINO)
@@ -32,6 +33,8 @@ Owner g_owner;
 int64_t g_deadline = 0;                              // 0: only the count
 uint32_t g_left = 0, g_count = 0;                    // allocations until it expires; seen
 bool g_expired = false;
+constexpr int64_t SERVICE_US = 2000;
+int64_t g_nextService = 0;
 }  // namespace
 
 GiacTimeLimit::GiacTimeLimit(uint32_t milliseconds) : GiacTimeLimit(milliseconds, 0) {}
@@ -53,7 +56,12 @@ void GiacTimeLimit::look() {
     if (self() != g_owner) return;
     if (!g_expired) {
         ++g_count;
-        g_expired = g_deadline ? (g_count & 31) == 0 && microseconds() > g_deadline : g_count > g_left;
+        if (!g_deadline) g_expired = g_count > g_left;
+        else if ((g_count & 31) == 0) {
+            const int64_t now = microseconds();
+            if (whileRunning && now >= g_nextService) { whileRunning(); g_nextService = now + SERVICE_US; }
+            g_expired = now > g_deadline;
+        }
     }
     // A destructor that allocates while the exception goes up must not throw another.
     if (g_expired && std::uncaught_exceptions() == 0) throw Expired();

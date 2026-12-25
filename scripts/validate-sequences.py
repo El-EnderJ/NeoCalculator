@@ -216,7 +216,7 @@ case('sums', 'outside the sequence', seq('u', 'explicit', 2, 'n'), [('range u 0 
 # ── undefined terms ─────────────────────────────────────────────────────────
 case('undefined', '1/(n-2)', seq('u', 'explicit', 0, '1/(n-2)'), [('term u 1', Q(-1)), ('term u 2', 'div0'), ('term u 3', Q(1))])
 case('undefined', 'combinations and permutations of a negative total', seq('u', 'explicit', 0, 'binomial(n-1,n-1)') + seq('v', 'explicit', 0, 'perm(n-1,2)') + seq('w', 'explicit', 0, 'binomial(n,-1)'),
-     [('term u 0', 'domain'), ('term u 1', Q(1)), ('term u 9', Q(1)), ('term v 0', 'domain'), ('term v 5', Q(12)), ('term w 3', Q(0))])
+     [('term u 0', 'domain'), ('term u 1', Q(1)), ('term u 9', Q(1)), ('term v 0', 'domain'), ('term v 5', Q(12)), ('term w 3', 'domain')])
 case('undefined', 'sqrt(3-n)', seq('u', 'explicit', 0, 'sqrt(3-n)'), [('term u 2', Q(1)), ('term u 3', Q(0)), ('term u 4', 'notreal')])
 case('undefined', 'complex on, real result', ['complex'] + seq('u', 'explicit', 0, 'sqrt(-n)^2'), [('term u 0', Q(0)), ('term u 4', Q(-4))])
 case('undefined', 'complex on, complex result', ['complex'] + seq('u', 'explicit', 0, 'sqrt(-n)'), [('term u 4', 'notreal')])

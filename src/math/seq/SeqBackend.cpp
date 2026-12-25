@@ -50,7 +50,11 @@ bool CalculationBackend::evaluate(const vpam::MathNode* root, Value& out) {
         return false;
     }
     if (!r.ok()) {
-        out = Value::undefined(r.status == MathEngineStatus::Undefined ? Why::Domain : Why::Engine);
+        // The reasons of GiacIntegers (docs/CALC_INTEGERS_01.md).
+        const std::string& d = r.diagnostic;
+        out = Value::undefined(d == "integer: too large" || d == "integer: large numbers" ? Why::TooLarge
+                               : d == "integer: integers only" ? Why::NotInteger
+                               : d == "integer: negative argument" || r.status == MathEngineStatus::Undefined ? Why::Domain : Why::Engine);
         return false;
     }
     Rational q;

@@ -674,8 +674,10 @@ Value call(Fn f, const Value& a, const Value& b) {
             if (a.r.isZero() || b.r.isZero()) return Value::exact(0);
             return tryExact([&](Rational& r) {
                 Rational g;
-                return Rational::gcd(a.r, b.r, g) && Rational::div(a.r, g, r) && Rational::mul(r, b.r, r);   // with the sign of a·b, as in Calculation
-            }, [&] { return x * y; });
+                if (!Rational::gcd(a.r, b.r, g) || !Rational::div(a.r, g, r) || !Rational::mul(r, b.r, r)) return false;
+                if (r.sign() < 0) r.negate();
+                return true;
+            }, [&] { return std::fabs(x * y); });
         }
         case Fn::Remainder: {                                        // 0 ≤ r < |b|, as Giac's irem
             if (b.r.isZero()) return Value::undefined(Why::DivZero);
@@ -685,9 +687,7 @@ Value call(Fn f, const Value& a, const Value& b) {
             return Value::exact(q);
         }
         case Fn::Binomial: case Fn::Perm: {
-            // WHY: with a negative number this Giac never comes back, or gives 2^32 − 1.
-            if (a.r.sign() < 0 || (f == Fn::Perm && b.r.sign() < 0)) return Value::undefined(Why::Domain);
-            if (b.r.sign() < 0) return Value::exact(0);
+            if (a.r.sign() < 0 || b.r.sign() < 0) return Value::undefined(Why::Domain);   // as in Calculation
             if (!small) return Value::undefined(Why::AskEngine);
             if (k > n) return Value::exact(0);
             const int64_t times = f == Fn::Binomial ? std::min(k, n - k) : k;

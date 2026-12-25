@@ -56,8 +56,15 @@ for e in rows:
     for i,v in enumerate(e['fixture']):
         if i:body+=keys('RIGHT')
         body+=fill(v)
-    body+='assert_calc_input dump\nassert_calc_input complete\nassert_calc_input structure\n'+shot(f'insert-{e["id"]}-{e["variant"]}')+keys('ENTER')+'assert_calc_status ok\n'
-    if re.fullmatch(r'-?\d+(\.\d+)?',e['expected']):body+=f'assert_calc_input near {e["expected"]} 1e-10\n'
+    # A measurement is not text for Giac: the quantity engine reads its two slots,
+    # so its value AND its uncertainty are checked after EXE instead of the text.
+    measured=e['recipe']=='Measurement'
+    if measured:
+        value,uncertainty=e['fixture']
+        run(f'catalog-{e["id"]}-{e["variant"]}-empty-slot',pick(e)+fill(value)+keys('ENTER')+'assert_calc_status parse_error\nassert_calc_input quantity none\n')
+    body+='assert_calc_input dump\n'+('' if measured else 'assert_calc_input complete\n')+'assert_calc_input structure\n'+shot(f'insert-{e["id"]}-{e["variant"]}')+keys('ENTER')+'assert_calc_status ok\n'
+    if measured:body+=f'assert_calc_input quantity canonical {e["expected"]}\nassert_calc_input uncertainty standard {uncertainty} 1e-12\nassert_calc_input uncertainty count 1\n'
+    elif re.fullmatch(r'-?\d+(\.\d+)?',e['expected']):body+=f'assert_calc_input near {e["expected"]} 1e-10\n'
     elif e['expected']=='1/2':body+='assert_calc_input near 0.5 1e-10\n'
     elif e['expected']=='exp(1)':body+='assert_calc_input near 2.718281828459045 1e-10\n'
     else:body+='assert_calc_exact '+e['expected']+'\n'

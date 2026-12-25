@@ -255,9 +255,17 @@ bool SequencesApp::compute() {
     const uint32_t calls = _backend.calls;
     bool more = _engine->busy();
     for (int i = 0; i < 40 && more && lv_tick_elaps(start) < SLICE_MS; ++i) more = _engine->run(SLICE_UNITS);
+    if (haltIfStopped()) return false;
     if (lv_tick_elaps(start) > SLOW_MS) _slow = true;
     else if (_backend.calls != calls) _slow = false;
     return more;
+}
+
+bool SequencesApp::haltIfStopped() {
+    if (!_engine->takeStopped()) return false;
+    _halted = true;
+    _notice = tr(S_STOPPED);
+    return true;
 }
 
 void SequencesApp::work() {
@@ -270,7 +278,7 @@ void SequencesApp::work() {
         return;
     }
     if (_view == View::GRAPH && _set.plot == 1 && _curveDone < static_cast<int>(_curve.size())) { refresh(); return; }
-    if (_toVerify) { verify(); return; }
+    if (_toVerify) { verify(); if (haltIfStopped()) refresh(false); return; }
     lv_timer_pause(_workTimer);
 }
 
@@ -353,13 +361,15 @@ void SequencesApp::prepare() {
 void SequencesApp::refresh(bool computing) {
     if (!_screen) return;
     prepare();
-    if (computing && !_slow && _engine->busy()) {
+    haltIfStopped();
+    if (computing && !_slow && !_halted && _engine->busy()) {
         compute();
         prepare();
     }
     _lastDraw = lv_tick_get();
     _drawn = false;
-    if (_engine->busy() || _toVerify || (_view == View::GRAPH && _set.plot == 1 && _curveDone < static_cast<int>(_curve.size()))) lv_timer_resume(_workTimer);
+    if (_halted) lv_timer_pause(_workTimer);
+    else if (_engine->busy() || _toVerify || (_view == View::GRAPH && _set.plot == 1 && _curveDone < static_cast<int>(_curve.size()))) lv_timer_resume(_workTimer);
     lv_obj_invalidate(_panel);
     lv_obj_invalidate(_footer);
 }
@@ -420,7 +430,12 @@ std::string SequencesApp::hint() const {
 void SequencesApp::handleKey(const KeyEvent& ev) {
     if (!_screen || (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT)) return;
     if (ui::toolbox::handle(ev)) return;
+    // The AC that stopped the work also arrives here: it does not start it again.
+    if (_halted && ev.code == KeyCode::AC && _view != View::EDIT && !_typing) return;
+    const bool resumed = _halted;
+    _halted = false;
     if (!_notice.empty()) { _notice.clear(); lv_obj_invalidate(_footer); }
+    if (resumed) refresh(false);
     if (ev.action == KeyAction::REPEAT) {
         switch (ev.code) {
             case KeyCode::UP: case KeyCode::DOWN: case KeyCode::LEFT: case KeyCode::RIGHT: case KeyCode::DEL: break;
@@ -462,6 +477,7 @@ bool SequencesApp::navigateBack() {
     if (!_screen) return false;
     if (ui::toolbox::back()) return true;
     _notice.clear();
+    _halted = false;
     if (_confirm) { _confirm = false; refresh(); return true; }
     if (_over != Panel::NONE) { closePanel(); return true; }
     if (_typing && _view != View::EDIT) { _typing = _typingStep = false; refresh(); return true; }

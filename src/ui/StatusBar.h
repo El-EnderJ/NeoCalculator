@@ -88,6 +88,9 @@ public:
     static void refreshActiveModifier();
     // Allocation-free emergency notice; caller supplies static-lifetime text.
     static void showActiveNotice(const char* text);
+    // The same for a moment: then the title that was there comes back, unless
+    // the application wrote another one or closed.
+    static void showPassingNotice(const char* text);
     /**
      * Freeze the clock at minutesOfDay (0..1439) instead of reading the wall
      * clock; a negative value restores the live clock (the default). Only the

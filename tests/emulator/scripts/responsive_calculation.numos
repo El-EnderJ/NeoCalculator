@@ -1,0 +1,70 @@
+# RESPONSIVE-CORE-01 — keys pressed while Calculation is calculating.
+# AC stops it (the expression and Ans stay), the other keys arrive afterwards
+# in the order of the presses, and the EXE pressed again is ignored.
+wait 200
+open_app calculation
+wait 30
+key 6
+key *
+key 7
+key exe
+wait 20
+assert_calc_exact 42
+key ac
+# sum of 1/(x^2+x+1), x from 1 to 90: exact fractions, slow enough
+key shift
+key +
+key 1
+key right
+key 9
+key 0
+key right
+key frac
+key 1
+key down
+key x
+key square
+key right
+key +
+key x
+key +
+key 1
+while_busy ac
+key exe
+wait 20
+screenshot out/responsive_calculation_stopped.ppm
+key ac
+wait 5
+key ans
+key +
+key 1
+key exe
+wait 20
+assert_calc_exact 43
+# The same sum to its end, with keys in the meantime.
+key ac
+key shift
+key +
+key 1
+key right
+key 9
+key 0
+key right
+key frac
+key 1
+key down
+key x
+key square
+key right
+key +
+key x
+key +
+key 1
+while_busy exe exe exe ac
+key exe
+wait 20
+while_busy exe exe * 0 + 5 exe
+key exe
+wait 60
+assert_calc_exact 5
+log "responsive_calculation: done"

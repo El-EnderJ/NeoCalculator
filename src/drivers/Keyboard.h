@@ -11,6 +11,8 @@
 
 #if NUMOS_BOARD_PROD_WROOM1U_N16R8
 #include "../input/ProductionKeypadScanner.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #endif
 
 class Keyboard {
@@ -23,9 +25,9 @@ public:
 
     void setEnabled(bool enabled);
     void forceReleaseAll();
+    void stopRepeats();              // the screen changed; later keys stay in the queue
     bool initialized() const;
     bool enabled() const;
-    bool rowSelected() const;
     uint32_t overflowCount() const;
 
     static constexpr int ROWS = 5;
@@ -37,33 +39,28 @@ public:
     // at the scanner output, so it is dispatched exactly like a pressed key.
     bool injectPhysical(uint8_t row, uint8_t column, KeyAction action);
 
-    // One full scan from inside a long calculation, when it is due. A press is
-    // debounced and queued as usual; the loop dispatches it afterwards.
-    void scanWhileBusy();
+    uint32_t taskStackFree() const;  // bytes never used, for the memory probes
 
-    const numos::input::ProductionKeyState& diagnosticState(
+    numos::input::ProductionKeyState diagnosticState(
         uint8_t row, uint8_t column) const;
     uint16_t diagnosticActiveColumns(uint8_t row) const;
 
 private:
-    enum class ScanPhase : uint8_t {
-        WaitingToSelect,
-        Settling,
-    };
-
+    // The matrix is read by its own task on core 0, where nothing of NumOS
+    // calculates or draws (the Arduino loop is on core 1). Only that task
+    // touches the row and column pins; the scanner, with its queue, is shared
+    // under _lock for a few microseconds at a time.
+    static void taskMain(void* self);
+    void scan();
     void driveAllRowsInactive();
-    void selectCurrentRow();
+    void selectRow(uint8_t row);
     uint16_t sampleColumns() const;
 
     numos::input::ProductionKeypadScanner _productionScanner;
-    ScanPhase _scanPhase = ScanPhase::WaitingToSelect;
-    uint8_t _currentRow = 0;
-    bool _busyScan = false;
-    uint32_t _scanStartedUs = 0;
-    uint32_t _phaseStartedUs = 0;
-    uint32_t _nextSelectUs = 0;
-    bool _initialized = false;
-    bool _enabled = false;
+    mutable portMUX_TYPE _lock = portMUX_INITIALIZER_UNLOCKED;
+    TaskHandle_t _task = nullptr;
+    volatile bool _initialized = false;
+    volatile bool _enabled = false;
 #else
 private:
     const int _rowPins[ROWS] = {1, 2, 41, 42, 40};

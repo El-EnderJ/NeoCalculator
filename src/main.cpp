@@ -59,7 +59,7 @@ uint8_t setting_brightness = 96;
 #endif
 
 #include "BuildInfo.h"
-#include "math/giac/GiacTimeLimit.h"
+#include "ui/BusyNotice.h"
 
 #if NUMOS_PRODUCTION_DEMO_PROFILE
 #include "demo/DemoBootHealth.h"
@@ -279,6 +279,7 @@ void setup() {
 
     // -- 5. Display LVGL --
     g_display.initLvgl(lvBuf1, lvBuf2, BUF_BYTES);
+    ui::busynotice::install(DisplayDriver::lvglFlushCb);
 
 #if NUMOS_BOARD_PROD_WROOM1U_N16R8 && \
     defined(NUMOS_PRODUCTION_BRINGUP_DISPLAY_AUTORUN)
@@ -339,8 +340,6 @@ void setup() {
     // Deliberate GPIO ownership point. Safe startup leaves every matrix pin
     // untouched until the complete generated mapping is compiled.
     g_keypad.begin();
-    // A key pressed and released during one long term of a sequence is not lost.
-    numos::GiacTimeLimit::whileRunning = [] { g_keypad.scanWhileBusy(); };
 #endif
 
     // -- 7b. Splash teardown (MT-03) --
@@ -409,17 +408,8 @@ void setup() {
 static unsigned long _lastHeartbeat = 0;
 
 void loop() {
-#if NUMOS_BOARD_PROD_WROOM1U_N16R8
-    // WHY: the production scanner is serviced before any potentially long
-    // LVGL, serial, or CAS work. A row-select phase yields immediately, and
-    // the next loop iteration samples and restores that row before other
-    // subsystems run. Giac stalls therefore pause scanning with every row
-    // inactive instead of stretching an active-low phase.
-    g_keypad.update();
-    if (g_keypad.rowSelected()) {
-        return;
-    }
-#endif
+    // The keypad is not read here: it has its own task (Keyboard.cpp), so that a
+    // calculation or a slow screen does not lose a key.
 
 #if NUMOS_BOARD_PROD_WROOM1U_N16R8 && defined(NUMOS_PRODUCTION_BRINGUP)
     // O(1), non-blocking readiness check. If CDC was absent during setup(),

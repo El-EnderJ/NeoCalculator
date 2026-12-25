@@ -1,4 +1,6 @@
 #include "ui/Toolbox.h"
+#include "ui/BusyNotice.h"
+#include "math/EngineMessages.h"
 /*
  * NeoCalculator - NumOS
  * Copyright (C) 2026 Juan Ramon
@@ -840,7 +842,8 @@ void CalculationApp::evaluateExpression() {
     if(!_rootRow)return;
     numos::HwUxProbe hwux("calculation","evaluate");
     auto& engine=numos::CalculationEngine::instance();
-    auto ev=engine.evaluate(_rootRow);
+    numos::CalculationEvaluation ev;
+    if(!ui::busynotice::calculate([&]{ev=engine.evaluate(_rootRow);}))return;   // Ans and the history stay
 #if defined(NATIVE_SIM) && !defined(__EMSCRIPTEN__)
     if(std::getenv("NUMOS_CALC_INPUT_TRACE"))std::printf("[CALC-EVAL] serialized=%s diagnostic=%s status=%d\n",ev.serialized.c_str(),ev.diagnostic.c_str(),int(ev.status));
 #endif
@@ -865,16 +868,9 @@ void CalculationApp::evaluateExpression() {
         } else {
             const char* text=ev.status==numos::MathEngineStatus::ParseError?"Syntax ERROR":
                 ev.status==numos::MathEngineStatus::Unsupported?(spanish?"Limite de expresion":"Expression limit"):"Math ERROR";
-            // Causes that can be told: the integer functions and large numbers
-            // (GiacIntegers.cpp), and the divisor of a remainder.
-            static constexpr const char* causes[][3]={
-                {"integer: too large","Result too large","Resultado demasiado grande"},
-                {"integer: too small","Result too small","Resultado demasiado pequeño"},
-                {"integer: large numbers","Numbers too large","Números demasiado grandes"},
-                {"integer: negative argument","Not defined for negative numbers","No definido para números negativos"},
-                {"integer: integers only","Integers only","Solo números enteros"}};
-            if(ev.status==numos::MathEngineStatus::EvaluationError)for(const auto& cause:causes)
-                if(ev.diagnostic.find(cause[0])!=std::string::npos)text=cause[spanish?2:1];
+            // Causes that can be told, and the divisor of a remainder.
+            if(ev.status==numos::MathEngineStatus::EvaluationError || ev.status==numos::MathEngineStatus::Undefined)
+                if(const char* cause=numos::engineMessage(ev.diagnostic,spanish))text=cause;
             if(ev.status==numos::MathEngineStatus::EvaluationError && ev.diagnostic.find("Division by 0")!=std::string::npos)
                 text=numos::quantity::errorMessage(numos::quantity::Error::DivisionByZero,spanish);
             if(ev.quantityError!=numos::quantity::Error::None)text=numos::quantity::errorMessage(ev.quantityError,spanish);
@@ -1953,14 +1949,22 @@ void CalculationApp::selectFormat(numos::CalculationFormat format) {
     if(format==numos::CalculationFormat::OutputUnit){openFormatMenu(false,true);return;}
     if (format == numos::CalculationFormat::Fixed) { openFormatMenu(true); return; }
     if(_quantity){publishQuantityFormat(format,0,_fixedPlaces);return;}
+    const auto shownMode = _resultMode, shownUnit = _phaseUnit;
     if (complexResult() && (format == numos::CalculationFormat::Radians ||
         format == numos::CalculationFormat::Degrees || format == numos::CalculationFormat::Gradians)) {
         _phaseUnit = format;
         _resultMode = numos::CalculationFormat::Polar;
     } else _resultMode = format;
+    // Prime factors, polar form and angles ask Giac. Stopped: the result keeps the form it had.
+    vpam::NodePtr view;
+    if (!ui::busynotice::calculate([&] { view = formattedResult(); })) {
+        _resultMode = shownMode; _phaseUnit = shownUnit;
+        return;
+    }
+    if (!view) _resultMode = numos::CalculationFormat::Standard;
     _engineeringShift = 0;
     _showDecimal = format == numos::CalculationFormat::Decimal;
-    showResult();
+    showResult(std::move(view));
 }
 
 void CalculationApp::engineeringFormat(int direction) {

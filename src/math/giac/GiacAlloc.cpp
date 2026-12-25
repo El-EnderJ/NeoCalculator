@@ -23,7 +23,7 @@
 
 #if defined(NUMOS_USE_GIAC) && defined(ARDUINO) && defined(BOARD_HAS_PSRAM)
 #include <esp_heap_caps.h>
-#include "GiacTimeLimit.h"
+#include "../LongTask.h"
 
 static void* giac_alloc_psram(std::size_t sz) {
     if (sz == 0) sz = 1;
@@ -41,7 +41,7 @@ static void* giac_alloc_psram_aligned(std::size_t alignment, std::size_t sz) {
 }
 
 void* operator new(std::size_t sz) {
-    numos::GiacTimeLimit::check();
+    numos::LongTask::check();
     void* p = giac_alloc_psram(sz);
     if (!p) throw std::bad_alloc();
     return p;
@@ -53,7 +53,7 @@ void operator delete(void* p) noexcept {
 }
 
 void* operator new[](std::size_t sz) {
-    numos::GiacTimeLimit::check();
+    numos::LongTask::check();
     void* p = giac_alloc_psram(sz);
     if (!p) throw std::bad_alloc();
     return p;
@@ -70,14 +70,14 @@ void operator delete[](void* p, std::size_t) noexcept { if (p) free(p); }
 
 // aligned allocation (C++17)
 void* operator new(std::size_t sz, std::align_val_t al) {
-    numos::GiacTimeLimit::check();
+    numos::LongTask::check();
     void* p = giac_alloc_psram_aligned(static_cast<std::size_t>(al), sz);
     if (!p) throw std::bad_alloc();
     return p;
 }
 
 void* operator new[](std::size_t sz, std::align_val_t al) {
-    numos::GiacTimeLimit::check();
+    numos::LongTask::check();
     void* p = giac_alloc_psram_aligned(static_cast<std::size_t>(al), sz);
     if (!p) throw std::bad_alloc();
     return p;

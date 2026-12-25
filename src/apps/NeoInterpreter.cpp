@@ -25,6 +25,7 @@
 #include <cmath>
 #include <limits>
 #include "NeoScientific.h"
+#include "../math/LongTask.h"
 
 #ifdef ARDUINO
 #  include <Arduino.h>
@@ -88,7 +89,8 @@ NeoValue NeoInterpreter::takeReturn() {
 // ════════════════════════════════════════════════════════════════════
 
 NeoValue NeoInterpreter::eval(NeoNode* node, NeoEnv& env) {
-    if (!node) return NeoValue::makeNull();
+    // The user stopped the program: every loop sees no value and ends.
+    if (!node || numos::LongTask::stopping()) return NeoValue::makeNull();
 
     switch (node->kind) {
         case NodeKind::Program:

@@ -447,9 +447,12 @@ bool Engine::run(uint32_t units) {
             const size_t at = _tasks.size() - 1;
             if (step(*_tasks[at]) == Step::Done) _tasks.erase(_tasks.begin() + static_cast<long>(at));
         } catch (const std::bad_alloc&) { outOfMemory(); }
+        catch (const Backend::Cancelled&) { userStopped(); }
     }
     return busy();
 }
+
+void Engine::userStopped() { cancel(); _userStopped = true; }
 
 void Engine::outOfMemory() {
     if (_tasks.empty()) return;
@@ -698,7 +701,8 @@ Value Engine::at(int seq, const Value& x, int32_t n) {
     Value v;
     const int64_t kept = _budget;
     _budget = 40000;
-    const Step r = evaluate(t, n, v);
+    Step r = Step::Wait;
+    try { r = evaluate(t, n, v); } catch (const Backend::Cancelled&) { userStopped(); }
     _budget = kept;
     if (r == Step::Wait) cancel();
     v.settle();
@@ -735,7 +739,8 @@ bool Engine::throughCalculation(int seq, int32_t n, Value& out) {
     t.viaEngine = true;
     const int64_t kept = _budget;
     _budget = 40000;
-    const Step r = evaluate(t, n - order(type(seq)), out);
+    Step r = Step::Wait;
+    try { r = evaluate(t, n - order(type(seq)), out); } catch (const Backend::Cancelled&) { userStopped(); }
     _budget = kept;
     if (r == Step::Wait) cancel();
     return r == Step::Done;

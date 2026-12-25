@@ -97,6 +97,7 @@
 #include <cctype>
 #include <string>
 #include <vector>
+#include <deque>
 #include <fstream>
 #include <sstream>
 #include <filesystem>   // FIX-01: sandbox del filesystem emulado (C++17)
@@ -122,6 +123,8 @@
 #include "../input/LvglKeypad.h"
 #include "../input/KeyboardManager.h"
 #include "../input/KeySemanticResolver.h"
+#include "../math/LongTask.h"
+#include "../ui/BusyNotice.h"
 #include "../input/PhysicalKeyRoute.h"
 #include "../input/generated/ProductionKeypadMap.generated.h"
 #include "../apps/CalculationApp.h"
@@ -1046,6 +1049,8 @@ static void dispatchKey(KeyCode kc, KeyAction action, bool isDown)
 // everything else goes through KeySemanticResolver (which owns the modifiers)
 // and the resolved code, semantic id and text reach the application.
 // ════════════════════════════════════════════════════════════════════════════
+static KeyCode g_lastPress = KeyCode::NONE;   // to know a repeated EXE (LongTask)
+
 static void dispatchPhysical(int row, int col, KeyAction action)
 {
     KeyEvent raw{};
@@ -1054,6 +1059,7 @@ static void dispatchPhysical(int row, int col, KeyAction action)
     raw.row = row;
     raw.col = col;
     if (raw.code == KeyCode::NONE) return;
+    if (action == KeyAction::PRESS) g_lastPress = raw.code;
     if (action == KeyAction::RELEASE) { ui::toolbox::handle(raw); return; }
     if (ui::toolbox::active() &&
         (raw.code == KeyCode::SHIFT || raw.code == KeyCode::ALPHA) &&
@@ -1090,6 +1096,63 @@ static void latchPhysicalModifiers(const numos::input::PhysicalKeyRoute& route)
         const auto alpha = numos::input::physicalRouteFor(KeyCode::ALPHA);
         tapPhysical(alpha.row, alpha.col);
     }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Keys while something is being calculated (LongTask). The calculator reads its
+// keypad in another task; here the calculation itself looks at the SDL events
+// every few milliseconds. In the browser nothing arrives before it ends.
+// ════════════════════════════════════════════════════════════════════════════
+struct BusyKey { int row, col; };
+static std::deque<BusyKey> g_whileBusy;    // while_busy: pressed in the next calculation
+static std::deque<BusyKey> g_afterBusy;    // kept, in order, for when it ends
+
+static void whileCalculating()
+{
+    using numos::LongTask;
+    using Fate = LongTask::KeyFate;
+    for (; !g_whileBusy.empty(); g_whileBusy.pop_front()) {
+        const BusyKey key = g_whileBusy.front();
+        const KeyCode code = numos::input::physicalKeyCodeAt(key.row, key.col);
+        const Fate fate = LongTask::press(code, LongTask::isExe(g_lastPress));
+        g_lastPress = code;
+        if (fate == Fate::Deliver || fate == Fate::CancelAndDeliver) g_afterBusy.push_back(key);
+    }
+    SDL_PumpEvents();
+    static SDL_Event events[128];
+    const int n = SDL_PeepEvents(events, 128, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
+    // What stays is examined again the next time, from the same start.
+    KeyCode last = g_lastPress;
+    for (int i = 0; i < n; ++i) {
+        const SDL_Event& e = events[i];
+        if (e.type == SDL_TEXTINPUT) last = KeyCode::NONE;
+        const KeyCode code = e.type == SDL_KEYDOWN && !e.key.repeat ? mapSdlToKeyCode(e.key.keysym.sym) : KeyCode::NONE;
+        if (code != KeyCode::NONE) {
+            const Fate fate = LongTask::press(code, LongTask::isExe(last));
+            last = code;
+            if (fate == Fate::Cancel || fate == Fate::Ignore) continue;
+        }
+        SDL_PushEvent(&events[i]);
+    }
+}
+
+static void deliverKeptKeys()
+{
+    while (!g_afterBusy.empty()) {
+        const BusyKey key = g_afterBusy.front();
+        g_afterBusy.pop_front();
+        tapPhysical(key.row, key.col);
+    }
+}
+
+// The notice cannot wait for the end of the frame: that is after the calculation.
+static void flushNow(lv_display_t* disp, const lv_area_t* area, uint8_t* pixels)
+{
+    sdl_flush_cb(disp, area, pixels);
+    if (!g_renderer) return;
+    SDL_RenderClear(g_renderer);
+    SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
+    SDL_RenderPresent(g_renderer);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -2018,6 +2081,8 @@ static bool saveScreenshotPPM(const char* path)
 // ════════════════════════════════════════════════════════════════════════════
 enum class ScriptCmdType : uint8_t {
     Wait, Key, KeyDown, KeyUp, KeyRepeat, Screenshot, Log,
+    WhileBusy,             // while_busy KEY [KEY ...]: pressed during the next calculation
+    BusyNotice,            // busy_notice PATH.ppm: the "Calculating..." strip
     SdlText, SdlDown, SdlUp, SdlRepeat, // Replay actual SDL input, not KeyCode shortcuts.
     OpenApp,               // open_app NAME  (Phase 5A: lanza app por nombre)
     // Phase 4B-C: aserciones semanticas (sin OCR, sin pixeles). Comparan el
@@ -2134,6 +2199,8 @@ enum class ScriptCmdType : uint8_t {
     AssertNeoPlotNear
 #endif
 };
+
+static int g_whileBusyLine = 0;
 
 struct ScriptCmd {
     ScriptCmdType type;
@@ -2307,6 +2374,20 @@ static bool loadScript(const char* path)
                                           : ScriptCmdType::KeyUp;
             sc.key  = kc;
             sc.logical = logical;
+        }
+        else if (lc == "while_busy") {
+            std::getline(iss >> std::ws, sc.strArg);
+            std::istringstream names(sc.strArg);
+            int count = 0;
+            for (std::string name; names >> name; ++count)
+                if (!numos::input::physicalRouteFor(scriptNameToKeyCode(name)).found)
+                    return scriptErr(path, lineNo, "while_busy: not a key of the calculator");
+            if (!count) return scriptErr(path, lineNo, "while_busy needs keys");
+            sc.type = ScriptCmdType::WhileBusy;
+        }
+        else if (lc == "busy_notice") {
+            if (!(iss >> sc.strArg)) return scriptErr(path, lineNo, "busy_notice needs a path");
+            sc.type = ScriptCmdType::BusyNotice;
         }
         else if (lc == "sdl_text" || lc == "sdl_down" || lc == "sdl_up" || lc == "sdl_repeat") {
             std::string value;
@@ -3493,6 +3574,10 @@ static void scriptStepBegin()
 {
     if (!g_scriptActive || g_scriptDone)   return;
     if (g_scriptWait > 0) { --g_scriptWait; return; }
+    if (!g_whileBusy.empty() && (g_scriptPC >= g_script.size() || g_script[g_scriptPC].type == ScriptCmdType::WhileBusy)) {
+        assertFail(g_whileBusyLine, "while_busy: no calculation took long enough to press the keys");
+        g_whileBusy.clear();
+    }
     if (g_scriptPC >= g_script.size()) { g_scriptDone = true; return; }
 
     const ScriptCmd& sc = g_script[g_scriptPC++];
@@ -3533,6 +3618,23 @@ static void scriptStepBegin()
             }
             if (SDL_PushEvent(&event) != 1) assertFail(sc.line, "SDL replay queue failure");
             // processSdlEvents consumes this before the next assertion/frame.
+            break;
+        }
+        case ScriptCmdType::WhileBusy: {
+            g_whileBusyLine = sc.line;
+            std::istringstream names(sc.strArg);
+            for (std::string name; names >> name;) {
+                const auto route = numos::input::physicalRouteFor(scriptNameToKeyCode(name));
+                g_whileBusy.push_back({route.row, route.col});
+            }
+            break;
+        }
+        case ScriptCmdType::BusyNotice: {
+            std::vector<uint16_t> pixels(SCREEN_W * ui::busynotice::HEIGHT);
+            std::ofstream out(sc.strArg, std::ios::binary);
+            if (!ui::busynotice::compose(pixels.data()) || !out) { assertFail(sc.line, "busy_notice"); break; }
+            out << "P6\n" << SCREEN_W << " " << ui::busynotice::HEIGHT << "\n255\n";
+            for (const uint16_t p : pixels) out << char((p >> 11) * 255 / 31) << char((p >> 5 & 63) * 255 / 63) << char((p & 31) * 255 / 31);
             break;
         }
         case ScriptCmdType::Screenshot:
@@ -4682,6 +4784,8 @@ static int emulatorInitialize(int argc, char** argv)
     lv_display_set_buffers(disp, g_lvBuf, nullptr, sizeof(g_lvBuf),
                            LV_DISPLAY_RENDER_MODE_FULL);
     lv_display_set_flush_cb(disp, sdl_flush_cb);
+    ui::busynotice::install(flushNow);
+    numos::LongTask::whileRunning = whileCalculating;
     std::printf("[LVGL] Display driver registrado (%dx%d)\n", SCREEN_W, SCREEN_H);
 
     // ── 3. Driver de teclado LVGL ───────────────────────────────────────
@@ -4752,6 +4856,7 @@ static void emulatorRunFrame()
         // Phase 4A: inyecta el comando de script de este frame ANTES de la
         // entrada SDL, para que la tecla sea visible al tick y a
         // lv_timer_handler() de ESTE mismo frame. Inerte sin --script.
+        deliverKeptKeys();
         scriptStepBegin();
 
         processSdlEvents();

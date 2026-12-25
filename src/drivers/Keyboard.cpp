@@ -33,6 +33,8 @@
 #include "../hardware/BoardProfile.h"
 #include "../input/KeySemanticResolver.h"
 
+#include <algorithm>
+
 #if !defined(NUMOS_PRODUCTION_KEYPAD_MAPPING_READY) || \
     !NUMOS_PRODUCTION_KEYPAD_MAPPING_READY
 #error "Production keyboard requires the generated and validated mapping"
@@ -40,19 +42,16 @@
 
 namespace {
 
-bool elapsedAtLeast(const uint32_t now,
-                    const uint32_t then,
-                    const uint32_t duration) {
-    return static_cast<uint32_t>(now - then) >= duration;
-}
-
-bool deadlineReached(const uint32_t now, const uint32_t deadline) {
-    return static_cast<int32_t>(now - deadline) >= 0;
-}
-
 int levelFor(const numos::hardware::ActiveLevel level) {
     return level == numos::hardware::ActiveLevel::Low ? LOW : HIGH;
 }
+
+// Holds the scanner for one operation, against the other core too.
+struct Hold {
+    portMUX_TYPE& lock;
+    explicit Hold(portMUX_TYPE& l) : lock(l) { portENTER_CRITICAL(&lock); }
+    ~Hold() { portEXIT_CRITICAL(&lock); }
+};
 
 } // namespace
 
@@ -83,21 +82,60 @@ void Keyboard::begin() {
         pinMode(gpio, INPUT_PULLUP);
     }
 
-    _productionScanner.reset();
-    _currentRow = 0;
-    _scanPhase = ScanPhase::WaitingToSelect;
-    _nextSelectUs = micros();
-    _scanStartedUs = _nextSelectUs;
-    _phaseStartedUs = _nextSelectUs;
+    {
+        Hold hold(_lock);
+        _productionScanner.reset();
+    }
     _initialized = true;
     _enabled = true;
+    // Priority: over the idle task, under the system ones. The stack is
+    // measured (taskStackFree); it must be internal RAM, as all task stacks.
+    if (!_task && xTaskCreatePinnedToCore(taskMain, "keypad", 3072, this, 3,
+                                          &_task, 0) != pdPASS) {
+        _task = nullptr;
+        _enabled = false;
+        Serial.println("[KEYPAD] ERROR: no memory for the keypad task");
+    }
 }
 
-void Keyboard::selectCurrentRow() {
+void Keyboard::taskMain(void* self) {
+    auto& keyboard = *static_cast<Keyboard*>(self);
+    const TickType_t period = std::max<TickType_t>(
+        1, pdMS_TO_TICKS(numos::hardware::kProductionBoard.electricalMatrix
+                             .fullScanIntervalUs / 1000));
+    TickType_t last = xTaskGetTickCount();
+    for (;;) {
+        if (keyboard._enabled) keyboard.scan();
+        // Not vTaskDelayUntil: after a pause of the core it would scan several
+        // times in a row, and the debounce needs time between samples.
+        const TickType_t used = xTaskGetTickCount() - last;
+        vTaskDelay(used < period ? period - used : 1);
+        last = xTaskGetTickCount();
+    }
+}
+
+void Keyboard::scan() {
+    const auto& matrix =
+        numos::hardware::kProductionBoard.electricalMatrix;
+    for (uint8_t row = 0; row < ROWS; ++row) {
+        selectRow(row);
+        delayMicroseconds(matrix.settlingDurationUs);
+        const uint16_t pressedColumns = sampleColumns();
+        driveAllRowsInactive();
+        Hold hold(_lock);
+        _productionScanner.ingestRow(row, pressedColumns, millis());
+    }
+}
+
+uint32_t Keyboard::taskStackFree() const {
+    return _task ? uxTaskGetStackHighWaterMark(_task) : 0;
+}
+
+void Keyboard::selectRow(const uint8_t row) {
     const auto& matrix =
         numos::hardware::kProductionBoard.electricalMatrix;
     driveAllRowsInactive();
-    const uint8_t pinIndex = matrix.rowOrder[_currentRow];
+    const uint8_t pinIndex = matrix.rowOrder[row];
     digitalWrite(matrix.rowOutputs[pinIndex],
                  levelFor(matrix.selectedRowLevel));
 }
@@ -116,104 +154,64 @@ uint16_t Keyboard::sampleColumns() const {
     return mask;
 }
 
-void Keyboard::update() {
-    if (!_initialized || !_enabled) return;
-    const auto& matrix =
-        numos::hardware::kProductionBoard.electricalMatrix;
-    const uint32_t nowUs = micros();
-
-    if (_scanPhase == ScanPhase::WaitingToSelect) {
-        if (!deadlineReached(nowUs, _nextSelectUs)) return;
-        if (_currentRow == 0) _scanStartedUs = nowUs;
-        selectCurrentRow();
-        _phaseStartedUs = nowUs;
-        _scanPhase = ScanPhase::Settling;
-        return;
-    }
-
-    if (!elapsedAtLeast(nowUs, _phaseStartedUs,
-                        matrix.settlingDurationUs)) {
-        return;
-    }
-
-    const uint16_t pressedColumns = sampleColumns();
-    driveAllRowsInactive();
-    _productionScanner.ingestRow(
-        _currentRow, pressedColumns, millis(), !_busyScan);
-
-    ++_currentRow;
-    if (_currentRow == ROWS) {
-        _currentRow = 0;
-        _nextSelectUs = _scanStartedUs + matrix.fullScanIntervalUs;
-        if (deadlineReached(nowUs, _nextSelectUs)) {
-            _nextSelectUs = nowUs;
-        }
-    } else {
-        _nextSelectUs = nowUs;
-    }
-    _scanPhase = ScanPhase::WaitingToSelect;
-}
-
-void Keyboard::scanWhileBusy() {
-    if (!_initialized || !_enabled) return;
-    _busyScan = true;
-    // A row is never left selected for the length of the calculation.
-    for (int row = 0; row < ROWS; ++row) {
-        if (!rowSelected()) update();
-        if (!rowSelected()) break;                       // the next scan is not due yet
-        while (rowSelected()) update();
-    }
-    _busyScan = false;
-}
+void Keyboard::update() {}  // the task does it
 
 bool Keyboard::pollEvent(KeyEvent& event) {
+    Hold hold(_lock);
     return _productionScanner.pollEvent(event);
 }
 
 bool Keyboard::injectPhysical(const uint8_t row, const uint8_t column,
                               const KeyAction action) {
+    Hold hold(_lock);
     return _productionScanner.injectEvent(row, column, action);
 }
 
 void Keyboard::setEnabled(const bool enabled) {
     if (!_initialized || _enabled == enabled) return;
     if (!enabled) {
-        driveAllRowsInactive();
-        _productionScanner.forceReleaseAll(millis());
+        _enabled = false;    // a scan in progress ends with every row inactive
+        {
+            Hold hold(_lock);
+            _productionScanner.forceReleaseAll(millis());
+        }
         numos::input::KeySemanticResolver::reset();
-        _enabled = false;
         return;
     }
-    driveAllRowsInactive();
-    _currentRow = 0;
-    _scanPhase = ScanPhase::WaitingToSelect;
-    _nextSelectUs = micros();
-    _enabled = true;
+    _enabled = _task != nullptr;
 }
 
 void Keyboard::forceReleaseAll() {
     if (!_initialized) return;
-    driveAllRowsInactive();
-    _productionScanner.forceReleaseAll(millis());
+    {
+        Hold hold(_lock);
+        _productionScanner.forceReleaseAll(millis());
+    }
     numos::input::KeySemanticResolver::reset();
+}
+
+void Keyboard::stopRepeats() {
+    if (!_initialized) return;
+    Hold hold(_lock);
+    _productionScanner.stopRepeats();
 }
 
 bool Keyboard::initialized() const { return _initialized; }
 bool Keyboard::enabled() const { return _enabled; }
-bool Keyboard::rowSelected() const {
-    return _initialized && _enabled && _scanPhase == ScanPhase::Settling;
-}
 uint32_t Keyboard::overflowCount() const {
+    Hold hold(_lock);
     return _productionScanner.overflowCount();
 }
 
-const numos::input::ProductionKeyState& Keyboard::diagnosticState(
+numos::input::ProductionKeyState Keyboard::diagnosticState(
     const uint8_t row,
     const uint8_t column) const {
+    Hold hold(_lock);
     return _productionScanner.state(row, column);
 }
 
 uint16_t Keyboard::diagnosticActiveColumns(const uint8_t row) const {
+    Hold hold(_lock);
     return _productionScanner.activeColumns(row);
 }
 
@@ -385,9 +383,9 @@ void Keyboard::pushEvent(const KeyEvent& ev) {
 
 void Keyboard::setEnabled(bool) {}
 void Keyboard::forceReleaseAll() {}
+void Keyboard::stopRepeats() {}
 bool Keyboard::initialized() const { return true; }
 bool Keyboard::enabled() const { return CONNECTED_COLS > 0; }
-bool Keyboard::rowSelected() const { return false; }
 uint32_t Keyboard::overflowCount() const { return 0; }
 
 #endif

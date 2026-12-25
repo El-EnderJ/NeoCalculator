@@ -1,5 +1,7 @@
 #include "ProductionKeypadScanner.h"
 
+#include "../math/LongTask.h"
+
 namespace numos::input {
 
 ProductionKeypadScanner::ProductionKeypadScanner(
@@ -12,8 +14,7 @@ ProductionKeypadScanner::ProductionKeypadScanner(
 
 void ProductionKeypadScanner::ingestRow(const uint8_t row,
                                         const uint16_t pressedColumns,
-                                        const uint32_t nowMs,
-                                        const bool repeats) {
+                                        const uint32_t nowMs) {
     if (row >= kRows) return;
     for (uint8_t column = 0; column < kColumns; ++column) {
         const std::size_t i = index(row, column);
@@ -42,8 +43,8 @@ void ProductionKeypadScanner::ingestRow(const uint8_t row,
             transition(i, false, nowMs);
         }
 
-        if (!repeats || !key.debounced || !raw ||
-            !kProductionKeypadMap[i].repeatable) {
+        if (!key.debounced || !raw || !key.mayRepeat || _queueCount ||
+            LongTask::active()) {
             continue;
         }
         const uint32_t elapsed = nowMs - key.lastRepeatMs;
@@ -67,7 +68,8 @@ void ProductionKeypadScanner::transition(const std::size_t keyIndex,
     if (pressed) {
         key.pressedAtMs = nowMs;
         key.lastRepeatMs = nowMs;
-        key.suppressRelease = !pushEvent(keyIndex, KeyAction::PRESS);
+        key.mayRepeat = kProductionKeypadMap[keyIndex].repeatable;
+        key.suppressRelease = !acceptPress(keyIndex);
     } else {
         if (!key.suppressRelease) {
             pushEvent(keyIndex, KeyAction::RELEASE);
@@ -76,22 +78,49 @@ void ProductionKeypadScanner::transition(const std::size_t keyIndex,
     }
 }
 
+// What a press does while something is being calculated is decided in LongTask,
+// the same for every application.
+bool ProductionKeypadScanner::acceptPress(const std::size_t keyIndex) {
+    const KeyCode code = kProductionKeypadMap[keyIndex].keyCode;
+    const LongTask::KeyFate fate = LongTask::press(code, LongTask::isExe(_lastPress));
+    _lastPress = code;
+    if (fate == LongTask::KeyFate::Cancel) {
+        // SHIFT AC during a calculation: the SHIFT belongs to this AC.
+        for (std::size_t i = _queueCount; i-- > 0;) {
+            if (_queue[i].action != KeyAction::PRESS) continue;
+            const KeyCode before = kProductionKeypadMap[_queue[i].key].keyCode;
+            if (before == KeyCode::SHIFT || before == KeyCode::ALPHA) {
+                dropPress(i);
+            }
+            break;
+        }
+    }
+    if (fate == LongTask::KeyFate::Cancel || fate == LongTask::KeyFate::Ignore) {
+        _states[keyIndex].mayRepeat = false;
+        return false;
+    }
+    return pushEvent(keyIndex, KeyAction::PRESS);
+}
+
 bool ProductionKeypadScanner::injectEvent(const uint8_t row,
                                           const uint8_t column,
                                           const KeyAction action) {
     if (row >= kRows || column >= kColumns) return false;
-    return pushEvent(index(row, column), action);
+    const std::size_t i = index(row, column);
+    if (action == KeyAction::PRESS) {
+        _states[i].suppressRelease = !acceptPress(i);
+        return !_states[i].suppressRelease;
+    }
+    if (action == KeyAction::RELEASE && _states[i].suppressRelease) {
+        _states[i].suppressRelease = false;
+        return false;
+    }
+    return pushEvent(i, action);
 }
 
 bool ProductionKeypadScanner::pushEvent(const std::size_t keyIndex,
                                         const KeyAction action) {
-    const auto& mapping = kProductionKeypadMap[keyIndex];
-    KeyEvent event{
-        mapping.keyCode,
-        action,
-        mapping.electricalRow,
-        mapping.electricalColumn,
-    };
+    const Queued event{static_cast<uint8_t>(keyIndex), action};
     if (_queueCount < kQueueCapacity) {
         _queue[_queueCount++] = event;
         return true;
@@ -124,24 +153,31 @@ void ProductionKeypadScanner::eraseQueueIndex(const std::size_t queueIndex) {
     --_queueCount;
 }
 
+// The press that this release belongs to, with its repeats: the last one. An
+// earlier press of the same key has its own release in the queue.
 bool ProductionKeypadScanner::removeQueuedPress(
     const std::size_t keyIndex) {
-    const int row = static_cast<int>(keyIndex / kColumns);
-    const int column = static_cast<int>(keyIndex % kColumns);
-    bool removedPress = false;
-    for (std::size_t i = 0; i < _queueCount;) {
-        const bool sameKey =
-            _queue[i].row == row && _queue[i].col == column;
-        if (sameKey && (_queue[i].action == KeyAction::PRESS ||
-                        _queue[i].action == KeyAction::REPEAT)) {
-            removedPress =
-                removedPress || _queue[i].action == KeyAction::PRESS;
-            eraseQueueIndex(i);
-            continue;
-        }
-        ++i;
+    for (std::size_t i = _queueCount; i-- > 0;) {
+        if (_queue[i].key != keyIndex) continue;
+        const KeyAction action = _queue[i].action;
+        if (action == KeyAction::RELEASE) return false;
+        eraseQueueIndex(i);
+        if (action == KeyAction::PRESS) return true;
     }
-    return removedPress;
+    return false;
+}
+
+// Takes out one press that nobody has seen, with its release.
+void ProductionKeypadScanner::dropPress(const std::size_t queueIndex) {
+    const uint8_t key = _queue[queueIndex].key;
+    eraseQueueIndex(queueIndex);
+    for (std::size_t i = queueIndex; i < _queueCount; ++i) {
+        if (_queue[i].key != key || _queue[i].action != KeyAction::RELEASE)
+            continue;
+        eraseQueueIndex(i);
+        return;
+    }
+    _states[key].suppressRelease = true;   // it is still down
 }
 
 bool ProductionKeypadScanner::removeOldestRepeat() {
@@ -157,24 +193,19 @@ bool ProductionKeypadScanner::removeOldestRepeat() {
 bool ProductionKeypadScanner::removeUndispatchedPress() {
     for (std::size_t i = 0; i < _queueCount; ++i) {
         if (_queue[i].action != KeyAction::PRESS) continue;
-        const std::size_t keyIndex =
-            index(static_cast<uint8_t>(_queue[i].row),
-                  static_cast<uint8_t>(_queue[i].col));
-        if (!_states[keyIndex].dispatchedDown) {
-            _states[keyIndex].suppressRelease = true;
-            eraseQueueIndex(i);
-            return true;
-        }
+        dropPress(i);
+        return true;
     }
     return false;
 }
 
 bool ProductionKeypadScanner::pollEvent(KeyEvent& event) {
     if (_queueCount == 0) return false;
-    event = _queue[0];
+    const std::size_t keyIndex = _queue[0].key;
+    const auto& mapping = kProductionKeypadMap[keyIndex];
+    event = KeyEvent{mapping.keyCode, _queue[0].action, mapping.electricalRow,
+                     mapping.electricalColumn};
     eraseQueueIndex(0);
-    const std::size_t keyIndex =
-        index(static_cast<uint8_t>(event.row), static_cast<uint8_t>(event.col));
     if (event.action == KeyAction::PRESS) {
         _states[keyIndex].dispatchedDown = true;
     } else if (event.action == KeyAction::RELEASE) {
@@ -205,8 +236,14 @@ void ProductionKeypadScanner::forceReleaseAll(const uint32_t nowMs) {
     }
 }
 
+void ProductionKeypadScanner::stopRepeats() {
+    while (removeOldestRepeat()) {}
+    for (auto& key : _states) key.mayRepeat = false;
+}
+
 void ProductionKeypadScanner::reset() {
     _states = {};
+    _lastPress = KeyCode::NONE;
     _queueCount = 0;
     _overflowCount = 0;
 }

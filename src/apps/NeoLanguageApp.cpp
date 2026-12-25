@@ -38,6 +38,7 @@
 #include <cmath>
 #include <string>
 #include "../utils/HwUxProbe.h"
+#include "../ui/BusyNotice.h"
 
 #ifdef ARDUINO
   #include <LittleFS.h>
@@ -686,8 +687,10 @@ void NeoLanguageApp::runCode() {
         char buf[128];
 
         // Evaluate each top-level statement and display its result
+        const bool done = ui::busynotice::calculate([&] {
         for (NeoNode* stmt : prog->statements) {
             NeoValue val = interp.eval(stmt, globalEnv);
+            if (numos::LongTask::stopping()) return;
 
             if (interp.hasError()) {
                 appendConsole("[ERROR] ");
@@ -709,8 +712,10 @@ void NeoLanguageApp::runCode() {
                 appendConsole("\n");
             }
         }
+        });
+        if (!done) interp.clearPlotRequest();
 
-        std::snprintf(buf, sizeof(buf), "[Done]\n");
+        std::snprintf(buf, sizeof(buf), done ? "[Done]\n" : "[Stopped]\n");
         appendConsole(buf);
     }
 
@@ -801,13 +806,16 @@ void NeoLanguageApp::showPlot(std::unique_ptr<NeoCompiledPlot> plot,
     lv_obj_set_style_text_align(_plotHintLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     // ── Render the plot ──────────────────────────────────────────
-    renderPlot(_mathBackend, *_retainedPlot, xMin, xMax);
+    _plotMode = true;
+    if (!ui::busynotice::calculate([&] { renderPlot(_mathBackend, *_retainedPlot, xMin, xMax); })) {
+        hidePlot();
+        appendConsole("[Stopped]\n");
+        return;
+    }
 
     // Refresh the image widget so LVGL re-reads the pixel buffer
     lv_image_set_src(_plotCanvas, &imgDsc);
     lv_obj_invalidate(_plotCanvas);
-
-    _plotMode = true;
 }
 
 void NeoLanguageApp::hidePlot() {

@@ -666,10 +666,11 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
 
     auto& km = vpam::KeyboardManager::instance();
 
-    // Production HOME is a hard navigation boundary: release all logical
-    // keys and clear modifiers before changing the active application.
+    // Production HOME is a hard navigation boundary: nothing held goes on
+    // repeating and the modifiers are cleared before changing the active
+    // application. What was pressed after HOME stays in the queue.
     if (ev.code == KeyCode::HOME) {
-        _keypad.forceReleaseAll();
+        _keypad.stopRepeats();
         LvglKeypad::forceReleaseAll();
         km.reset();
         _shiftActive = false;

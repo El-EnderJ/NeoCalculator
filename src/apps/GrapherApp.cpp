@@ -29,7 +29,9 @@
 #ifdef ARDUINO
 #include <esp_heap_caps.h>
 #endif
+#include "../math/LongTask.h"
 #include "../math/VariableManager.h"
+#include "../ui/BusyNotice.h"
 #include "../utils/ColorUtils.h"
 
 using namespace vpam;
@@ -2384,7 +2386,7 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
     }
 
     if (!reuse) {
-        cache.valid = true;
+        cache.valid = !numos::LongTask::stopping();
         std::memcpy(cache.view, view, sizeof(view));
         cache.g = g;
         cache.active = active;
@@ -2629,6 +2631,10 @@ void GrapherApp::drawTraceCursor() {
 void GrapherApp::updateInfoBar() {
     if (!_infoLabel) return;
     char buf[64];
+    if (numos::LongTask::stopping()) {
+        lv_label_set_text(_infoLabel, "Drawing stopped");
+        return;
+    }
     if (_grMode == GrMode::TRACE && _traceFn >= 0 && _traceFn < _numFuncs &&
         _funcs[_traceFn].isExplicit()) {
         float y = evalAt(_traceFn, _traceX);
@@ -2700,6 +2706,7 @@ void GrapherApp::autoFit() {
             hasData = true;
         }
     }
+    if (numos::LongTask::stopping()) return;   // half of the samples say nothing about the range
     if (hasData) {
         float range = globalYMax - globalYMin;
         if (range < 1e-6f) range = 2.0f;
@@ -3179,7 +3186,9 @@ void GrapherApp::rebuildTable() {
             for (int c = 0; c < numActive && c + 1 < cols; ++c) {
                 float yVal = evalAt(activeFuncs[c], xVal);
                 char yBuf[16];
-                if (std::isnan(yVal) || std::isinf(yVal))
+                if (numos::LongTask::stopping())
+                    yBuf[0] = '\0';           // not calculated, which is not "no value"
+                else if (std::isnan(yVal) || std::isinf(yVal))
                     snprintf(yBuf, sizeof(yBuf), "--");
                 else
                     snprintf(yBuf, sizeof(yBuf), "%.6g", (double)yVal);
@@ -3195,7 +3204,28 @@ void GrapherApp::rebuildTable() {
 // Key handling — main dispatcher
 // ═══════════════════════════════════════════════════════════════════════
 
+// Every key may sample curves, some of them slow. A key that asks for a drawing
+// or a calculation waits for it; the others (pan, zoom, trace) only redraw.
 void GrapherApp::handleKey(const KeyEvent& ev) {
+    const bool asked = numos::LongTask::isExe(ev.code) || ev.code == KeyCode::GRAPH || ev.code == KeyCode::TABLE;
+    numos::LongTask task(asked ? numos::LongTask::Kind::Asked : numos::LongTask::Kind::Background);
+    if (!task.run([&] { handleKeyNow(ev); })) samplingStopped(asked);
+}
+
+// What was being drawn is incomplete: nothing of it is kept as a result, and
+// the next key that draws starts again from the beginning.
+void GrapherApp::samplingStopped(bool tell) {
+    if (_poiAsyncTimer) { lv_timer_delete(_poiAsyncTimer); _poiAsyncTimer = nullptr; }
+    _poiAsyncFi = -1;
+    _numPOIs = 0;
+    _snappedToPOI = false; _snappedPOIIdx = -1;
+    _traceSeeded = false;
+    _plotDirty = true;
+    dropImplicitCache();
+    if (tell) ui::busynotice::stopped();
+}
+
+void GrapherApp::handleKeyNow(const KeyEvent& ev) {
     // Any key press may change what a plot shows (releases change nothing).
     if (ev.action == KeyAction::PRESS || ev.action == KeyAction::REPEAT) dropImplicitCache();
     if (ui::toolbox::handle(ev)) return;
@@ -3994,6 +4024,12 @@ void GrapherApp::startAsyncPOI(int fi) {
 void GrapherApp::poiAsyncTimerCb(lv_timer_t* t) {
     GrapherApp* app = (GrapherApp*)lv_timer_get_user_data(t);
     if (!app) return;
+    numos::LongTask task(numos::LongTask::Kind::Background);
+    if (!task.run([&] { app->findNextPOIs(t); })) app->samplingStopped(false);
+}
+
+void GrapherApp::findNextPOIs(lv_timer_t* t) {
+    GrapherApp* app = this;
 
     if (app->_poiAsyncFi >= app->_numFuncs || app->_numPOIs >= MAX_POIS) {
         lv_timer_delete(t);
@@ -4178,6 +4214,14 @@ void GrapherApp::executeCalcOption(int option) {
         break;
     }
     default:
+        return;
+    }
+
+    if (numos::LongTask::stopping()) {         // neither found nor "not found"
+        clearIntegralShading();
+        clearTangent();
+        if (_tracePill) lv_obj_add_flag(_tracePill, LV_OBJ_FLAG_HIDDEN);
+        updateInfoBar();
         return;
     }
 

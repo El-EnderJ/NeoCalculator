@@ -24,9 +24,9 @@ struct Scope {
         // WHY: reserve/parse can throw; finish those before changing context flags.
         giac::vecteur vars;
         for (const auto &v : input.variables)
-            vars.push_back(gen(v, c));
+            vars.push_back(parseText(v, c));
         for (const auto &v : input.bindings)
-            vars.push_back(gen(v.variable, c));
+            vars.push_back(parseText(v.variable, c));
         if (c->quoted_global_vars)
             c->quoted_global_vars->insert(c->quoted_global_vars->end(), vars.begin(), vars.end());
         giac::angle_radian(true, c);
@@ -69,7 +69,7 @@ struct Algebra {
         tick();
         if (s.empty() || s.size() > Limits::expressionBytes)
             throw LimitReached{__LINE__};
-        return gen(s, ctx);
+        return parseText(s, ctx);
     }
     gen normal(const gen &g) {
         tick();
@@ -1837,7 +1837,7 @@ tutor::Derivation GiacEngine::explainEquations(const tutor::Snapshot &request,
         unsigned nodes = 0;
         for (const auto &e : d.input.authored)
             for (const auto &text : {e.lhs, e.rhs}) {
-                gen g(text, _state->ctx);
+                gen g = parseText(text, _state->ctx);
                 sourceShape(g, 0, nodes);
                 storedNames(g, _state->ctx, names);
             }
@@ -1845,7 +1845,7 @@ tutor::Derivation GiacEngine::explainEquations(const tutor::Snapshot &request,
             auto it = std::find_if(d.input.bindings.begin(), d.input.bindings.end(),
                                    [&](const Binding &b) { return b.variable == name; });
             if (it == d.input.bindings.end()) {
-                gen value = gen(name, _state->ctx).eval(1, _state->ctx);
+                gen value = parseText(name, _state->ctx).eval(1, _state->ctx);
                 if (!rationalLiteral(value))
                     throw UnsupportedInput{__LINE__};
                 d.input.bindings.push_back({name, value.print(_state->ctx)});
@@ -1853,7 +1853,7 @@ tutor::Derivation GiacEngine::explainEquations(const tutor::Snapshot &request,
         }
         d.input.contextValues.clear();
         for (const auto &name : d.input.variables) {
-            gen value = gen(name, _state->ctx).eval(1, _state->ctx);
+            gen value = parseText(name, _state->ctx).eval(1, _state->ctx);
             d.input.contextValues.push_back({name, value.print(_state->ctx)});
             if (value.type == giac::_VECT && value.subtype == giac::_ASSUME__VECT)
                 throw UnsupportedInput{__LINE__};
@@ -1967,11 +1967,11 @@ bool GiacEngine::tutorSnapshotCurrent(const tutor::Snapshot &input, uint32_t epo
     try {
         DiagnosticCapture log(_state->ctx);
         for (const auto &b : input.bindings)
-            if (giac::gen(b.variable, _state->ctx).eval(1, _state->ctx).print(_state->ctx) !=
+            if (parseText(b.variable, _state->ctx).eval(1, _state->ctx).print(_state->ctx) !=
                 b.value)
                 return false;
         for (const auto &b : input.contextValues)
-            if (giac::gen(b.variable, _state->ctx).eval(1, _state->ctx).print(_state->ctx) !=
+            if (parseText(b.variable, _state->ctx).eval(1, _state->ctx).print(_state->ctx) !=
                 b.value)
                 return false;
         return true;
@@ -1988,7 +1988,7 @@ StructuredEngineResult GiacEngine::tutorFormula(const tutor::Equation &equation,
         return out;
     try {
         DiagnosticCapture log(_state->ctx);
-        giac::gen l(equation.lhs, _state->ctx), r(equation.rhs, _state->ctx);
+        giac::gen l = parseText(equation.lhs, _state->ctx), r = parseText(equation.rhs, _state->ctx);
         // Evaluate only pure typed mathematics to map parser subtraction/division
         // into the existing structured display boundary. No solve or simplification.
         tutor::Snapshot input;

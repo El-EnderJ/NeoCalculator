@@ -18,6 +18,8 @@
  */
 #include "GraphModel.h"
 #include "../math/AngleModeRuntime.h"
+#include "../math/EngineMessages.h"
+#include "../math/LongTask.h"
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
@@ -396,14 +398,17 @@ bool GraphModel::compileGiacHandles(CartesianFunction& fn) {
     // Turn a Giac rejection of classifier-accepted text into a VISIBLE
     // invalid slot. An engine-reported unknown variable keeps its name so
     // the user sees "unknown: <ident>", everything else reads as syntax.
+    // A compilation that the user stopped says nothing about the text: the slot
+    // stays valid without handles and ensureGiacFresh compiles it again.
     auto rejectSlot = [&fn](const std::string& diag) {
+        if (numos::LongTask::stopping()) return false;
         const char* kUnknown = "unknown variable: ";
         if (diag.compare(0, strlen(kUnknown), kUnknown) == 0) {
             fn.invalidReason = InvalidReason::UnknownIdent;
             snprintf(fn.reasonDetail, sizeof(fn.reasonDetail), "%s",
                      diag.c_str() + strlen(kUnknown));
         } else {
-            fn.invalidReason = InvalidReason::Syntax;
+            fn.invalidReason = numos::engineMessage(diag, false) ? InvalidReason::TooLarge : InvalidReason::Syntax;
         }
         fn.valid = false;
         return false;
@@ -441,6 +446,7 @@ bool GraphModel::compileGiacHandles(CartesianFunction& fn) {
                                            /*strictVariables=*/true);
             fn.giacFyValid = fn.giacFy.valid();
         }
+        if (numos::LongTask::stopping()) { fn.giacGValid = false; return false; }
         if (!fn.giacFyValid) fn.explicitY = false;
     }
     return true;
@@ -752,6 +758,7 @@ float GraphModel::evalImplicitGrid(CartesianFunction& fn, float x, float y) {
                 break;
             }
         }
+        if (numos::LongTask::stopping()) return NAN;   // nothing was compared
         fn.fastGrid = agree ? 1 : -1;
     }
     if (fn.fastGrid == 1) {

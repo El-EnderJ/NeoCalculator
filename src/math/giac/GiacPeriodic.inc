@@ -132,7 +132,7 @@ bool periodicConversionReplay(PeriodicWork& w,const giac::vecteur& raw,const gia
         for(size_t i=0;i<answer.families.size();++i){const auto& f=answer.families[i];
             if(f.variable!=variable.print(w.ctx)||f.lhs!=f.variable||f.binderScope!=scope||
                f.binderId!=1||f.domain!=IntegerDomain::AllIntegers||f.degrees!=degrees)return false;
-            const auto fp=giac::gen(f.period,w.ctx).eval(1,w.ctx),fo=giac::gen(f.offset,w.ctx).eval(1,w.ctx);
+            const auto fp=parseText(f.period,w.ctx).eval(1,w.ctx),fo=parseText(f.offset,w.ctx).eval(1,w.ctx);
             if(!w.equal(p,fp))continue;
             const auto shift=w.normal((o-fo)/p);
             if(shift.type!=giac::_INT_&&shift.type!=giac::_ZINT)continue;
@@ -208,7 +208,7 @@ bool tryPeriodicSolve(giac::context* ctx,const giac::gen& authoredLeft,const gia
             StructuredPeriodicFamily f;f.variable=variable.print(ctx);f.lhs=f.variable;f.offset=offset.print(ctx);f.period=period.print(ctx);f.degrees=degrees;f.binderScope=result.binderScope;
             periodicTree(offset,ctx,f.offsetValue);periodicTree(period,ctx,f.periodValue);
             // Exact same-period integer shift; never compare printed formulas.
-            bool duplicate=false;for(const auto& old:result.families)if(w.equal(period,giac::gen(old.period,ctx))){const auto shift=w.normal((offset-giac::gen(old.offset,ctx))/period);duplicate|=shift.type==giac::_INT_||shift.type==giac::_ZINT;}
+            bool duplicate=false;for(const auto& old:result.families)if(w.equal(period,parseText(old.period,ctx))){const auto shift=w.normal((offset-giac::gen(old.offset,ctx))/period);duplicate|=shift.type==giac::_INT_||shift.type==giac::_ZINT;}
             if(!duplicate)result.families.push_back(std::move(f));
         }
         PeriodicRestriction condition;
@@ -259,7 +259,7 @@ SetComparison comparePeriodic(giac::context* ctx,const std::vector<AffinePeriodi
             if(bytes>PeriodicLimits::payload-inputBytes)return SetComparison::Unknown;inputBytes+=bytes;
         }
         PeriodicScope scope(ctx);giac::angle_radian(true,ctx);PeriodicWork w(ctx);
-        auto parse=[&](const std::string& text){w.tick();auto g=giac::gen(text,ctx);periodicOutputSymbols(g,{});return w.normal(g.eval(1,ctx));};
+        auto parse=[&](const std::string& text){w.tick();auto g=parseText(text,ctx);periodicOutputSymbols(g,{});return w.normal(g.eval(1,ctx));};
         auto positivePeriod=[&](const std::string& text){
             auto p=parse(text);
             if(giac::is_strictly_positive(-p,ctx))p=-p;

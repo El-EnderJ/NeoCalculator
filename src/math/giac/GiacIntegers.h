@@ -21,8 +21,11 @@ enum class IntegerProblem : unsigned char {
     TooLarge,        // the result
     TooSmall,        // the result, and it is not 0
     LargeNumbers,    // on the way to a result that is not known
-    Negative, NotInteger, Factorial
+    Negative, NotInteger, Factorial,
+    // No real value (undefinedBefore, undefinedAfter)
+    DivisionByZero, LogarithmOfZero, Tangent, NoValue
 };
+inline bool isUndefined(IntegerProblem p) { return p >= IntegerProblem::DivisionByZero; }
 const char* problemText(IntegerProblem p);           // the diagnostic; "" for None
 
 struct IntegerError { IntegerProblem problem; };     // not a std::exception: nothing may turn it into a value
@@ -33,6 +36,15 @@ constexpr double MAX_DIGITS = 2000;
 
 // The tree to evaluate. Throws IntegerError.
 giac::gen prepare(const giac::gen& parsed, giac::context* ctx);
+
+// Giac answers 1/0, tan(pi/2) and ln(0) with an infinity, and goes on with it:
+// 1/(1/0) is 0 there. For a calculation with real numbers they have no value.
+// These two give the reason, or None. Both leave alone what is inside a limit,
+// an integral or a sum, and an expression where the user wrote an infinity or i.
+//   undefinedBefore: the prepared tree, before it is evaluated. Cheap.
+//   undefinedAfter:  the same tree, when its value came out infinite.
+IntegerProblem undefinedBefore(const giac::gen& prepared, giac::context* ctx);
+IntegerProblem undefinedAfter(const giac::gen& prepared, giac::context* ctx);
 
 // True when the exact number has more than MAX_DIGITS digits.
 bool tooLong(const giac::gen& value);

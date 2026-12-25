@@ -1,0 +1,24 @@
+# RESPONSIVE-CORE-01 — keys pressed while Calculus is calculating.
+wait 200
+open_app Calculus
+wait 60
+key F2
+key sin
+key x
+key RIGHT
+key ^
+key 9
+key 0
+while_busy ac
+key ENTER
+wait 20
+screenshot out/responsive_calculus_stopped.ppm
+key ac
+key ac
+key x
+key square
+key ENTER
+wait 60
+assert_calculus_status ok
+assert_calculus_result_exact x^3/3
+log "responsive_calculus: done"

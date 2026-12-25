@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix="numos-keypad-") as temp:
             "src/input/KeyboardManager.cpp",
             "src/input/KeySemanticResolver.cpp",
             "src/input/ProductionKeypadScanner.cpp",
+            "src/math/LongTask.cpp",
             "-o",
             str(executable),
         ],

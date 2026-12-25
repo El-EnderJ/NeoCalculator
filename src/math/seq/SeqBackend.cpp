@@ -5,9 +5,8 @@
 
 #include "../AngleModeRuntime.h"
 #include "../CalculationEngine.h"
+#include "../LongTask.h"
 #include "../VariableManager.h"
-#include "../giac/GiacEngine.h"
-#include "../giac/GiacTimeLimit.h"
 
 extern bool setting_complex_enabled;
 
@@ -36,16 +35,9 @@ bool CalculationBackend::variable(char name, Value& out) {
 bool CalculationBackend::evaluate(const vpam::MathNode* root, Value& out) {
     ++calls;
     CalculationEvaluation r;
-    bool late = false;
-    {
-        const GiacTimeLimit time(limit);
-        try { r = CalculationEngine::instance().evaluate(root); } catch (const GiacTimeLimit::Expired&) {}
-        late = time.expired();
-    }
-    if (late) {
-        // WHY: Giac does not restore its modes (complex, approximate) when an
-        // exception leaves it. Grapher compiles its handles again after a reset.
-        GiacEngine::instance().reset();
+    LongTask task(LongTask::Kind::Quiet, limit);
+    if (!task.run([&] { r = CalculationEngine::instance().evaluate(root); })) {
+        if (task.cancelled()) throw Cancelled();
         out = Value::undefined(Why::TooMuchWork);
         return false;
     }

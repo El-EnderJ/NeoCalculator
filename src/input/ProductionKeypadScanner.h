@@ -22,6 +22,7 @@ struct ProductionKeyState {
     bool suppressRelease = false;
     bool inhibitUntilReleased = false;
     bool repeatStarted = false;
+    bool mayRepeat = false;
     uint8_t integrator = 0;
     uint32_t pressedAtMs = 0;
     uint32_t lastRepeatMs = 0;
@@ -32,19 +33,18 @@ public:
     static constexpr std::size_t kRows = 5;
     static constexpr std::size_t kColumns = 10;
     static constexpr std::size_t kKeyCount = 50;
-    // A full 50-key down burst fits without losing a PRESS. This is bounded
-    // static DRAM, but leaves enough headroom to preserve releases while the
-    // UI drains the queue.
-    static constexpr std::size_t kQueueCapacity = 64;
+    // Keys pressed during a calculation of any length wait here: more than a
+    // hundred of them, with their releases. Two bytes each, static.
+    static constexpr std::size_t kQueueCapacity = 256;
 
     explicit ProductionKeypadScanner(
         ProductionScannerConfig config = ProductionScannerConfig{});
 
     // One call supplies all ten samples for one electrical row. Bit c set
     // means the switch at (row,c) is electrically pressed.
-    // `repeats` false: a held key does not repeat (nobody is reading the queue).
-    void ingestRow(uint8_t row, uint16_t pressedColumns, uint32_t nowMs,
-                   bool repeats = true);
+    // A held key repeats only when the queue is empty and nothing is being
+    // calculated: a slow screen or a long calculation leaves no burst behind.
+    void ingestRow(uint8_t row, uint16_t pressedColumns, uint32_t nowMs);
 
     bool pollEvent(KeyEvent& event);
     // Test seam: queue one event for (row,column) exactly as the debouncer
@@ -52,6 +52,9 @@ public:
     // a pressed key (resolver, SystemApp, application).
     bool injectEvent(uint8_t row, uint8_t column, KeyAction action);
     void forceReleaseAll(uint32_t nowMs);
+    // The screen has changed: what is held stops repeating until it is released.
+    // Keys already pressed after it stay in the queue.
+    void stopRepeats();
     void reset();
 
     const ProductionKeyState& state(uint8_t row, uint8_t column) const;
@@ -65,16 +68,24 @@ private:
         return static_cast<std::size_t>(row) * kColumns + column;
     }
 
+    struct Queued {
+        uint8_t key;
+        KeyAction action;
+    };
+
     void transition(std::size_t keyIndex, bool pressed, uint32_t nowMs);
+    bool acceptPress(std::size_t keyIndex);
     bool pushEvent(std::size_t keyIndex, KeyAction action);
     void eraseQueueIndex(std::size_t queueIndex);
     bool removeQueuedPress(std::size_t keyIndex);
+    void dropPress(std::size_t queueIndex);
     bool removeOldestRepeat();
     bool removeUndispatchedPress();
 
     ProductionScannerConfig _config;
     std::array<ProductionKeyState, kKeyCount> _states{};
-    std::array<KeyEvent, kQueueCapacity> _queue{};
+    std::array<Queued, kQueueCapacity> _queue{};
+    KeyCode _lastPress = KeyCode::NONE;
     std::size_t _queueCount = 0;
     uint32_t _overflowCount = 0;
 };

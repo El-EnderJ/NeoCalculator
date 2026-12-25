@@ -378,6 +378,7 @@ private:
     // Async POI computation (sliced over LVGL timer ticks — keeps UI at 60 FPS)
     void startAsyncPOI(int fi);
     static void poiAsyncTimerCb(lv_timer_t* t);
+    void findNextPOIs(lv_timer_t* t);
 
     // ── Tangent overlay ───────────────────────────────────────────────
     void drawTangentOverlay(int funcIdx, float xTarget);          // y=f(x): dy/dx line
@@ -432,6 +433,8 @@ private:
     void dropImplicitCache() { for (auto& c : _implicitCache) c.valid = false; }
 
     // ── Key dispatchers ──────────────────────────────────────────────
+    void handleKeyNow(const KeyEvent& ev);
+    void samplingStopped(bool tell);
     void handleTabBar(const KeyEvent& ev);
     void handleExprList(const KeyEvent& ev);
     void handleExprEdit(const KeyEvent& ev);

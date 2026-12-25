@@ -8,8 +8,7 @@
 #include "seq_text.h"
 #include "math/AngleModeRuntime.h"
 #include "math/CalculationEngine.h"
-#include "math/giac/GiacEngine.h"
-#include "math/giac/GiacTimeLimit.h"
+#include "math/LongTask.h"
 #include "math/seq/SeqBackend.h"
 #include "math/seq/SeqEngine.h"
 using namespace numos::seq;
@@ -39,14 +38,11 @@ int main(int argc, char** argv) {
         const auto tree = seqtext::read(t);
         bool expired = true;
         for (uint32_t n = 1 + static_cast<uint32_t>(runs) % step; expired; n += 1 + n / step) {
-            {
-                const auto limit = numos::GiacTimeLimit::afterAllocations(n);
-                try { engine.evaluate(tree.get()); } catch (const numos::GiacTimeLimit::Expired&) {}
-                expired = limit.expired();
-            }
+            numos::LongTask::stopAfterAllocations(n);
+            numos::LongTask task(numos::LongTask::Kind::Asked);
+            expired = !task.run([&] { engine.evaluate(tree.get()); });
             if (!expired) break;
             ++stopped;
-            numos::GiacEngine::instance().reset();
             if (++runs % 25) continue;
             const std::string after = everything();
             check(after == before, std::string(t) + " stopped at allocation " + std::to_string(n) + " changes\n" + after);
@@ -59,6 +55,24 @@ int main(int argc, char** argv) {
     const auto endless = seqtext::read("int(x,0,100,sin(x^4))");
     check(!backend.evaluate(endless.get(), w) && w.why == Why::TooMuchWork, "stopped by the clock");
     check(everything() == before, "the clock changes what follows");
+
+    // A key stops it too, and that is not a term without a value.
+    static bool pressed;
+    pressed = false;
+    numos::LongTask::whileRunning = [] { if (!pressed) { pressed = true; numos::LongTask::press(KeyCode::AC, false); } };
+    backend.limit = 0;
+    {
+        Engine stoppable(backend);
+        Definition endlessRule;
+        endlessRule.rule[0] = endless.get();
+        stoppable.define(0, endlessRule);
+        Value v;
+        check(!stoppable.term(0, 0, v) && !stoppable.run(1000), "a key stops the term");
+        check(stoppable.takeStopped() && !stoppable.takeStopped() && !stoppable.busy(), "and the engine says it once");
+        check(!stoppable.term(0, 0, v) && stoppable.busy(), "the term is still to be computed");
+    }
+    numos::LongTask::whileRunning = nullptr;
+    check(everything() == before, "the key changes what follows");
 
     // Three calls are stopped at most; a new definition starts again.
     Engine e(backend);

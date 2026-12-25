@@ -42,7 +42,7 @@ constexpr Pair TEXT[] = {
     {"← →  change it   ↑ ↓  step size   EXE  keep   BACK  undo", "← →  cambiarlo   ↑ ↓  salto   EXE  dejarlo   BACK  deshacer"},
     {"TOOLS  other graphs     BACK  define", "TOOLS  otras gráficas     BACK  definir"},
     {"↑ ↓  sequence     TOOLS  other graphs     BACK  define", "↑ ↓  sucesión     TOOLS  otras gráficas     BACK  definir"},
-    {"computing…    the keys answer after each term", "calculando…    las teclas responden tras cada término"},
+    {"computing…    AC stops it", "calculando…    AC lo detiene"},
     // Define
     {"Write %s", "Escribir %s"},
     {"from n = %d", "desde n = %d"},
@@ -169,6 +169,7 @@ constexpr Pair TEXT[] = {
     {"%s is now %s", "%s vale ahora %s"},
     {"%s has no first term to change", "%s no tiene término inicial que cambiar"},
     {"only %s fits the window: AC fits all", "ventana ajustada solo a %s: AC, a todas"},
+    {"Stopped. Any other key goes on", "Detenido. Cualquier otra tecla continúa"},
 };
 static_assert(sizeof(TEXT) / sizeof(TEXT[0]) == S_COUNT, "one pair per Str");
 

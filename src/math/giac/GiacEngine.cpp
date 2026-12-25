@@ -62,6 +62,7 @@
 #include "demo/DemoLiveness.h"
 #endif
 #include "math/AngleModeRuntime.h"
+#include "math/LongTask.h"
 
 namespace giac {
 extern const unary_function_ptr * const at_logb;
@@ -101,6 +102,7 @@ const char* engineFallbackReasonName(EngineFallbackReason reason) {
 struct GiacEngine::State {
     giac::context* ctx = nullptr;
     std::string lastInitError;
+    std::vector<std::pair<std::string, std::string>> assigned;   // by assign(), for restart()
 };
 
 namespace {
@@ -145,11 +147,14 @@ void configureContext(giac::context* ctx) {
 }
 
 // RAII reentrancy gate: engine calls made while another call is on the
-// stack observe entered()==false and are rejected.
+// stack observe entered()==false and are rejected. So are the calls that a
+// calculation goes on making after the user has stopped it. Between the two, an
+// allocation may leave the call with LongTask::Stopped.
 struct CallGuard {
     bool& flag;
     bool ok;
-    explicit CallGuard(bool& f) : flag(f), ok(!f) {
+    LongTask::EngineCall stoppable;
+    explicit CallGuard(bool& f) : flag(f), ok(!f && !LongTask::stopping()) {
         if (ok) {
             flag = true;
 #if NUMOS_PRODUCTION_DEMO_PROFILE
@@ -167,6 +172,12 @@ struct CallGuard {
     }
     bool entered() const { return ok; }
 };
+
+// Every text becomes a Giac expression here.
+giac::gen parseText(const std::string& text, const giac::context* ctx) {
+    LongTask::Whole whole;
+    return giac::gen(text, ctx);
+}
 
 // Captures cout/cerr/logptr during parse+eval so parser and engine
 // messages become MathEngineResult::diagnostic instead of leaking to the
@@ -195,7 +206,7 @@ struct DiagnosticCapture {
 MathEngineResult rejectedReentrant() {
     MathEngineResult r;
     r.status = MathEngineStatus::Unsupported;
-    r.diagnostic = "GiacEngine is non-reentrant: nested call rejected";
+    r.diagnostic = LongTask::stopping() ? "stopped" : "GiacEngine is non-reentrant: nested call rejected";
     return r;
 }
 
@@ -690,6 +701,8 @@ GiacEngine& GiacEngine::instance() {
 
 bool GiacEngine::begin() {
     if (_state && _state->ctx) return true;
+    LongTask::Whole whole;
+    LongTask::afterStop = [] { instance().restart(); };
     try {
         if (!_state) _state = new State();
         _state->ctx = new giac::context;
@@ -710,9 +723,26 @@ bool GiacEngine::begin() {
     }
 }
 
+// WHY: Giac does not restore its modes (complex, approximate, quoted variables)
+// when an exception leaves it, so a calculation that was stopped needs a new
+// context. For everybody else nothing happened: the variables come back, and
+// compiled handles and earlier answers stay valid.
+void GiacEngine::restart() {
+    if (_inCall || !_state) return;
+    const auto assigned = std::move(_state->assigned);
+    const uint32_t generation = _generation;
+    reset();
+    s_generationForHandles = _generation = generation;
+#ifdef NATIVE_SIM
+    g_runtimeDiagnostics.generation = _generation;
+#endif
+    for (const auto& a : assigned) assign(a.first.c_str(), a.second.c_str());
+}
+
 void GiacEngine::reset() {
     if (_inCall) return;  // contract: never yank the context mid-call
     if (_state) {
+        _state->assigned.clear();
 #ifdef NATIVE_SIM
         if (_state->ctx) {
             ++g_runtimeDiagnostics.contextsDestroyed;
@@ -871,7 +901,9 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
                                    bool* outHasTree = nullptr,
                                    EngineResultNode* outApproximateTree = nullptr,
                                    bool* outHasApproximateTree = nullptr,
-                                   bool calculationPolicy = false) {
+                                   bool calculationPolicy = false,
+                                   bool integerRules = true,
+                                   bool realValue = false) {
     MathEngineResult r;
     if (outHasTree) *outHasTree = false;
     if (outHasApproximateTree) *outHasApproximateTree = false;
@@ -883,7 +915,7 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
     try {
         DiagnosticCapture capture(ctx);
 
-        giac::gen parsed(std::string(expression), ctx);
+        giac::gen parsed = parseText(std::string(expression), ctx);
         if (giac::is_undef(parsed) || (calculationPolicy && parsed.type == giac::_STRNG)) {
             r.status = MathEngineStatus::ParseError;
             r.diagnostic = capture.text();
@@ -898,16 +930,21 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
         }
         giac::gen out;
         auto problem = giacinternal::IntegerProblem::None;
-        if (calculationPolicy) {
+        if (integerRules) {
             try {
-                out = giac::eval(giacinternal::prepare(parsed, ctx), giac::eval_level(ctx), ctx);
+                const giac::gen prepared = giacinternal::prepare(parsed, ctx);
+                if (realValue) problem = giacinternal::undefinedBefore(prepared, ctx);
+                if (problem == giacinternal::IntegerProblem::None) {
+                    out = giac::eval(prepared, giac::eval_level(ctx), ctx);
+                    if (realValue && giac::is_inf(out)) problem = giacinternal::undefinedAfter(prepared, ctx);
+                }
                 // WHY: printing takes the square of the number of digits.
                 if (giacinternal::tooLong(out)) problem = giacinternal::IntegerProblem::TooLarge;
             } catch (const giacinternal::IntegerError& e) { problem = e.problem; }
         } else {
             out = giac::eval(parsed, giac::eval_level(ctx), ctx);
         }
-        if (problem == giacinternal::IntegerProblem::TooLarge) {
+        if (calculationPolicy && problem == giacinternal::IntegerProblem::TooLarge) {
             giacinternal::Decimal decimal;
             if (!giacinternal::decimalOf(parsed, ctx, decimal)) problem = giacinternal::IntegerProblem::LargeNumbers;
             else if (!decimal.inRange) problem = decimal.text.find("e-") != std::string::npos ? giacinternal::IntegerProblem::TooSmall : problem;
@@ -917,8 +954,9 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
             }
         }
         if (problem != giacinternal::IntegerProblem::None) {
-            r.status = MathEngineStatus::EvaluationError;
+            r.status = giacinternal::isUndefined(problem) ? MathEngineStatus::Undefined : MathEngineStatus::EvaluationError;
             r.diagnostic = giacinternal::problemText(problem);
+            if (giacinternal::isUndefined(problem)) r.exactText = "undefined";
             if (problem == giacinternal::IntegerProblem::Factorial && outTree && outHasTree) {
                 r.status = MathEngineStatus::Undefined;
                 *outTree = EngineResultNode{};
@@ -1183,7 +1221,7 @@ MathEngineStatus computeCalculusGen(giac::context* ctx,
 
     try {
         DiagnosticCapture capture(ctx);
-        giac::gen authored(request.expression, ctx);
+        giac::gen authored = parseText(std::string(request.expression), ctx);
         if (giac::is_undef(authored)) {
             diagnostic = capture.text();
             if (diagnostic.empty()) diagnostic = "unable to parse calculus expression";
@@ -1195,6 +1233,7 @@ MathEngineStatus computeCalculusGen(giac::context* ctx,
             return MathEngineStatus::Unsupported;
         }
 
+        authored = giacinternal::prepare(authored, ctx);
         const bool authoredInDegrees = !giac::angle_radian(ctx);
         if (authoredInDegrees) {
             int angleBudget = kCalculusInputNodeBudget;
@@ -1259,6 +1298,9 @@ MathEngineStatus computeCalculusGen(giac::context* ctx,
         unevaluated = containsCalculusOperation(
             out, request.operation, 0, operationBudget);
         return MathEngineStatus::Ok;
+    } catch (const giacinternal::IntegerError& e) {
+        diagnostic = giacinternal::problemText(e.problem);
+        return MathEngineStatus::EvaluationError;
     } catch (const std::bad_alloc&) {
         diagnostic = "allocation failure inside Giac calculus";
         return MathEngineStatus::OutOfMemory;
@@ -1298,7 +1340,7 @@ MathEngineResult GiacEngine::simplify(const char* expression) {
 }
 
 StructuredEngineResult GiacEngine::evaluateStructured(const char* expression, bool calculationPolicy,
-                                                       EvaluationAngle angle) {
+                                                       EvaluationAngle angle, bool realValue) {
 #ifdef NATIVE_SIM
     ++g_runtimeDiagnostics.structuredEvaluations;
 #endif
@@ -1317,7 +1359,8 @@ StructuredEngineResult GiacEngine::evaluateStructured(const char* expression, bo
     ScopedRadianMode radianMode(_state->ctx, angle == EvaluationAngle::Radians);
     sr.base = runTextual(_state->ctx, expression, calculationPolicy,
                          &sr.tree, &sr.hasTree,
-                         &sr.approximateTree, &sr.hasApproximateTree, calculationPolicy);
+                         &sr.approximateTree, &sr.hasApproximateTree, calculationPolicy,
+                         /*integerRules=*/true, realValue);
     if (sr.hasTree) sr.fallbackReason = firstFallbackReason(sr.tree);
     return sr;
 }
@@ -1343,12 +1386,13 @@ StructuredEngineResult GiacEngine::transformStructured(
     syncAngleMode(_state->ctx);
     try {
         DiagnosticCapture capture(_state->ctx);
-        giac::gen authored(std::string(expression), _state->ctx);
+        giac::gen authored = parseText(std::string(expression), _state->ctx);
         if (giac::is_undef(authored)) {
             sr.base.status = MathEngineStatus::ParseError;
             sr.base.diagnostic = capture.text();
             return sr;
         }
+        authored = giacinternal::prepare(authored, _state->ctx);
         giac::gen exact;
         switch (operation) {
             case AlgebraTransform::Simplify:
@@ -1380,6 +1424,9 @@ StructuredEngineResult GiacEngine::transformStructured(
             if (printed != sr.base.exactText)
                 sr.base.approximateText = printed;
         }
+    } catch (const giacinternal::IntegerError& e) {
+        sr.base.status = MathEngineStatus::EvaluationError;
+        sr.base.diagnostic = giacinternal::problemText(e.problem);
     } catch (const std::bad_alloc&) {
         sr.base.status = MathEngineStatus::OutOfMemory;
         sr.base.diagnostic = "allocation failure inside Giac transform";
@@ -1422,8 +1469,8 @@ StructuredEngineResult GiacEngine::taylorStructured(
     syncAngleMode(_state->ctx);
     try {
         DiagnosticCapture capture(_state->ctx);
-        giac::gen authored(request.expression, _state->ctx);
-        giac::gen center(request.center, _state->ctx);
+        giac::gen authored = parseText(std::string(request.expression), _state->ctx);
+        giac::gen center = parseText(request.center, _state->ctx);
         if (giac::is_undef(authored) || giac::is_undef(center)) {
             sr.base.status = MathEngineStatus::ParseError;
             sr.base.diagnostic = capture.text();
@@ -1435,6 +1482,8 @@ StructuredEngineResult GiacEngine::taylorStructured(
             sr.base.diagnostic = "Taylor expression exceeds structural limits";
             return sr;
         }
+        authored = giacinternal::prepare(authored, _state->ctx);
+        center = giacinternal::prepare(center, _state->ctx);
         const giac::gen variable(giac::identificateur(request.variable));
         giac::vecteur coefficients;
         if (!giac::taylor(authored, variable, center, request.order,
@@ -1456,6 +1505,9 @@ StructuredEngineResult GiacEngine::taylorStructured(
         recordStructuredTree(sr.tree);
         sr.hasTree = true;
         sr.fallbackReason = firstFallbackReason(sr.tree);
+    } catch (const giacinternal::IntegerError& e) {
+        sr.base.status = MathEngineStatus::EvaluationError;
+        sr.base.diagnostic = giacinternal::problemText(e.problem);
     } catch (const std::bad_alloc&) {
         sr.base.status = MathEngineStatus::OutOfMemory;
         sr.base.diagnostic = "allocation failure inside Giac Taylor expansion";
@@ -1551,7 +1603,7 @@ CalculusTutorVerification GiacEngine::verifyCalculusTutor(
 
     try {
         DiagnosticCapture capture(_state->ctx);
-        giac::gen native(nativeResultExpression, _state->ctx);
+        giac::gen native = parseText(nativeResultExpression, _state->ctx);
         if (giac::is_undef(native)) {
             verification.diagnostic = capture.text();
             if (verification.diagnostic.empty())
@@ -1862,7 +1914,7 @@ StructuredSolveResult runStructuredSolve(
         std::vector<giac::gen> variables;
         variables.reserve(variableNames.size());
         for (const auto& name : variableNames) {
-            giac::gen variable(name, ctx);
+            giac::gen variable = parseText(name, ctx);
             if (variable.type != giac::_IDNT ||
                 variable.print(ctx) != name) {
                 result.status = MathEngineStatus::ParseError;
@@ -1882,8 +1934,8 @@ StructuredSolveResult runStructuredSolve(
                 result.diagnostic = "empty equation side";
                 return result;
             }
-            giac::gen lhs(equation.lhs, ctx);
-            giac::gen rhs(equation.rhs, ctx);
+            giac::gen lhs = parseText(equation.lhs, ctx);
+            giac::gen rhs = parseText(equation.rhs, ctx);
             if(equations.size()==1){authoredLeft=lhs;authoredRight=rhs;}
             containsTrig=containsTrig||periodicSyntax(lhs)||periodicSyntax(rhs);
             if (giac::is_undef(lhs) || giac::is_undef(rhs)) {
@@ -1893,6 +1945,8 @@ StructuredSolveResult runStructuredSolve(
                     result.diagnostic = "unable to parse equation side";
                 return result;
             }
+            lhs = giacinternal::prepare(lhs, ctx);
+            rhs = giacinternal::prepare(rhs, ctx);
             if (authoredInDegrees) {
                 int angleBudget = kSolveWalkBudget;
                 lhs = explicitDegreeTrig(lhs, 0, angleBudget);
@@ -2138,6 +2192,8 @@ StructuredSolveResult runStructuredSolve(
         result.status = MathEngineStatus::Ok;
         result.setKind = result.groups.empty()?SolutionSetKind::NoSolution:SolutionSetKind::Solutions;
         return result;
+    } catch (const giacinternal::IntegerError& e) {
+        return solveFailure(MathEngineStatus::EvaluationError,giacinternal::problemText(e.problem));
     } catch (const std::bad_alloc&) {
         return solveFailure(MathEngineStatus::OutOfMemory);
     } catch (const std::exception& e) {
@@ -2176,7 +2232,7 @@ bool GiacEngine::periodicAnswerCurrent(const StructuredSolveResult& answer) {
     CallGuard guard(_inCall);if(!guard.entered()||!begin())return false;
     try {
         for(const auto& f:answer.families)if(_state->ctx->tabptr&&_state->ctx->tabptr->find(f.variable.c_str())!=_state->ctx->tabptr->end())return false;
-        for(const auto& b:answer.bindings)if(giac::gen(b.name,_state->ctx).eval(1,_state->ctx).print(_state->ctx)!=b.value)return false;}
+        for(const auto& b:answer.bindings)if(parseText(b.name,_state->ctx).eval(1,_state->ctx).print(_state->ctx)!=b.value)return false;}
     catch(...){return false;}return true;
 }
 SetComparison GiacEngine::comparePeriodicSets(const std::vector<AffinePeriodicFamily>& left,
@@ -2298,7 +2354,14 @@ MathEngineResult GiacEngine::assign(const char* name,
         return r;
     }
     syncAngleMode(_state->ctx);
-    return runTextual(_state->ctx, stmt.c_str(), /*simplifyMode=*/false);
+    MathEngineResult result = runTextual(_state->ctx, stmt.c_str(), /*simplifyMode=*/false, nullptr, nullptr, nullptr, nullptr,
+                                         /*calculationPolicy=*/false, /*integerRules=*/false);   // it was computed with them
+    LongTask::Whole whole;
+    auto& kept = _state->assigned;
+    auto it = std::find_if(kept.begin(), kept.end(), [&](const auto& a) { return a.first == name; });
+    if (it == kept.end()) it = kept.insert(it, {name, ""});
+    it->second = valueExpression;
+    return result;
 }
 
 CompiledExpression GiacEngine::compileNumeric(const char* expression,
@@ -2324,7 +2387,7 @@ CompiledExpression GiacEngine::compileNumeric(const char* expression,
 #ifdef NUMOS_MATH_HEADLESS_WASM
         handle._impl->variableName = variable;
 #endif
-        giac::gen parsed(std::string(expression), _state->ctx);
+        giac::gen parsed = parseText(std::string(expression), _state->ctx);
         if (giac::is_undef(parsed)) {
             handle._impl->diag = capture.text();
             if (handle._impl->diag.empty())
@@ -2336,7 +2399,8 @@ CompiledExpression GiacEngine::compileNumeric(const char* expression,
             // variable, and NO context eval() — retaining the raw parse means
             // a context assignment (x:=5) or a DEG-folded constant can never
             // be baked into the handle. Angle mode therefore only matters at
-            // evaluateNumeric() time.
+            // evaluateNumeric() time. The integer rules are only checked.
+            giacinternal::prepare(parsed, _state->ctx);
             std::string offender;
             int budget = 4096;
             if (findDisallowedIdent(parsed, &handle._impl->var, 1, 0, budget,
@@ -2348,7 +2412,7 @@ CompiledExpression GiacEngine::compileNumeric(const char* expression,
         } else {
             // One symbolic normalization up front; samples reuse the DAG.
             handle._impl->expr =
-                giac::eval(parsed, giac::eval_level(_state->ctx), _state->ctx);
+                giac::eval(giacinternal::prepare(parsed, _state->ctx), giac::eval_level(_state->ctx), _state->ctx);
             if (giac::is_undef(handle._impl->expr)) {
                 handle._impl->diag = capture.text();
                 return handle;
@@ -2359,6 +2423,8 @@ CompiledExpression GiacEngine::compileNumeric(const char* expression,
         ++g_runtimeDiagnostics.retainedCompiles;
         ++g_runtimeDiagnostics.liveRetainedHandles;
 #endif
+    } catch (const giacinternal::IntegerError& e) {
+        handle._impl->diag = giacinternal::problemText(e.problem);
     } catch (const std::exception& e) {
         handle._impl->diag = e.what();
     } catch (...) {
@@ -2395,13 +2461,14 @@ CompiledExpression GiacEngine::compileNumeric2D(const char* expression,
         handle._impl->variableName2 = variableB;
 #endif
         handle._impl->twoVars = true;
-        giac::gen parsed(std::string(expression), _state->ctx);
+        giac::gen parsed = parseText(std::string(expression), _state->ctx);
         if (giac::is_undef(parsed)) {
             handle._impl->diag = capture.text();
             if (handle._impl->diag.empty())
                 handle._impl->diag = parsed.print(_state->ctx);
             return handle;
         }
+        giacinternal::prepare(parsed, _state->ctx);
         // Always strict (see compileNumeric strictVariables): raw parse
         // retained, only the two sampling variables may appear free.
         const giac::gen allowed[2] = { handle._impl->var, handle._impl->var2 };
@@ -2418,6 +2485,8 @@ CompiledExpression GiacEngine::compileNumeric2D(const char* expression,
         ++g_runtimeDiagnostics.retainedCompiles;
         ++g_runtimeDiagnostics.liveRetainedHandles;
 #endif
+    } catch (const giacinternal::IntegerError& e) {
+        handle._impl->diag = giacinternal::problemText(e.problem);
     } catch (const std::exception& e) {
         handle._impl->diag = e.what();
     } catch (...) {

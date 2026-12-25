@@ -54,6 +54,7 @@ class Backend {
 public:
     virtual ~Backend() = default;
     virtual bool variable(char name, Value& out) = 0;             // A–F, x, y, z, Ans, PreAns
+    struct Cancelled {};                                          // thrown by evaluate(): the user stopped it
     virtual bool evaluate(const vpam::MathNode* root, Value& out) = 0;   // Calculation
     virtual bool inDegrees() = 0;
     virtual bool complexOn() = 0;

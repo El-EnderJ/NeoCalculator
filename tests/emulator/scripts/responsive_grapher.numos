@@ -1,0 +1,30 @@
+# RESPONSIVE-CORE-01 — keys pressed while Grapher is sampling.
+wait 200
+open_app Grapher
+wait 40
+key down
+key enter
+key x
+key ^
+key 2
+key enter
+wait 20
+while_busy ac
+lkey graph
+wait 30
+screenshot out/responsive_grapher_stopped.ppm
+assert_app Grapher
+# The next key that draws starts again from the beginning.
+key left
+wait 40
+key right
+wait 40
+screenshot out/responsive_grapher_after.ppm
+while_busy ac
+key table
+wait 20
+key down
+key down
+wait 20
+screenshot out/responsive_grapher_table.ppm
+log "responsive_grapher: done"

@@ -99,7 +99,9 @@ private:
     void show(View v);
     void refresh(bool computing = true);                   // rebuild what is on screen from the known terms
     void work();                                           // one slice
-    bool waiting() const { return _slow && _engine && _engine->busy(); }   // each term holds the keys for a while
+    bool waiting() const { return _slow && !_halted && _engine && _engine->busy(); }   // each term takes a while
+    bool haltIfStopped();                                  // AC or BACK during a term: nothing more is computed until another key
+    bool _halted = false;
     bool compute();                                        // the slice itself; true while there is more
     static void workCb(lv_timer_t* t);
     static void saveCb(lv_timer_t* t);

@@ -2,9 +2,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "../../src/input/KeySemanticResolver.h"
 #include "../../src/input/ProductionKeypadScanner.h"
+#include "../../src/math/LongTask.h"
 
 namespace {
 
@@ -202,19 +204,27 @@ void testRepeatRecoveryAndWrap() {
                       rows[key.electricalRow],
                       pressTime + 5000U);
     CHECK(drain(scanner, KeyAction::REPEAT) == 1); // no catch-up burst
-    // Scans from inside a long calculation: nobody reads the queue, so a held
-    // key does not repeat, and a press or a release is still recorded.
-    for (uint32_t t = 6000; t < 12000; t += 5)
+    // During a calculation nobody reads the queue: a held key does not repeat,
+    // and a press or a release is still recorded.
+    {
+        numos::LongTask busy(numos::LongTask::Kind::Asked);
+        for (uint32_t t = 6000; t < 12000; t += 5)
+            scanner.ingestRow(key.electricalRow, rows[key.electricalRow],
+                              pressTime + t);
+        CHECK(scanner.queuedEventCount() == 0);
+        for (uint32_t t = 0; t < 8; ++t)
+            scanner.ingestRow(key.electricalRow, 0, pressTime + 12000 + t);
+        CHECK(drain(scanner, KeyAction::RELEASE) == 1);
+        for (uint32_t t = 0; t < 8; ++t)
+            scanner.ingestRow(key.electricalRow, rows[key.electricalRow],
+                              pressTime + 13000 + t);
+        CHECK(drain(scanner, KeyAction::PRESS) == 1);
+    }
+    // Held through a slow screen: one repeat waits in the queue, not a burst.
+    for (uint32_t t = 14000; t < 20000; t += 5)
         scanner.ingestRow(key.electricalRow, rows[key.electricalRow],
-                          pressTime + t, false);
-    CHECK(scanner.queuedEventCount() == 0);
-    for (uint32_t t = 0; t < 8; ++t)
-        scanner.ingestRow(key.electricalRow, 0, pressTime + 12000 + t, false);
-    CHECK(drain(scanner, KeyAction::RELEASE) == 1);
-    for (uint32_t t = 0; t < 8; ++t)
-        scanner.ingestRow(key.electricalRow, rows[key.electricalRow],
-                          pressTime + 13000 + t, false);
-    CHECK(drain(scanner, KeyAction::PRESS) == 1);
+                          pressTime + t);
+    CHECK(drain(scanner, KeyAction::REPEAT) == 1);
 
     scanner.forceReleaseAll(pressTime + 5001U);
     CHECK(drain(scanner, KeyAction::RELEASE) == 1);
@@ -248,10 +258,18 @@ void testOverflowPolicy() {
     settle(scanner, rows, now); // 50 queued PRESS events
     CHECK(scanner.queuedEventCount() == 50);
 
-    // Generate enough repeat traffic to overflow the fixed queue.
+    // Held keys add nothing to a queue that nobody reads. Presses do, until it
+    // is full: 50 keys released and pressed again, several times.
     for (int cycle = 0; cycle < 10; ++cycle) {
         now += cycle == 0 ? 500U : 80U;
         scan(scanner, rows, now);
+    }
+    CHECK(scanner.queuedEventCount() == 50);
+    for (int cycle = 0; cycle < 4; ++cycle) {
+        rows.fill(0);
+        settle(scanner, rows, now);
+        rows.fill(0x03FFU);
+        settle(scanner, rows, now);
     }
     CHECK(scanner.queuedEventCount() <=
           ProductionKeypadScanner::kQueueCapacity);
@@ -269,6 +287,169 @@ void testOverflowPolicy() {
         if (event.action == KeyAction::PRESS) down[i] = true;
         if (event.action == KeyAction::RELEASE) CHECK(down[i]);
     }
+}
+
+// ── Keys pressed while something is being calculated ───────────────────────
+
+using numos::LongTask;
+
+void tap(ProductionKeypadScanner& scanner, const KeyCode code, uint32_t& now) {
+    const auto& key = kProductionKeypadMap[mappingIndex(code)];
+    std::array<uint16_t, 5> rows{};
+    rows[key.electricalRow] = 1U << key.electricalColumn;
+    for (int i = 0; i < 16; ++i, now += 5) scan(scanner, rows, now);   // 80 ms
+    rows = {};
+    for (int i = 0; i < 16; ++i, now += 5) scan(scanner, rows, now);
+}
+
+// The presses that reach the application, as text: "2 3 EXE".
+std::vector<KeyCode> presses(ProductionKeypadScanner& scanner) {
+    std::vector<KeyCode> out;
+    std::array<int, 50> down{};
+    KeyEvent event;
+    while (scanner.pollEvent(event)) {
+        const std::size_t i = event.row * 10U + event.col;
+        CHECK(event.action != KeyAction::REPEAT);
+        if (event.action == KeyAction::PRESS) { out.push_back(event.code); ++down[i]; }
+        if (event.action == KeyAction::RELEASE) CHECK(--down[i] == 0);   // never without its press
+    }
+    for (const int d : down) CHECK(d == 0);
+    return out;
+}
+
+KeyCode exeKey() {
+    return mappingIndex(KeyCode::EXE) < kProductionKeypadMap.size() ? KeyCode::EXE : KeyCode::ENTER;
+}
+
+void testKeysDuringCalculation() {
+    using Keys = std::vector<KeyCode>;
+    const KeyCode exe = exeKey();
+    ProductionKeypadScanner scanner;
+    uint32_t now = 1000;
+    auto start = [&] { tap(scanner, KeyCode::NUM_7, now); tap(scanner, exe, now); presses(scanner); };
+    const Keys twenty = {KeyCode::NUM_1, KeyCode::NUM_2, KeyCode::ADD, KeyCode::NUM_3, KeyCode::SHIFT,
+        KeyCode::SIN, KeyCode::LEFT, KeyCode::DEL, KeyCode::ALPHA, KeyCode::NUM_4, KeyCode::NUM_5, KeyCode::NUM_5,
+        KeyCode::RIGHT, KeyCode::MUL, KeyCode::NUM_6, KeyCode::HOME, KeyCode::DOWN, KeyCode::NUM_8, KeyCode::NUM_9, KeyCode::NUM_0};
+
+    // Twenty short presses: all, in order, and the calculation goes on.
+    start();
+    {
+        LongTask task(LongTask::Kind::Asked);
+        for (const KeyCode k : twenty) tap(scanner, k, now);
+        CHECK(!LongTask::stopping());
+        CHECK(task.finish());
+    }
+    CHECK(presses(scanner) == twenty);
+
+    // More than a hundred, with their releases.
+    start();
+    {
+        LongTask task(LongTask::Kind::Asked);
+        for (int i = 0; i < 6; ++i) for (const KeyCode k : twenty) tap(scanner, k, now);
+    }
+    CHECK(presses(scanner).size() == 120 && scanner.overflowCount() == 0);
+
+    // AC and BACK cancel, and nothing else of them remains.
+    for (const KeyCode stop : {KeyCode::AC, KeyCode::BACK}) {
+        start();
+        LongTask task(LongTask::Kind::Asked);
+        tap(scanner, KeyCode::NUM_1, now);
+        CHECK(!LongTask::stopping());
+        tap(scanner, stop, now);
+        CHECK(LongTask::stopping());
+        tap(scanner, stop, now);                 // pressed again while it stops
+        tap(scanner, KeyCode::NUM_2, now);
+        CHECK(!task.finish() && task.cancelled());
+        CHECK((presses(scanner) == Keys{KeyCode::NUM_1, KeyCode::NUM_2}));
+        tap(scanner, stop, now);                 // now it is a normal key
+        CHECK((presses(scanner) == Keys{stop}));
+    }
+
+    // SHIFT AC cancels as AC does, and the SHIFT does not stay.
+    start();
+    {
+        LongTask task(LongTask::Kind::Asked);
+        tap(scanner, KeyCode::NUM_1, now);
+        tap(scanner, KeyCode::SHIFT, now);
+        tap(scanner, KeyCode::AC, now);
+        tap(scanner, KeyCode::NUM_2, now);
+        CHECK(!task.finish());
+    }
+    CHECK((presses(scanner) == Keys{KeyCode::NUM_1, KeyCode::NUM_2}));
+
+    // EXE again and again is ignored; after another key it is a new order.
+    start();
+    {
+        LongTask task(LongTask::Kind::Asked);
+        for (int i = 0; i < 5; ++i) tap(scanner, exe, now);
+        CHECK(scanner.queuedEventCount() == 0);
+        tap(scanner, KeyCode::NUM_5, now);
+        tap(scanner, exe, now);
+        tap(scanner, exe, now);
+        CHECK(task.finish());
+    }
+    CHECK((presses(scanner) == Keys{KeyCode::NUM_5, exe}));
+
+    // The calculation was not started by EXE: this EXE is not a repetition.
+    tap(scanner, KeyCode::NUM_5, now);
+    presses(scanner);
+    {
+        LongTask task(LongTask::Kind::Asked);
+        tap(scanner, exe, now);
+    }
+    CHECK((presses(scanner) == Keys{exe}));
+
+    // A redraw: AC stops it and also reaches the application; EXE is not lost.
+    start();
+    {
+        LongTask task(LongTask::Kind::Background);
+        tap(scanner, exe, now);
+        tap(scanner, KeyCode::BACK, now);
+        tap(scanner, KeyCode::BACK, now);
+        CHECK(LongTask::stopping());
+        CHECK(!task.finish() && task.cancelled());
+    }
+    CHECK((presses(scanner) == Keys{exe, KeyCode::BACK, KeyCode::BACK}));
+
+    // Injected keys (serial port) follow the same rules.
+    start();
+    {
+        const auto& ac = kProductionKeypadMap[mappingIndex(KeyCode::AC)];
+        LongTask task(LongTask::Kind::Asked);
+        scanner.injectEvent(ac.electricalRow, ac.electricalColumn, KeyAction::PRESS);
+        scanner.injectEvent(ac.electricalRow, ac.electricalColumn, KeyAction::RELEASE);
+        CHECK(!task.finish());
+    }
+    CHECK(presses(scanner).empty());
+
+    // One inside another belongs to the outer one.
+    {
+        LongTask outer(LongTask::Kind::Asked);
+        {
+            LongTask inner(LongTask::Kind::Background);
+            CHECK(LongTask::press(KeyCode::AC, false) == LongTask::KeyFate::Cancel);
+            CHECK(!inner.finish());
+        }
+        CHECK(LongTask::stopping());
+        CHECK(!outer.finish());
+    }
+    CHECK(!LongTask::stopping() && !LongTask::active());
+
+    // HOME: what was pressed after it is kept, what is held stops repeating.
+    tap(scanner, KeyCode::HOME, now);
+    tap(scanner, KeyCode::NUM_3, now);
+    const auto& down = kProductionKeypadMap[mappingIndex(KeyCode::DOWN)];
+    std::array<uint16_t, 5> rows{};
+    rows[down.electricalRow] = 1U << down.electricalColumn;
+    settle(scanner, rows, now);
+    KeyEvent event;
+    CHECK(scanner.pollEvent(event) && event.code == KeyCode::HOME);
+    scanner.stopRepeats();
+    for (int i = 0; i < 400; ++i, now += 5) scan(scanner, rows, now);
+    rows = {};
+    settle(scanner, rows, now);
+    CHECK(scanner.pollEvent(event) && event.action == KeyAction::RELEASE);
+    CHECK((presses(scanner) == Keys{KeyCode::NUM_3, KeyCode::DOWN}));
 }
 
 void testModifiersAndContexts() {
@@ -382,6 +563,7 @@ int main() {
     testChordsAndBounce();
     testRepeatRecoveryAndWrap();
     testOverflowPolicy();
+    testKeysDuringCalculation();
     testModifiersAndContexts();
     if (g_failures != 0) {
         std::fprintf(stderr, "production keypad suite: %d failure(s)\n",

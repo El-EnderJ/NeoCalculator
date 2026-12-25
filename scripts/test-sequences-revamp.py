@@ -272,13 +272,13 @@ def waiting(f, footer):
 
 
 @flow('waiting')
-def _(f): waiting(f, 'computing…____the_keys_answer_after_each_term')
+def _(f): waiting(f, 'computing…____AC_stops_it')
 
 
 @flow('waiting-spanish', start=False)
 def _(f):
     f.do('set_locale es-ES', 'open_app Sequences', 'wait 60')
-    waiting(f, 'calculando…____las_teclas_responden_tras_cada_término')
+    waiting(f, 'calculando…____AC_lo_detiene')
 
 
 @flow('memory-file', start=True)

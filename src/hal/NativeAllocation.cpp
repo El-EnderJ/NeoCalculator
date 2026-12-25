@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The emulator's operator new, so that GiacTimeLimit works in it too. The
+// The emulator's operator new, so that LongTask works in it too. The
 // calculator has its own, in PSRAM (GiacAlloc.cpp). Apart from src/math: the
 // host tests that count allocations bring theirs.
 #include <cstdlib>
 #include <new>
 
-#include "../math/giac/GiacTimeLimit.h"
+#include "../math/LongTask.h"
 
 #if !defined(ARDUINO)
 void* operator new(std::size_t size) {
-    numos::GiacTimeLimit::check();
+    numos::LongTask::check();
     if (void* p = std::malloc(size ? size : 1)) return p;
     throw std::bad_alloc();
 }

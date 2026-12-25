@@ -1,0 +1,12 @@
+# RESPONSIVE-CORE-01 — a NeoLanguage program that never ends can be stopped.
+wait 450
+open_app NeoLanguage
+wait 30
+neo_source integrate(sin(x)^90,x)
+while_busy ac
+key f5
+assert_neo_console_contains "[Stopped]"
+neo_source simplify(x+0)
+key f5
+assert_neo_console_contains "=> x"
+log "responsive_neolanguage: done"

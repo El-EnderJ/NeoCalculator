@@ -90,6 +90,9 @@ public:
     bool busy() const { return !_tasks.empty() || !_queue.empty(); }
     void dropRequests() { _queue.clear(); }          // before asking for another screen
     void cancel();
+    // True once after the user stopped a call to Calculation: the requests are
+    // gone, no term was marked, and asking for it again starts it again.
+    bool takeStopped() { const bool was = _userStopped; _userStopped = false; return was; }
 
     // The smallest n whose term is a decimal only because the exact fraction
     // got too long. False while unknown or when none has been seen.
@@ -188,6 +191,7 @@ private:
     void link();
     void evict(size_t target);
     void outOfMemory();
+    void userStopped();
     void charge(Task& t, const Value& v);
 
     Backend& _backend;
@@ -199,6 +203,7 @@ private:
     uint32_t _clock = 0;
     uint64_t _spent = 0;
     int64_t _budget = 0;
+    bool _userStopped = false;
     bool _quick = false;                             // inside quick(): Calculation is not called
     bool _light = false, _asked = false;             // and there: nothing large so far; it had to be called
     Value _rangeValue;

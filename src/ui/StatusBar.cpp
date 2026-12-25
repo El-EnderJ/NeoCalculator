@@ -49,6 +49,28 @@ void StatusBar::showActiveNotice(const char* text) {
 StatusBar* StatusBar::s_active = nullptr;
 
 namespace {
+constexpr uint32_t PASSING_MS = 2000;
+char s_titleBefore[32];
+const char* s_passing = nullptr;
+lv_timer_t* s_passingTimer = nullptr;
+}  // namespace
+
+void StatusBar::showPassingNotice(const char* text) {
+    if (!s_active || !s_active->_titleLabel) return;
+    const char* shown = lv_label_get_text(s_active->_titleLabel);
+    if (shown != s_passing) std::snprintf(s_titleBefore, sizeof(s_titleBefore), "%s", shown);
+    showActiveNotice(s_passing = text);
+    if (s_passingTimer) { lv_timer_reset(s_passingTimer); return; }
+    s_passingTimer = lv_timer_create([](lv_timer_t* timer) {
+        if (s_active && s_active->_titleLabel && lv_label_get_text(s_active->_titleLabel) == s_passing)
+            s_active->setTitle(s_titleBefore);
+        s_passing = nullptr;
+        s_passingTimer = nullptr;
+        lv_timer_delete(timer);
+    }, PASSING_MS, nullptr);
+}
+
+namespace {
 int s_fixedClockMinutes = -1;   // < 0: live wall clock
 }
 

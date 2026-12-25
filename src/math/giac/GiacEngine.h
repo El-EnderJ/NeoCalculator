@@ -376,7 +376,9 @@ public:
     // Radians is scoped to this call, for mathematical display transforms
     // (complex phase). It never changes the user's input angle setting.
     StructuredEngineResult evaluateStructured(const char* expression, bool calculationPolicy = false,
-        EvaluationAngle angle = EvaluationAngle::Current);
+        EvaluationAngle angle = EvaluationAngle::Current, bool realValue = false);
+    // realValue: 1/0, tan(pi/2) or ln(0) in the expression is Undefined with its
+    // reason in the diagnostic. Limits and improper integrals keep their infinities.
 
     /**
      * Apply one typed algebraic transform to an already-authored expression.
@@ -512,6 +514,7 @@ public:
 
 private:
     GiacEngine() = default;
+    void restart();            // after a calculation was stopped (LongTask)
     struct State;
     State* _state = nullptr;   // created by begin()
     bool _inCall = false;      // reentrancy rejection

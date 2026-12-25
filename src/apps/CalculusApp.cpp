@@ -1,4 +1,6 @@
 #include "ui/Toolbox.h"
+#include "ui/BusyNotice.h"
+#include "math/EngineMessages.h"
 /*
  * NeoCalculator - NumOS
  * Copyright (C) 2026 Juan Ramon
@@ -965,7 +967,13 @@ void CalculusApp::computeResult() {
     _resultExpr = nullptr;
     _integralFound = false;
     _resultKind = ResultKind::None;
-    computeGiacResult();
+    if (!ui::busynotice::calculate([this] { computeGiacResult(); })) {
+        _giacResult = numos::StructuredCalculusResult();
+        showInput();
+        ui::busynotice::stopped();                   // showInput() wrote the title again
+        return;
+    }
+    showResult();
 
     const char* kind = _resultKind == ResultKind::Structured
         ? "structured" : (_resultKind == ResultKind::TextFallback
@@ -985,7 +993,6 @@ void CalculusApp::computeGiacResult() {
             _inputRow, _serializedInput, serializerError)) {
         _giacResult.status = numos::MathEngineStatus::ParseError;
         _giacResult.diagnostic = serializerError;
-        showResult();
         return;
     }
 
@@ -1012,7 +1019,6 @@ void CalculusApp::computeGiacResult() {
             _tutorDiagnostic.clear(); // Do not allocate while handling tutor OOM.
         }
     }
-    showResult();
 }
 
 void CalculusApp::runNativeTutor(const numos::CalculusRequest& request) {
@@ -1224,6 +1230,7 @@ void CalculusApp::buildResultDisplay() {
                 title = "Memory full"; message = "Clear the input and try again."; break;
             default: break;
         }
+        if (const char* known = numos::engineMessage(_giacResult.diagnostic, false)) message = known;
         lv_label_set_text(_resultTitle, title);
         lv_label_set_text(_resultFallback, message);
         lv_obj_remove_flag(_resultFallback, LV_OBJ_FLAG_HIDDEN);

@@ -65,12 +65,13 @@ enum class Relation : uint8_t { Equal, Less, Greater, LessEqual, GreaterEqual };
  *   TooLong          → "expression too long"     (serialised form exceeds 63 chars)
  *   ConstantRelation → "constant relation"       (e.g. "1=2", "pi<e")
  *   Unsupported      → "unsupported node"        (AST node the pipeline can't serialise)
+ *   TooLarge         → "numbers too large"       (size limits of the engine, GiacIntegers.h)
  * An invalid slot NEVER plots, never traces, never tabulates — visible refusal
  * instead of a silent wrong picture (e.g. the old "x=" ⇒ line x=0 bug).
  */
 enum class InvalidReason : uint8_t {
     None, Syntax, OneSided, MultiRelation, UnknownIdent,
-    TooLong, ConstantRelation, Unsupported
+    TooLong, ConstantRelation, Unsupported, TooLarge
 };
 
 /// Canonical base string for an InvalidReason (UnknownIdent's "<ident>" detail
@@ -84,6 +85,7 @@ inline const char* invalidReasonText(InvalidReason r) {
         case InvalidReason::TooLong:          return "expression too long";
         case InvalidReason::ConstantRelation: return "constant relation";
         case InvalidReason::Unsupported:      return "unsupported node";
+        case InvalidReason::TooLarge:         return "numbers too large";
         default:                              return "";
     }
 }

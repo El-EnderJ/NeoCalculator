@@ -466,8 +466,97 @@ const char* problemText(IntegerProblem p) {
         case IntegerProblem::Negative: return "integer: negative argument";
         case IntegerProblem::NotInteger: return "integer: integers only";
         case IntegerProblem::Factorial: return "integer: factorial of a negative integer";
+        case IntegerProblem::DivisionByZero: return "undefined: division by zero";
+        case IntegerProblem::LogarithmOfZero: return "undefined: logarithm of zero";
+        case IntegerProblem::Tangent: return "undefined: tangent";
+        case IntegerProblem::NoValue: return "undefined: no real value";
     }
     return "";
+}
+
+// ── Where a real expression has no value ────────────────────────────────────
+
+namespace {
+
+struct UndefinedFinder {
+    giac::context* ctx;
+    bool wide;                                       // after: every function, and what costs more to look at
+
+    static bool isOperator(const gen& g) {           // with its own variable, or limits of its own
+        return is(g, giac::at_limit) || is(g, giac::at_integrate) || is(g, giac::at_int) || is(g, giac::at_sum) || is(g, giac::at_product) || is(g, giac::at_derive);
+    }
+    // An infinity or i that the user wrote; in the second form, a limit or an integral.
+    static bool contains(const gen& g, bool limits, int depth = 0) {
+        if (depth > MAX_DEPTH) return true;
+        switch (g.type) {
+            case giac::_CPLX: return !limits;
+            case giac::_IDNT: return !limits && giac::is_inf(g);
+            case giac::_VECT:
+                for (const gen& c : *g._VECTptr) if (contains(c, limits, depth + 1)) return true;
+                return false;
+            case giac::_SYMB:
+                if (limits && (is(g, giac::at_limit) || is(g, giac::at_integrate) || is(g, giac::at_int))) return true;
+                return contains(g._SYMBptr->feuille, limits, depth + 1);
+            default: return false;
+        }
+    }
+
+    gen value(const gen& g) { return giac::eval(g, giac::eval_level(ctx), ctx); }
+    bool isZero(const gen& g) {
+        if (g.type == giac::_DOUBLE_) return g._DOUBLE_val == 0;
+        if (g.type == giac::_INT_) return g.val == 0;
+        if (g.type == giac::_ZINT) return false;
+        if (contains(g, true)) return wide && giac::is_zero(value(g), ctx);
+        const double v = number(g, ctx);
+        if (v == v ? std::fabs(v) > 1e-6 : !wide) return false;
+        const gen e = value(g);
+        return e.type == giac::_DOUBLE_ ? e._DOUBLE_val == 0 : giac::is_zero(e, ctx) || giac::is_zero(giac::_simplify(e, ctx), ctx);
+    }
+    bool isInfinite(const gen& g) { return giac::is_inf(value(g)); }
+    static bool hasDouble(const gen& g, int depth = 0) {
+        if (depth > MAX_DEPTH) return false;
+        if (g.type == giac::_DOUBLE_) return true;
+        if (g.type == giac::_SYMB) return hasDouble(g._SYMBptr->feuille, depth + 1);
+        if (g.type == giac::_VECT) for (const gen& c : *g._VECTptr) if (hasDouble(c, depth + 1)) return true;
+        return false;
+    }
+
+    IntegerProblem at(const gen& g, int depth) {
+        if (depth > MAX_DEPTH) return IntegerProblem::None;
+        if (g.type == giac::_VECT) {
+            for (const gen& c : *g._VECTptr) {
+                const IntegerProblem p = at(c, depth + 1);
+                if (p != IntegerProblem::None) return p;
+            }
+            return IntegerProblem::None;
+        }
+        if (g.type != giac::_SYMB || isOperator(g)) return IntegerProblem::None;
+        const gen& f = g._SYMBptr->feuille;
+        const IntegerProblem inside = at(f, depth + 1);
+        if (inside != IntegerProblem::None) return inside;
+        const vecteur* v = pair(g);
+        if (is(g, giac::at_inv) && isZero(f)) return IntegerProblem::DivisionByZero;
+        if (is(g, giac::at_division) && v && isZero((*v)[1])) return IntegerProblem::DivisionByZero;
+        if (is(g, giac::at_pow) && v && isZero((*v)[0]) && number((*v)[1], ctx) < 0) return IntegerProblem::DivisionByZero;
+        if ((is(g, giac::at_ln) || is(g, giac::at_log10)) && isZero(f)) return IntegerProblem::LogarithmOfZero;
+        if (is(g, giac::at_tan) && !hasFree(f, ctx) && !contains(f, true) && isInfinite(g)) return IntegerProblem::Tangent;
+        if (!wide || !isInfinite(g)) return IntegerProblem::None;
+        return hasDouble(f) ? IntegerProblem::TooLarge : IntegerProblem::NoValue;
+    }
+};
+
+}  // namespace
+
+IntegerProblem undefinedBefore(const gen& prepared, giac::context* ctx) {
+    if (UndefinedFinder::contains(prepared, false)) return IntegerProblem::None;
+    return UndefinedFinder{ctx, false}.at(prepared, 0);
+}
+
+IntegerProblem undefinedAfter(const gen& prepared, giac::context* ctx) {
+    // A limit or an improper integral is infinite, and that is its answer.
+    if (UndefinedFinder::contains(prepared, false) || UndefinedFinder::contains(prepared, true)) return IntegerProblem::None;
+    const IntegerProblem p = UndefinedFinder{ctx, true}.at(prepared, 0);
+    return p == IntegerProblem::None ? IntegerProblem::NoValue : p;
 }
 
 bool tooLong(const gen& value) { return digits(value) > 2 * MAX_DIGITS; }

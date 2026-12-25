@@ -112,7 +112,7 @@ printf '%s\n' "${giac_srcs[@]}" | \
   xargs -P "$JOBS" -I{} bash -c 'compile_one "$1" "$GIAC_HOST_GIAC_CXXFLAGS" "$GIAC_HOST_CXX"' _ {}
 
 # --- production engine + host stubs (Giac-aware project TUs) ---
-printf '%s\n' src/math/giac/GiacEngine.cpp src/math/giac/GiacIntegers.cpp src/math/giac/GiacHostStubs.cpp | \
+printf '%s\n' src/math/giac/GiacEngine.cpp src/math/giac/GiacIntegers.cpp src/math/LongTask.cpp src/math/giac/GiacHostStubs.cpp | \
   xargs -P "$JOBS" -I{} bash -c 'compile_one "$1" "$GIAC_HOST_ENGINE_CXXFLAGS" "$GIAC_HOST_CXX" always' _ {}
 
 # --- vpam::g_angleMode link closure (production MathEvaluator + deps; the

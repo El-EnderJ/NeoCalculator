@@ -12,6 +12,7 @@
 #include "../math/cas/SymIntegrate.h"
 #include "../math/cas/SymSimplify.h"
 #include "../math/cas/SystemSolver.h"
+#include "../math/EngineMessages.h"
 #include "../math/giac/EngineContracts.h"
 
 namespace {
@@ -118,13 +119,18 @@ void NeoMathBackend::note(NeoMathOperation operation,
     _lastStatus = status;
 }
 
+static NeoValue errorValue(const std::string& diagnostic) {
+    const char* known = numos::engineMessage(diagnostic, false);
+    return NeoValue::makeError(known ? known : diagnostic);
+}
+
 NeoMathResult NeoMathBackend::error(numos::MathEngineStatus status,
                                     const std::string& diagnostic) {
     _lastStatus = status;
     NeoMathResult result;
     result.status = status;
     result.diagnostic = diagnostic;
-    result.value = NeoValue::makeError(diagnostic);
+    result.value = errorValue(diagnostic);
     return result;
 }
 
@@ -204,7 +210,7 @@ NeoMathResult NeoMathBackend::resultFromGiac(
     out.diagnostic = result.base.diagnostic;
     out.unevaluated = unevaluated;
     if (!result.base.ok()) {
-        out.value = NeoValue::makeError(out.diagnostic);
+        out.value = errorValue(out.diagnostic);
         return out;
     }
     if (!result.hasTree) {
@@ -1007,7 +1013,7 @@ NeoMathResult NeoMathBackend::differentiate(
             opaque.text = giac.exactText;
             result.value = valueFromTree(std::move(opaque), giac.unevaluated);
         }
-    } else result.value = NeoValue::makeError(result.diagnostic);
+    } else result.value = errorValue(result.diagnostic);
     note(NeoMathOperation::Differentiate, result.status);
     return result;
 }
@@ -1071,7 +1077,7 @@ NeoMathResult NeoMathBackend::integrate(
             opaque.text = giac.exactText;
             result.value = valueFromTree(std::move(opaque), giac.unevaluated);
         }
-    } else result.value = NeoValue::makeError(result.diagnostic);
+    } else result.value = errorValue(result.diagnostic);
     note(NeoMathOperation::Integrate, result.status);
     return result;
 }
@@ -1168,7 +1174,7 @@ NeoMathResult NeoMathBackend::solve(
         }
         result.value = NeoValue::makeList(roots);
     } else {
-        result.value = NeoValue::makeError(result.diagnostic);
+        result.value = errorValue(result.diagnostic);
     }
     note(NeoMathOperation::Solve, result.status);
     return result;
@@ -1278,7 +1284,7 @@ NeoMathResult NeoMathBackend::solveSystem(
     result.status = giac.status;
     result.diagnostic = giac.diagnostic;
     if (!giac.ok()) {
-        result.value = NeoValue::makeError(result.diagnostic);
+        result.value = errorValue(result.diagnostic);
         note(NeoMathOperation::SolveSystem, result.status);
         return result;
     }

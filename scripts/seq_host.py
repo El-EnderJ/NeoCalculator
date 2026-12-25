@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build(name, build_dir, out, extra=()):
+def build(name, build_dir, out, extra=(), link=()):
     """tests/host/NAME.cpp -> OUT/NAME.exe"""
     cxx = shutil.which('g++') or 'C:/mingw64/bin/g++.exe'
     env = dict(os.environ, PATH=str(Path(cxx).parent) + os.pathsep + os.environ['PATH'])
@@ -32,7 +32,7 @@ def build(name, build_dir, out, extra=()):
     rsp = out / (name + '.rsp')
     rsp.write_text('\n'.join('"' + Path(x).as_posix() + '"' for x in [*objects, *shared, *libs]))
     exe = out / (name + '.exe')
-    r = subprocess.run([cxx, *(['-static'] if os.name == 'nt' else []), '@' + str(rsp), '-Wl,--gc-sections', '-o', str(exe)], cwd=ROOT, env=env, capture_output=True, text=True)
+    r = subprocess.run([cxx, *(['-static'] if os.name == 'nt' else []), '@' + str(rsp), '-Wl,--gc-sections', *link, '-o', str(exe)], cwd=ROOT, env=env, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f'{name}: link failed\n{r.stderr[-4000:]}')
     return exe

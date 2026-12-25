@@ -1,0 +1,266 @@
+# SEQUENCES-REVAMP-01
+
+Branch `sequences-revamp-01`, 2026-12-25. Phases 1 (engine) and 2 (Define, Table, Graph) are done.
+Phase 3 (Study) has not been started. Nothing has been measured on the calculator yet: the numbers
+below come from the emulator, the PC or the firmware image.
+
+## Base
+
+The branch starts at `5923ef3`, the tip of `probability-revamp-01`. It contains Statistics
+(`3e7db64`), Regression (`305dd02`), Matrices (`8f7b97f`), the ∫ key (`a2e7e5c`), the Σ key
+(`6657a0b`), the single-app partition (`0c3690a`) and Probability.
+
+| Commit | What |
+|---|---|
+| `9574293` | Engine, host checks and validation |
+| `ba0cbb9` | Shared: the words of a definition by cases can be set by the app that shows it |
+| `7a97704` | The new app |
+| `b1ed13e` | Smoke scripts, engine checks and flows in CI |
+| `bf7c6b3`, `c1a58ea`, `2a76222` | Cobweb drawing fixes, the device checklist as a flow |
+
+## What was wrong
+
+`SequencesApp::recompute()` searched the text for patterns with `strstr` and `sscanf`. Reproduced
+before writing anything:
+
+| Typed | Shown | Right |
+|---|---|---|
+| 2^n | 2, 2, 2, 2 | 1, 2, 4, 8 |
+| 3n − 2 | 0, 3, 6, 9 | −2, 1, 4, 7 |
+| n^3 | 0, 0, 0, 0 | 0, 1, 8, 27 |
+
+There were no recursions, sums or graph. The file was replaced completely.
+
+## Engine
+
+`src/math/seq/`, no LVGL.
+
+- **Expressions.** They are typed in the same editor as Calculation. `SeqProgram` reads the tree
+  through `inputrow::visit`, the contract Calculation uses for precedence, signs and implicit
+  products, so there is no second parser. What has a native operation runs natively; what does not
+  (an integral, a derivative, …) is sent to Calculation for each term. When the app is idle it
+  compares three terms with Calculation. If one differed, that sequence would use Calculation
+  from then on and the log would say so.
+- **Exact numbers** use the big integers already in the firmware (libtommath). Decimals typed by
+  the user are exact fractions: 1.5 is 3/2.
+- **Recursions** read index n of every sequence, so a coupled system uses the old values by
+  construction.
+- **Links.** Any index is allowed: uₙ₊₁ − uₙ, u(2n), S_u(n). Circular definitions are found
+  before computing, and the message names the sequences involved.
+- **Cases.** Up to four, each with a comparison (also a chain, 5 ≤ n < 10), "is even", "is odd" or
+  "otherwise". Even and odd test the term in a recursion and n in an explicit rule.
+- **Undefined** is a value with a reason: divides by 0, not a real number, no case applies, it uses
+  a term without value… Terms and sums that depend on it are undefined too.
+- **Work in slices.** A request is queued and a timer advances it a few milliseconds at a time.
+  Any key goes first. Terms are kept, so moving through the table never starts again.
+
+### NodePiecewise
+
+It can be drawn, but not typed or evaluated. Making it editable would have needed large changes in
+the shared editor. Instead, each case has its own two fields in the editor of the app, and
+the card draws the result with `NodePiecewise`. The only shared change is `vpam::g_caseWords`: the
+words "if" and "otherwise" can be set, so they can be translated. Their defaults are the old ones.
+
+### Limits
+
+| What | Limit | Past it |
+|---|---|---|
+| Exact numerator and denominator | 1,000 bits (about 301 digits) | decimals; the table says from which n |
+| Size of a decimal | about 1.8e308 | "too large" |
+| First index | 0 to 1,000,000 | not accepted |
+| Index of an explicit term | 1,000,000,000 | undefined, "beyond the last index computed" |
+| Recursions and sums | 100,000 steps from the first index | the same |
+| Work for one term | 400,000 units | undefined, "it takes too much work" |
+| Memory for all the terms | 3 MB of PSRAM, 384 KB of it for long fractions | old terms are dropped and computed again when needed |
+
+Sequences are real. Where Calculation would give a complex number the term is "not a real number",
+also with complex results on.
+
+## Validation
+
+`scripts/validate-sequences.py` compares the engine with an independent implementation (Python's
+Fraction, and mpmath with 50 digits). Exact results must be identical; decimals must agree to 1e-12.
+
+| Group | Cases | Checks | PASS | FAIL |
+|---|---:|---:|---:|---:|
+| Explicit | 54 | 236 | 236 | 0 |
+| Recursive | 17 | 68 | 68 | 0 |
+| Linked | 12 | 45 | 45 | 0 |
+| Coupled | 5 | 36 | 36 | 0 |
+| By cases | 14 | 183 | 183 | 0 |
+| Sums | 7 | 30 | 30 | 0 |
+| Undefined terms | 12 | 35 | 35 | 0 |
+| Large n | 8 | 18 | 18 | 0 |
+| Messages | 15 | 15 | 15 | 0 |
+| Random expressions | 60 | 360 | 360 | 0 |
+| Native against Calculation | 146 | 1,022 | 1,022 | 0 |
+| **Total** | **350** | **2,048** | **2,048** | **0** |
+
+It includes every anchor value of the request: u(10) = −173051/1024, F(100) =
+354224848179261915075, 2047/1024, 355, the coupled system (r(2) = 212.1388, x(2) = 20.42624) and
+Collatz from 27 (111 steps, maximum 9232).
+
+## The app
+
+Same visual language as Statistics and Probability. ↑ from the first line reaches the tabs, ←→
+changes tab, ↓ or EXE goes back in. SHIFT + 1 to 3 is a shortcut outside a formula. The fourth tab,
+Study, will appear with Phase 3; an empty tab would only be a dead end.
+
+| Screen | What it does | Keys |
+|---|---|---|
+| Define | One card for each of u, v, w: formula, first index, initial terms and first values | EXE edit, FORMAT hide or show, TOOLS more |
+| Editor | Type, number of cases, formula and condition of each case, first n, initial terms | ←→ type and cases, ↑↓ field, BACK or EXE done |
+| Table | n and each shown sequence | digits: go to n; FORMAT fraction or decimal; EXE full value; STO store; TOOLS columns |
+| Sum | Sum from a to b | ←→ sequence, STO |
+| Send | A column to a list of Statistics and Regression | ←→ change, EXE |
+| Graph | Terms against n, cobweb or phase plot | ←→ n, ↑↓ sequence, + − zoom, AC fit, digits: go to n |
+
+In a formula: X inserts n, SHIFT + 1, 2, 3 insert what the footer shows (for example uₙ, vₙ, Sᵤ(n)),
+ALPHA + 7, 8, 9 are U, V, W, and VAR opens all the terms, other indices included.
+
+Decisions that are not obvious:
+
+- Rule, cases and initial terms are kept side by side. Changing the type only changes which are
+  used, so nothing typed is lost.
+- "otherwise" stays the last case when cases are added or removed.
+- A rule that cannot be computed yet can be left; its card says what is missing.
+- Ready-made sequences, clearing, storing over a variable and sending to a list with numbers ask
+  first.
+- If one sequence looks flat next to another, or next to its own sums, the graph says so and AC
+  fits the chosen one.
+- The cobweb needs a first order rule without n or other sequences; otherwise the screen says
+  which condition fails. A rule with "is even" or "is odd" has values only at whole numbers, so
+  y = f(x) is drawn as dots.
+- While an initial term is changed with the arrows the window does not move, so the change can be
+  seen. EXE keeps the value and BACK restores the old one.
+- A to F and Ans are read when the app opens and when a text changes.
+- After SHIFT + ↑ or ↓ (page) SHIFT stays on, as in the rest of the calculator.
+- Everything is saved in `/sequences.dat` with a checksum. A damaged file is ignored.
+
+Code outside the app: BACK routing in `SystemApp.cpp`, the case words in `MathAST` and
+`MathRenderer`, and emulator-only hooks in `NativeHal.cpp` (`assert_sequences`).
+
+## Tests
+
+| Check | Result |
+|---|---|
+| `scripts/validate-sequences.py` | 2,048 checks, 0 fail |
+| `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 171 checks, 0 fail |
+| `tests/host/sequences_model_checks.cpp` (saved file, 20,000 damaged files) | 1,631 checks, 0 fail |
+| `scripts/test-sequences-revamp.py` (24 emulator flows; layout and glyph audit at every screenshot) | 577 checks, 0 fail |
+| The 241 emulator scripts against the base | 237 pixel-identical |
+
+`scripts/test-sequences-engine.py` runs the first three. All of it is in the CI file, which has not
+run yet because the branch has not been pushed. Every screenshot was opened and looked at, in
+English and Spanish.
+
+The four scripts that differ are the two of Sequences (the new app) and two of Settings, where only
+the build number changes. Five scripts end with an error code on the base too, in the same way.
+
+The suites of the apps that use the shared drawing code were run on the new build and on the base.
+Pass: calculation-input, calculation-brackets, calculation-breaking, calculation-results-breaking,
+grapher-template-previews, math-notation, math-notation-glyphs, math-readability-guard,
+math-spacing, math-spacing-apps, math-engine-phase, stix-math-kern, plus-minus,
+periodic-results-ui, system-locales, tutor-ui, tutor-composition-ui,
+tutor-composition-host, filming-regressions, matrices-rebuild, regression-revamp,
+probability-revamp, stats-core, regression-engine and probability-engine.
+
+**Seven do not pass, and they did not pass on the base either**, at the same points:
+
+| Suite | Fails at |
+|---|---|
+| `test-toolbox` | 1 of 208 cases, `catalog-750-0` (measurements) |
+| `test-equations-rebuild` | `physical-unsupported-variable` |
+| `test-calculus-rebuild` | an object count when leaving to the menu; it stops there |
+| `test-calculation-format` | complex format choices |
+| `test-calculation-format-presentation` | labels of the format menu |
+| `test-calculation-viewport` | the observer it looks for no longer exists |
+| `test-stretchy-parens` | the parenthesis is not found where it looks |
+
+They were not touched: they belong to other apps.
+
+## Firmware, memory and speed
+
+| | Base | Now | Difference |
+|---|---:|---:|---:|
+| Flash | 6,955,389 B | 7,122,425 B (54.3 %) | +167,036 B |
+| Static RAM | 122,400 B | 122,448 B | +48 B |
+
+LVGL pool, in the emulator with the firmware's fixed 64 KB pool. Its 64-bit objects take more than
+on the ESP32-S3, so the calculator will use less.
+
+| Moment | Old app | New app |
+|---|---:|---:|
+| Launcher | 38,312 B | 38,312 B |
+| Sequences open, every screen | 47,904 to 47,920 B | 46,216 to 46,568 B |
+| Highest use in the session | 49,592 B | 48,016 B |
+| Launcher, closed 1 and 10 times | 38,312 B | 38,312 B |
+| LVGL objects in the app | 24 | 23 |
+
+There is no leak. Terms are in PSRAM: three recursions of 100,000 terms take 2.6 MB, which is freed
+when the app closes.
+
+Speed on the development PC: the longest slice of ordinary work is under 0.4 ms. With formulas
+written to be as slow as possible, such as the sum of k! up to 10^n, the longest slice was 8 ms
+and the whole request 0.8 s, with the keys working all the time.
+
+**Pending until a flash is approved:** internal heap and PSRAM per screen, and the real time from
+key to screen.
+
+## Giac problems found
+
+- `irem(a, 0)`, for example `irem(7, 0)`, divides by zero and stops the processor. It also happens
+  in Calculation. Sequences never sends it. Not patched; to be reported upstream.
+- `sum(k, k)` gives a result with a division by 0 (already known). Sums here do not use Giac's `sum`.
+
+## Not done, and known limits
+
+- Phase 3: threshold, band, rounding check, behaviour, closed formula, steps, find the rule, series
+  tests, and the capability flag for them.
+- The two goldens of Sequences (`sequences_smoke`, `sequences_edit_smoke`) show the old app and
+  were not re-blessed: they need the owner's review.
+- At most four cases, and three sequences.
+
+## Checklist for the calculator
+
+Language English, starting with no sequences (TOOLS, ↑, EXE, EXE on each card clears it). X is the
+key that writes n, − is the subtraction key. Steps 1 to 15 follow each other. The flow `checklist`
+types the same keys in the emulator, except the power-off of step 15.
+
+### The 15 most important steps
+
+| # | Keys | Expected |
+|---:|---|---|
+| 1 | Open Sequences. EXE ↓ ↓ 2 ^ X EXE | Card u: uₙ = 2ⁿ and 1, 2, 4, 8, … |
+| 2 | ↓ EXE ↓ ↓ 3 X − 2 ↓ 1 EXE | Card v: 3n − 2, from n = 1, and 1, 4, 7, … |
+| 3 | ↓ EXE ↓ ↓ X ^ 3 EXE | Card w: 0, 1, 8, 27, … |
+| 4 | SHIFT 2, then 1 0 EXE | Table on n = 10: 1024, 28, 1000 |
+| 5 | BACK ↑ ↑ TOOLS ↓ EXE ↓ ↓ EXE, then EXE | It asks before replacing u. Then uₙ₊₁ = 1.5uₙ − 2, u₀ = 1, and 1, −1/2, … |
+| 6 | SHIFT 2 EXE, then BACK | u₁₀ = −173051/1024 as a large fraction, ≈ −168.995117188 |
+| 7 | BACK ↓ TOOLS ↓ EXE ↓ ↓ ↓ EXE EXE. SHIFT 2, 1 0 0 EXE → EXE | v₁₀₀ = 354224848179261915075, 21 digits |
+| 8 | BACK BACK ↓ TOOLS ↓ EXE ↓ ↓ ↓ ↓ EXE EXE | Card w by cases, with "is even" and "is odd": 6, 3, 10, 5, 16, 8, 4, 2, 1, … |
+| 9 | EXE ↑ ↑ → ← BACK | The type changes and comes back; formula, cases and w₀ are still there |
+| 10 | ↑ ↑ FORMAT ↓ FORMAT, SHIFT 3 | u and v hidden; the graph shows only w, on n = 100 |
+| 11 | BACK ↑ ↑ FORMAT EXE AC 2 . 5 SHIFT 1 ( 1 − SHIFT 1 ) ↓ ↓ AC 0 . 2 EXE | Card u: 1/5, 2/5, 3/5, 3/5, … |
+| 12 | SHIFT 3 TOOLS ↓ EXE, 0 EXE → → | Cobweb of u: one step for each →; it ends where the curve crosses y = x |
+| 13 | TOOLS ↑ ↑ EXE → → →, then BACK | u₀ goes to 0.23 and the drawing follows; BACK restores 0.2 |
+| 14 | BACK ↓ EXE ↑ ↑ ← ← ↓ ↓ AC 1 ÷ X ↓ 0 EXE | v starts with "—" (1 ÷ 0 has no value, never 0), then 1, 1/2, 1/3, … |
+| 15 | EXE AC 9 ^ 9 ^ X EXE. Then switch off, on, and open Sequences | It answers at once: 9, 387420489, ≈1.97×10⁷⁷, —. After switching on, the three cards are the same |
+
+### Optional
+
+| # | Keys | Expected |
+|---:|---|---|
+| 16 | Table, TOOLS EXE ↓ EXE ↓ EXE ↓ EXE BACK | Columns S(n), Δ, Δ² and ratio for each sequence; → moves through them |
+| 17 | Table, TOOLS ↑ ↑ ↑ ↑ EXE 1 0 EXE | Rows every 10 |
+| 18 | Table, FORMAT | Fractions become decimals and back |
+| 19 | u explicit (1 ÷ 2) ^ X. Table, TOOLS ↑ ↑ ↑ EXE, ↓ ↓ 1 0 | Sum from 0 to 10 = 2047/1024 |
+| 20 | Table, TOOLS ↑ ↑ EXE, choose column, rows and list, EXE. Open Statistics | The values are in that list. Doing it again asks before replacing |
+| 21 | Table, STO, choose Ans or a letter, EXE | The value is there in Calculation; a letter with a value asks first |
+| 22 | u and v of first order: u = SHIFT 1 ( 1.05 − 0.001 SHIFT 2 ), u₀ = 200; v = SHIFT 1 ( 0.97 + 0.0002 SHIFT 2 ), v₀ = 20 | u₁ = 206, v₁ = 20.2; u₂ = 212.1388, v₂ = 20.42624 |
+| 23 | With 22: SHIFT 3 TOOLS ↓ ↓ EXE, → several times; ↓ | Phase plot of v against u; ↓ swaps the axes |
+| 24 | Graph of 2ⁿ and sin(n) together | It says that one looks flat; AC fits only the chosen one |
+| 25 | Write u with v, and v with u, both explicit | A message in plain words: no way to start |
+| 26 | Ready-made "by cases", SHIFT 3 TOOLS ↓ EXE → → → → | Cobweb with dots at whole numbers |
+| 27 | Settings, language Spanish, all the screens | Everything translated, nothing cut |
+| 28 | BACK from every screen | One step back each time, nothing lost |

@@ -8,7 +8,7 @@ def run(args, **kwargs):
     return subprocess.run(args, cwd=ROOT, check=True, **kwargs)
 def build():
     target=OUT/'candidate-host';target.mkdir(parents=True,exist_ok=True)
-    flags=['-std=gnu++17','-O1','-fexceptions','-ffunction-sections','-fdata-sections',
+    flags=['-std=gnu++17','-ffp-contract=off','-O1','-fexceptions','-ffunction-sections','-fdata-sections',
            '-D_USE_MATH_DEFINES','-DNUMOS_GIAC_HOST_HARNESS=1','-D__MINGW_H','-fpermissive',
            '-Ilib/giac','-Ilib/giac/src','-Ilib/libtommath','-Isrc','-w']
     flags+=['-D'+x for x in 'HAVE_CONFIG_H IN_GIAC GIAC_KHICAS NO_GUI GIAC_GENERIC EMBEDDED USE_GMP_REPLACEMENTS UMAP DOUBLEVAL'.split()]

@@ -418,6 +418,18 @@ private:
 
     // ── Implicit-equation plotting (marching squares over G(x,y)=0) ───
     void plotImplicit(int fi, uint32_t color);
+    // The sampled grid of each slot's last implicit plot. A redraw with the
+    // same viewport before any key (the points-of-interest pass redraws when
+    // it finishes) reuses it instead of sampling Giac again. Every key, begin()
+    // and end() drop it.
+    struct ImplicitGridCache {
+        bool valid = false;
+        float view[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        std::vector<float> g;
+        std::vector<uint8_t> active;
+    };
+    ImplicitGridCache _implicitCache[MAX_FUNCS];
+    void dropImplicitCache() { for (auto& c : _implicitCache) c.valid = false; }
 
     // ── Key dispatchers ──────────────────────────────────────────────
     void handleTabBar(const KeyEvent& ev);

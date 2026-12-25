@@ -14,7 +14,7 @@ a=p.parse_args();source=a.source.resolve();build=a.build.resolve();out=a.out.res
 objects=[p for p in (build/'src').rglob('*.o') if 'math' in p.parts or p.name=='FileSystem.o']
 libraries=[*build.rglob('liblvgl.a'),*build.rglob('libgiac.a'),*build.rglob('libtommath.a')]
 assert objects and len(libraries)==3,'matching emulator_pc build required'
-flags=['-std=gnu++17','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-I.','-Isrc','-I.pio/libdeps/emulator_pc/lvgl']
+flags=['-std=gnu++17','-ffp-contract=off','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-I.','-Isrc','-I.pio/libdeps/emulator_pc/lvgl']
 env=dict(os.environ);env['PATH']='C:/mingw64/bin;C:/SDL2/x86_64-w64-mingw32/bin;'+env.get('PATH','')
 records=[]
 def run(name,command):

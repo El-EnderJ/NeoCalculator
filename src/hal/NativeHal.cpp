@@ -86,6 +86,7 @@
 #ifdef NATIVE_SIM
 
 #ifdef __APPLE__
+#include <chrono>
 #include <malloc/malloc.h>
 #endif
 #include <SDL2/SDL.h>
@@ -128,9 +129,13 @@
 #include "../apps/EquationsApp.h"
 #include "../apps/SettingsApp.h"          // Phase 5A: emulator-safe LVGL-native app
 #include "../apps/StatisticsApp.h"        // Phase 6A: LVGL-only, pure-math (no CAS/HW)
+#include "../i18n/Locale.h"               // STATISTICS-REVAMP-01: set_locale
 #include "../apps/ProbabilityApp.h"       // Phase 6A: LVGL-only, pure-math (no CAS/HW)
 #include "../apps/SequencesApp.h"         // Phase 7A: LVGL-only, pure-math (no CAS/HW)
 #include "../apps/RegressionApp.h"        // Phase 7C: LVGL-only, pure-math (no CAS/HW)
+#include "../apps/MatricesApp.h"          // MATRICES-APP-REBUILD-01: LVGL-only, static engine
+#include "../fonts/StixMathFont.h"         // UI bounds walk: font identification only
+#include "../ui/TutorFonts.h"              // UI bounds walk: font identification only
 #include "../apps/GrapherApp.h"           // Phase 8G: LVGL-native grapher (RPN pipeline; no Giac/CAS)
 #include "../apps/MathRenderVisualTestApp.h" // Candidate-only renderer verification
 #if defined(NUMOS_NEO_APP_SMOKE)
@@ -253,6 +258,7 @@ enum class AppMode : uint8_t {
     PROBABILITY,    // Probabilidad (LVGL-native; Phase 6A, emulador)
     SEQUENCES,      // Secuencias (LVGL-native; Phase 7A, emulador)
     REGRESSION,     // Regresion (LVGL-native; Phase 7C, emulador)
+    MATRICES,       // Matrices (LVGL-native; launcher id 9)
     GRAPHER,        // Grapher (LVGL-native; Phase 8G, emulador)
     MATH_VISUAL,    // Full MathRenderer verification canvas
 #if defined(NUMOS_NEO_APP_SMOKE)
@@ -342,6 +348,7 @@ static StatisticsApp*   g_statsApp = nullptr;      // Phase 6A (emulador)
 static ProbabilityApp*  g_probApp  = nullptr;      // Phase 6A (emulador)
 static SequencesApp*    g_seqApp   = nullptr;      // Phase 7A (emulador)
 static RegressionApp*   g_regApp   = nullptr;      // Phase 7C (emulador)
+static MatricesApp*     g_matricesApp = nullptr;   // launcher id 9 (emulador)
 static GrapherApp*      g_grapherApp = nullptr;    // Phase 8G (emulador)
 static MathRenderVisualTestApp* g_mathVisualApp = nullptr;
 #if defined(NUMOS_NEO_APP_SMOKE)
@@ -387,6 +394,7 @@ static void showcaseEnd();
 // en el bucle principal, DESPUÉS de que lv_timer_handler() retorna.
 // ════════════════════════════════════════════════════════════════════════════
 static bool g_needsPresent = false;  // Flag: hay pixeles nuevos que mostrar
+static uint32_t g_giacSamplesMark = 0;  // giac_samples_mark: numericSamples at the mark
 
 static void sdl_flush_cb(lv_display_t* disp,
                           const lv_area_t* area,
@@ -715,6 +723,7 @@ static KeyCode scriptNameToKeyCode(const std::string& raw)
     // Phase 10D: operadores de desigualdad para inecuaciones del Grapher.
     if (n == "lt" || n == "less")             return KeyCode::LESS;     // KeyCodes.h LESS
     if (n == "gt" || n == "greater")          return KeyCode::GREATER;  // KeyCodes.h GREATER
+    if (n == "equal")                         return KeyCode::EQUAL;
 
     return KeyCode::NONE;
 }
@@ -763,6 +772,16 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
                 consumed = g_calculusApp && g_calculusApp->navigateBack(); break;
             case AppMode::SETTINGS:
                 consumed = g_settingsApp && g_settingsApp->navigateBack(); break;
+            case AppMode::MATRICES:
+                consumed = g_matricesApp && g_matricesApp->navigateBack(); break;
+            case AppMode::REGRESSION:
+                consumed = g_regApp && g_regApp->navigateBack(); break;
+            case AppMode::STATISTICS:
+                consumed = g_statsApp && g_statsApp->navigateBack(); break;
+            case AppMode::PROBABILITY:
+                consumed = g_probApp && g_probApp->navigateBack(); break;
+            case AppMode::SEQUENCES:
+                consumed = g_seqApp && g_seqApp->navigateBack(); break;
             default: break;
         }
         if (!consumed) returnToMenu();
@@ -937,6 +956,19 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
             if (g_regApp) {
                 KeyEvent ke = event;
                 g_regApp->handleKey(ke);
+            }
+            break;
+
+        case AppMode::MATRICES:
+            // Same contract as the firmware dispatcher: MODE returns to the
+            // launcher, everything else reaches MatricesApp::handleKey.
+            if (isDown && kc == KeyCode::MODE) {
+                returnToMenu();
+                break;
+            }
+            if (g_matricesApp) {
+                KeyEvent ke = event;
+                g_matricesApp->handleKey(ke);
             }
             break;
 
@@ -1225,6 +1257,7 @@ static void transitionToMenu()
     // Phase 7C: RegressionApp (LVGL-native). Mismo patron perezoso: solo se construye
     // el objeto; su pantalla se crea en el primer load() (load() llama a begin()).
     g_regApp   = new RegressionApp();
+    g_matricesApp = new MatricesApp();   // lazy: begin() on first load()
 
     // Phase 8G: GrapherApp (LVGL-native). Mismo patron perezoso: solo se construye
     // el objeto (sin begin(), para no agotar el heap LVGL al arranque); su pantalla
@@ -1317,6 +1350,14 @@ static void launchApp(int appId)
             }
             break;
 
+        case 9: // Matrices (LVGL-native; same id as the launcher card)
+            if (g_matricesApp) {
+                g_matricesApp->load();
+                g_mode = AppMode::MATRICES;
+                std::printf("[APP] MatricesApp activa\n");
+            }
+            break;
+
         case 7: // Sequences (LVGL-native; Phase 7A, mismo id que la tarjeta del launcher)
             if (g_seqApp) {
                 g_seqApp->load();
@@ -1405,6 +1446,9 @@ static void performAppTeardown(AppMode m)
         case AppMode::REGRESSION:
             // Phase 7C: RegressionApp::load() vuelve a llamar begin() perezosamente.
             if (g_regApp) g_regApp->end();
+            break;
+        case AppMode::MATRICES:
+            if (g_matricesApp) g_matricesApp->end();
             break;
         case AppMode::GRAPHER:
             // Phase 8G: GrapherApp::load() vuelve a llamar begin() perezosamente.
@@ -1805,8 +1849,95 @@ static void cleanupFsSandbox(int exitCode)
 // la ventana escalada). Formato PPM P6: sin dependencias (cabecera ASCII + RGB
 // crudo). Conversion RGB565 (little-endian host) -> RGB888 por pixel.
 // ════════════════════════════════════════════════════════════════════════════
+static void uiBoundsWalk()
+{
+    // Read-only, opt-in geometry and glyph evidence (any app, unchanged UI too).
+    // kind: label/table text, canvas = MathCanvas (draw callback whose user data
+    // is the object's owner), obj = plain container. missing = codepoints that
+    // the object's font, including its fallback chain, cannot draw.
+    lv_obj_update_layout(lv_screen_active());
+    auto fontName = [](const lv_font_t* f) -> const char* {
+        if (f == &stix_math_18) return "stix_math_18";
+        if (f == &stix_math_12) return "stix_math_12";
+        if (f == &lv_font_montserrat_10) return "montserrat_10";
+        if (f == &lv_font_montserrat_12) return "montserrat_12";
+        if (f == &lv_font_montserrat_14) return "montserrat_14";
+        if (f == &lv_font_montserrat_20) return "montserrat_20";
+        if (f == ui::tutorFont10()) return "ui_montserrat_10";
+        if (f == ui::tutorFont12()) return "ui_montserrat_12";
+        if (f == ui::tutorFont14()) return "ui_montserrat_14";
+        return "other";
+    };
+    auto missing = [](const lv_font_t* font, const char* text, std::string& list) {
+        unsigned count = 0;
+        uint32_t i = 0;
+        while (text && text[i]) {
+            const auto byte = [&](uint32_t k) { return static_cast<uint8_t>(text[k]); };
+            uint32_t letter = byte(i), extra = 0;
+            if (letter >= 0xF0) { letter &= 0x07; extra = 3; }
+            else if (letter >= 0xE0) { letter &= 0x0F; extra = 2; }
+            else if (letter >= 0xC0) { letter &= 0x1F; extra = 1; }
+            ++i;
+            for (; extra && text[i]; --extra, ++i) letter = (letter << 6) | (byte(i) & 0x3F);
+            if (letter == '\n' || letter == '\r') continue;
+            lv_font_glyph_dsc_t dsc{};
+            if (!font || !lv_font_get_glyph_dsc(font, &dsc, letter, 0) ||
+                dsc.resolved_font == nullptr) {
+                ++count;
+                char hex[16]; std::snprintf(hex, sizeof(hex), "U+%04X ", unsigned(letter));
+                list += hex;
+            }
+        }
+        return count;
+    };
+    auto isCanvas = [](lv_obj_t* obj) {
+        void* owner = lv_obj_get_user_data(obj);
+        if (!owner) return false;
+        for (uint32_t i = 0; i < lv_obj_get_event_count(obj); ++i) {
+            lv_event_dsc_t* d = lv_obj_get_event_dsc(obj, i);
+            if (d && lv_event_dsc_get_user_data(d) == owner) return true;
+        }
+        return false;
+    };
+    auto walk = [&](auto&& self, lv_obj_t* obj, unsigned depth) -> void {
+        if (depth > 16 || lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+        lv_area_t a; lv_obj_get_coords(obj, &a);
+        lv_obj_t* parent = lv_obj_get_parent(obj);
+        lv_area_t clip = a;
+        if (parent) lv_obj_get_coords(parent, &clip);
+        const lv_font_t* font = lv_obj_get_style_text_font(obj, LV_PART_MAIN);
+        std::string text, absent;
+        const char* kind = "obj";
+        unsigned miss = 0;
+        if (lv_obj_check_type(obj, &lv_label_class)) {
+            kind = "label"; text = lv_label_get_text(obj);
+            miss = missing(font, text.c_str(), absent);
+        } else if (lv_obj_check_type(obj, &lv_table_class)) {
+            kind = "table";
+            for (uint32_t r = 0; r < lv_table_get_row_count(obj); ++r)
+                for (uint32_t c = 0; c < lv_table_get_column_count(obj); ++c) {
+                    const char* v = lv_table_get_cell_value(obj, r, c);
+                    if (!v) continue;
+                    if (!text.empty()) text += " | ";
+                    text += v;
+                    miss += missing(font, v, absent);
+                }
+        } else if (isCanvas(obj)) {
+            kind = "canvas";
+        }
+        for (char& ch : text) if (ch == '\n') ch = ' ';
+        std::printf("UI_BOUNDS|depth=%u|kind=%s|box=%d,%d,%d,%d|parent=%d,%d,%d,%d|font=%s|missing=%u|absent=%s|text=%s\n",
+                    depth, kind, a.x1, a.y1, a.x2, a.y2, clip.x1, clip.y1, clip.x2, clip.y2,
+                    fontName(font), miss, absent.c_str(), text.c_str());
+        for (uint32_t i = 0; i < lv_obj_get_child_count(obj); ++i)
+            self(self, lv_obj_get_child(obj, i), depth + 1);
+    };
+    walk(walk, lv_screen_active(), 0);
+}
+
 static bool saveScreenshotPPM(const char* path)
 {
+    if (std::getenv("NUMOS_UI_BOUNDS")) uiBoundsWalk();
     // Read-only, opt-in geometry evidence; also usable on the unchanged UI.
     if (std::getenv("NUMOS_EQUATIONS_BOUNDS")) {
         lv_obj_update_layout(lv_screen_active());
@@ -1934,6 +2065,14 @@ enum class ScriptCmdType : uint8_t {
     AssertModifierBadge,
     CalculusSemantic,
     AssertEquationsRebuild,
+    AssertMatrices,
+    TimeKey,
+    AssertRegressionModel,
+    AssertRegression,
+    AssertStatistics,          // assert_statistics <query>   (StatisticsApp::debugCheck)
+    AssertProbability,         // assert_probability <query>  (ProbabilityApp::debugCheck)
+    AssertSequences,           // assert_sequences <query>    (SequencesApp::debugCheck)
+    SetLocale,                 // set_locale en-US|en-GB|es-ES|es-419 (system language, as Settings sets it)
     EquationsPhysical,
     CalculationPhysical,
     AssertCalcInput,
@@ -1942,6 +2081,7 @@ enum class ScriptCmdType : uint8_t {
     AssertCalculusLayout,
     AssertCalculusEquivalent,
     CalculusProbe,
+    PoolProbe,          // pool_probe TAG: LVGL pool/objects sample, any app
     AssertCalculusClosed,
     AssertCalculusEngine,
     AssertCalculusStatus,
@@ -1972,6 +2112,8 @@ enum class ScriptCmdType : uint8_t {
     AssertGraphEvalInvalid,    // assert_graph_eval_invalid SLOT T [Y]    (fArgs)
     AssertGraphEvalNear,       // assert_graph_eval_near SLOT T [Y] EXPECTED EPS
     AssertGiacLiveHandles,     // assert_giac_live_handles N
+    GiacSamplesMark,           // giac_samples_mark (start counting numeric samples)
+    AssertGiacSamplesMax,      // assert_giac_samples_max N (samples since the mark <= N)
     GiacReset,                 // giac_reset (rebuild del contexto; handles huerfanos)
     // CORRECTNESS-E2E-01: read-only, line-delimited observability for the
     // keystroke-to-answer oracle harness (tests/e2e). Each prints exactly one
@@ -2054,6 +2196,7 @@ static const char* canonicalAppName(const std::string& name)
     if (lc == "probability" || lc == "prob")      return "Probability";     // Phase 6A
     if (lc == "sequences" || lc == "seq")         return "Sequences";       // Phase 7A
     if (lc == "regression" || lc == "reg")        return "Regression";      // Phase 7C
+    if (lc == "matrices" || lc == "matrix")       return "Matrices";
     if (lc == "grapher" || lc == "graph")         return "Grapher";         // Phase 8G
 #if defined(NUMOS_NEO_APP_SMOKE)
     if (lc == "neolanguage" || lc == "neolang" || lc == "neo")
@@ -2077,6 +2220,7 @@ static int scriptAppNameToId(const std::string& name)
     if (lc == "probability" || lc == "prob")                          return 5;   // Phase 6A
     if (lc == "sequences" || lc == "seq")                             return 7;   // Phase 7A
     if (lc == "regression" || lc == "reg")                            return 6;   // Phase 7C
+    if (lc == "matrices" || lc == "matrix")                           return 9;
     if (lc == "grapher" || lc == "graph")                             return 1;   // Phase 8G
     if (lc == "settings")                                             return 10;
 #if defined(NUMOS_NEO_APP_SMOKE)
@@ -2469,6 +2613,37 @@ static bool loadScript(const char* path)
             if (sc.strArg.empty()) return scriptErr(path,lineNo,"Calculation argument required");
             sc.type = lc == "assert_calc_input" ? ScriptCmdType::AssertCalcInput : ScriptCmdType::CalculationPhysical;
         }
+        else if (lc == "assert_regression_model") {
+            if (!(iss >> sc.strArg))
+                return scriptErr(path,lineNo,"assert_regression_model requires a model (linear, quadratic, exp, ...)");
+            sc.type = ScriptCmdType::AssertRegressionModel;
+        }
+        else if (lc == "assert_regression") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Regression query required");
+            sc.type = ScriptCmdType::AssertRegression;
+        }
+        else if (lc == "assert_sequences") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Sequences query required");
+            sc.type = ScriptCmdType::AssertSequences;
+        }
+        else if (lc == "assert_probability") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Probability query required");
+            sc.type = ScriptCmdType::AssertProbability;
+        }
+        else if (lc == "assert_statistics") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Statistics query required");
+            sc.type = ScriptCmdType::AssertStatistics;
+        }
+        else if (lc == "set_locale") {
+            if (!(iss >> sc.strArg) ||
+                (sc.strArg != "en-US" && sc.strArg != "en-GB" && sc.strArg != "es-ES" && sc.strArg != "es-419"))
+                return scriptErr(path,lineNo,"set_locale requires en-US, en-GB, es-ES or es-419");
+            sc.type = ScriptCmdType::SetLocale;
+        }
         else if (lc == "assert_equations" || lc == "equations_physical") {
             std::getline(iss >> std::ws, sc.strArg);
             if (sc.strArg.empty()) return scriptErr(path,lineNo,"Equations argument required");
@@ -2483,6 +2658,28 @@ static bool loadScript(const char* path)
         else if (lc == "assert_modifier" || lc == "calculus_semantic") {
             if (!(iss >> sc.strArg)) return scriptErr(path,lineNo,"value required");
             sc.type = lc == "assert_modifier" ? ScriptCmdType::AssertModifier : ScriptCmdType::CalculusSemantic;
+        }
+        else if (lc == "time_key") {
+            // Emulator-only timing probe: one physical key press+release, then
+            // a forced full LVGL refresh. Prints KEY_TIME|name|handle_us|refresh_us.
+            std::string name;
+            if (!(iss >> name)) return scriptErr(path, lineNo, "time_key requires a key name");
+            const KeyCode kc = scriptNameToKeyCode(name);
+            if (kc == KeyCode::NONE || !numos::input::physicalRouteFor(kc).found)
+                return scriptErr(path, lineNo, "time_key: key not on the production keypad");
+            sc.type = ScriptCmdType::TimeKey;
+            sc.key = kc;
+            sc.strArg = name;
+        }
+        else if (lc == "assert_matrices") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Matrices query required");
+            sc.type = ScriptCmdType::AssertMatrices;
+        }
+        else if (lc == "pool_probe") {
+            std::string tag; iss >> tag;
+            sc.type = ScriptCmdType::PoolProbe;
+            sc.strArg = tag;
         }
         else if (lc == "assert_calculus_layout" || lc == "calculus_probe" || lc == "assert_calculus_closed") {
             sc.type = lc == "calculus_probe" ? ScriptCmdType::CalculusProbe :
@@ -2596,7 +2793,7 @@ static bool loadScript(const char* path)
                 if (value != "ok" && value != "no_solution" &&
                     value != "all_values" && value != "parse_error" &&
                     value != "unsupported" && value != "undefined" &&
-                    value != "evaluation_error" &&
+                    value != "evaluation_error" && value != "no_unknown" &&
                     value != "out_of_memory")
                     return scriptErr(path, lineNo,
                         "assert_equations_status: estado desconocido");
@@ -2742,6 +2939,21 @@ static bool loadScript(const char* path)
             std::string extra;
             if (iss >> extra) return scriptErr(path, lineNo, "giac_reset no acepta argumentos");
             sc.type = ScriptCmdType::GiacReset;
+        }
+        else if (lc == "giac_samples_mark") {
+            std::string extra;
+            if (iss >> extra) return scriptErr(path, lineNo, "giac_samples_mark no acepta argumentos");
+            sc.type = ScriptCmdType::GiacSamplesMark;
+        }
+        else if (lc == "assert_giac_samples_max") {
+            std::string countToken, extra;
+            long count = 0;
+            if (!(iss >> countToken) || !parseNonNegLong(countToken, count))
+                return scriptErr(path, lineNo, "assert_giac_samples_max requiere N entero >= 0");
+            if (iss >> extra)
+                return scriptErr(path, lineNo, "assert_giac_samples_max: demasiados argumentos");
+            sc.type = ScriptCmdType::AssertGiacSamplesMax;
+            sc.waitN = count;
         }
         else if (lc == "assert_giac_live_handles") {
             std::string countToken, extra;
@@ -2947,6 +3159,7 @@ static const char* activeAppName()
          : (g_mode == AppMode::PROBABILITY)   ? "Probability"
          : (g_mode == AppMode::SEQUENCES)     ? "Sequences"
          : (g_mode == AppMode::REGRESSION)    ? "Regression"
+         : (g_mode == AppMode::MATRICES)      ? "Matrices"
          : (g_mode == AppMode::GRAPHER)       ? "Grapher"
          : (g_mode == AppMode::MATH_VISUAL)   ? "Math Visual"
          : (g_mode == AppMode::EQUATIONS)     ? "Equations"
@@ -3493,10 +3706,16 @@ static void scriptStepBegin()
             break;
         }
         case ScriptCmdType::AssertNoError: {
+            // WHY: read the status and the presentation the user gets, not
+            // debugLastResult(). That scalar mirror is only storage: an
+            // infinity or a free symbol does not fit in it, and it carries a
+            // "Math ERROR" placeholder under a correct result.
             if (g_mode == AppMode::CALCULATION && g_calcApp && g_calcApp->debugHasResult() &&
-                !g_calcApp->debugLastResult().ok) {
-                assertFail(sc.line, "assert_no_error: el resultado tiene error '" +
-                                    g_calcApp->debugLastResult().error + "'");
+                (std::string(g_calcApp->debugCalcStatus()) != "ok" ||
+                 std::string(g_calcApp->debugCalcResultKind()) == "none")) {
+                assertFail(sc.line, std::string("assert_no_error: el resultado tiene error, estado '") +
+                                    g_calcApp->debugCalcStatus() + "', presentacion '" +
+                                    g_calcApp->debugCalcResultKind() + "'");
             } else {
                 assertPass(sc.line, "assert_no_error");
             }
@@ -3515,20 +3734,24 @@ static void scriptStepBegin()
                                     "(pulsa ENTER y deja asentar con `wait` antes de asertar)");
                 break;
             }
-            const vpam::ExactVal& r = g_calcApp->debugLastResult();
-            if (r.ok) {
+            // Same rule as assert_no_error: the status decides. The text is the
+            // one on the screen: the structured result if there is one ("undef",
+            // drawn as "undefined"), otherwise the message.
+            if (std::string(g_calcApp->debugCalcStatus()) == "ok") {
                 assertFail(sc.line, "assert_error esperaba un error pero el resultado es valido (actual='" +
-                                    formatExactVal(r) + "')");
+                                    g_calcApp->debugCalcExactText() + "')");
                 break;
             }
-            if (!sc.strArg.empty() && r.error.find(sc.strArg) == std::string::npos) {
-                assertFail(sc.line, "assert_error: el texto de error '" + r.error +
+            const std::string shown = std::string(g_calcApp->debugCalcResultKind()) == "structured"
+                ? g_calcApp->debugCalcExactText() : g_calcApp->debugLastResult().error;
+            if (!sc.strArg.empty() && shown.find(sc.strArg) == std::string::npos) {
+                assertFail(sc.line, "assert_error: el texto de error '" + shown +
                                     "' no contiene '" + sc.strArg + "'");
                 break;
             }
             assertPass(sc.line, "assert_error" +
                                 (sc.strArg.empty() ? std::string() : (" contiene '" + sc.strArg + "'")) +
-                                " (error='" + r.error + "')");
+                                " (error='" + shown + "')");
             break;
         }
         case ScriptCmdType::AssertVariable: {
@@ -3796,6 +4019,21 @@ static void scriptStepBegin()
         case ScriptCmdType::DumpCalculus:  e2e::dumpCalculus(sc.strArg); break;
         case ScriptCmdType::DumpEquations: e2e::dumpEquations(sc.strArg); break;
         case ScriptCmdType::GiacEval:      e2e::giacEval(sc.strArg, sc.textArg); break;
+        case ScriptCmdType::GiacSamplesMark:
+            g_giacSamplesMark = numos::GiacEngine::instance().runtimeDiagnostics().numericSamples;
+            break;
+        case ScriptCmdType::AssertGiacSamplesMax: {
+            const uint32_t used =
+                numos::GiacEngine::instance().runtimeDiagnostics().numericSamples - g_giacSamplesMark;
+            std::printf("[SCRIPT] giac samples since mark: %u\n", (unsigned)used);
+            if (used <= static_cast<uint32_t>(sc.waitN))
+                assertPass(sc.line, "assert_giac_samples_max " + std::to_string(sc.waitN) +
+                                    " (" + std::to_string(used) + ")");
+            else
+                assertFail(sc.line, "assert_giac_samples_max esperaba <= " +
+                                    std::to_string(sc.waitN) + " pero hubo " + std::to_string(used));
+            break;
+        }
         case ScriptCmdType::AssertGiacLiveHandles: {
             const uint32_t actual =
                 numos::GiacEngine::instance().runtimeDiagnostics()
@@ -3921,10 +4159,78 @@ static void scriptStepBegin()
             else assertFail(sc.line,"modifier " + actual + " expected " + sc.strArg);
             break;
         }
+        case ScriptCmdType::AssertRegressionModel: {
+            std::string actual = "none";
+            const bool ok = g_mode == AppMode::REGRESSION && g_regApp &&
+                            g_regApp->debugCheck("model " + sc.strArg, actual);
+            if (ok) assertPass(sc.line, "regression model " + sc.strArg);
+            else assertFail(sc.line, "regression model expected " + sc.strArg + ", actual " + actual);
+            break;
+        }
+        case ScriptCmdType::AssertRegression: {
+            std::string detail;
+            if (g_mode == AppMode::REGRESSION && g_regApp && g_regApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Regression " + sc.strArg);
+            else assertFail(sc.line, "Regression mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::AssertSequences: {
+            std::string detail = "app not active";
+            if (g_mode == AppMode::SEQUENCES && g_seqApp && g_seqApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Sequences " + sc.strArg);
+            else assertFail(sc.line, "Sequences mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::AssertProbability: {
+            std::string detail = "app not active";
+            if (g_mode == AppMode::PROBABILITY && g_probApp && g_probApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Probability " + sc.strArg);
+            else assertFail(sc.line, "Probability mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::AssertStatistics: {
+            std::string detail;
+            if (g_mode == AppMode::STATISTICS && g_statsApp && g_statsApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Statistics " + sc.strArg);
+            else assertFail(sc.line, "Statistics mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::SetLocale: {
+            // Only the runtime preference, like choosing a language in Settings;
+            // apps read it when they build their screen.
+            using numos::i18n::Locale;
+            numos::i18n::productLocale = sc.strArg == "en-GB" ? Locale::EnglishUK
+                                       : sc.strArg == "es-ES" ? Locale::SpanishSpain
+                                       : sc.strArg == "es-419" ? Locale::SpanishLatinAmerica : Locale::EnglishUS;
+            std::printf("[SCRIPT] locale %s\n", sc.strArg.c_str());
+            break;
+        }
         case ScriptCmdType::AssertEquationsRebuild:
             if (g_equationsApp && g_equationsApp->debugAssert(sc.strArg)) assertPass(sc.line,"Equations " + sc.strArg);
             else assertFail(sc.line,"Equations mismatch: " + sc.strArg);
             break;
+        case ScriptCmdType::TimeKey: {
+            using Clock = std::chrono::steady_clock;
+            const auto route = numos::input::physicalRouteFor(sc.key);
+            const auto t0 = Clock::now();
+            latchPhysicalModifiers(route);
+            dispatchPhysical(route.row, route.col, KeyAction::PRESS);
+            dispatchPhysical(route.row, route.col, KeyAction::RELEASE);
+            const auto t1 = Clock::now();
+            lv_refr_now(nullptr);
+            const auto t2 = Clock::now();
+            std::printf("KEY_TIME|%s|%s|handle_us=%lld|refresh_us=%lld\n", sc.strArg.c_str(), activeAppName(),
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count()),
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1).count()));
+            break;
+        }
+        case ScriptCmdType::AssertMatrices: {
+            std::string detail;
+            if (g_mode == AppMode::MATRICES && g_matricesApp && g_matricesApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line,"Matrices " + sc.strArg);
+            else assertFail(sc.line,"Matrices mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
         case ScriptCmdType::AssertCalcInput:
             if (g_mode == AppMode::CALCULATION && g_calcApp && g_calcApp->debugInput(sc.strArg))
                 assertPass(sc.line,"Calculation input " + sc.strArg);
@@ -3985,6 +4291,25 @@ static void scriptStepBegin()
                 assertPass(sc.line,"Grapher VPAM template geometry/ownership");
             else assertFail(sc.line,"Grapher template state/geometry mismatch");
             break;
+        case ScriptCmdType::PoolProbe: {
+            // Read-only. With the BUILTIN allocator, max_used is the pool
+            // high-water mark since boot; CLIB builds report zeros.
+            auto countObjects = [](auto&& self, lv_obj_t* obj) -> unsigned {
+                if (!obj) return 0;
+                unsigned n = 1;
+                for (uint32_t i=0;i<lv_obj_get_child_count(obj);++i) n += self(self,lv_obj_get_child(obj,i));
+                return n;
+            };
+            lv_obj_update_layout(lv_screen_active());
+            lv_mem_monitor_t memory{}; lv_mem_monitor(&memory);
+            unsigned timers=0;
+            for (auto* t=lv_timer_get_next(nullptr); t; t=lv_timer_get_next(t)) ++timers;
+            std::printf("POOL_PROBE|tag=%s|app=%s|objects=%u|timers=%u|pool_total=%zu|pool_free=%zu|pool_used=%zu|max_used=%zu|biggest=%zu\n",
+                sc.strArg.c_str(), activeAppName(), countObjects(countObjects,lv_screen_active()), timers,
+                memory.total_size, memory.free_size, memory.total_size - memory.free_size,
+                memory.max_used, memory.free_biggest_size);
+            break;
+        }
         case ScriptCmdType::CalculusProbe: {
             auto countObjects = [](auto&& self, lv_obj_t* obj) -> unsigned {
                 if (!obj) return 0;
@@ -4451,6 +4776,9 @@ static void emulatorRunFrame()
         if (g_mode == AppMode::EQUATIONS && g_equationsApp) {
             g_equationsApp->update();
         }
+        if (g_mode == AppMode::MATRICES && g_matricesApp) {
+            g_matricesApp->update();
+        }
         if (g_menu) g_menu->refreshModifier();
         ui::StatusBar::refreshActiveModifier();
         lv_timer_handler();
@@ -4598,6 +4926,11 @@ static int emulatorShutdown()
         g_regApp->end();
         delete g_regApp;
         g_regApp = nullptr;
+    }
+    if (g_matricesApp) {
+        g_matricesApp->end();
+        delete g_matricesApp;
+        g_matricesApp = nullptr;
     }
     if (g_grapherApp) {
         g_grapherApp->end();

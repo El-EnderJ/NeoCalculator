@@ -20,8 +20,11 @@
  *   - Add, Subtract, Multiply
  *   - Determinant (cofactor expansion)
  *   - Inverse (Gauss-Jordan elimination)
+ *   - Transpose
  *
  * All operations guard against division by zero and dimension mismatches.
+ * Singularity uses one relative tolerance for det and inverse, so det = 0
+ * exactly when the inverse is refused. Results that overflow are refused.
  *
  * Part of: NumOS — Linear Algebra Suite
  */
@@ -58,14 +61,29 @@ public:
         double  at(int r, int c) const { return data[r][c]; }
     };
 
+    /** Relative singularity tolerance: |det| <= kSingularTolerance times the
+     *  Hadamard bound (product of the row lengths) counts as det = 0. */
+    static constexpr double kSingularTolerance = 1e-12;
+
     // ── Result wrapper ───────────────────────────────────────────────────
+    enum class Status : uint8_t {
+        Ok,
+        SizeMismatch,    // add/subtract: dimensions differ
+        InnerMismatch,   // multiply: A.cols != B.rows
+        NotSquare,       // det/inverse of a non-square matrix
+        Singular,        // inverse of a matrix with det = 0
+        InvalidSize,     // rows/cols outside 1..MAX_DIM
+        NotFinite        // the result overflowed the double range
+    };
+
     struct Result {
         bool   ok;
         Matrix mat;
         double scalar;       // Used for determinant
         const char* error;   // Error message (nullptr if ok)
+        Status status;
 
-        Result() : ok(false), scalar(0), error(nullptr) {}
+        Result() : ok(false), scalar(0), error(nullptr), status(Status::InvalidSize) {}
     };
 
     // ── Operations ───────────────────────────────────────────────────────
@@ -85,6 +103,13 @@ public:
     /** A^-1 via Gauss-Jordan — square matrix, non-singular */
     static Result inverse(const Matrix& A);
 
+    /** A^T — any valid size */
+    static Result transpose(const Matrix& A);
+
+    static bool validSize(const Matrix& A) {
+        return A.rows >= 1 && A.rows <= MAX_DIM && A.cols >= 1 && A.cols <= MAX_DIM;
+    }
+
 private:
     /**
      * Recursive determinant via cofactor expansion.
@@ -96,4 +121,9 @@ private:
     /** Extract minor (remove row r, col c) */
     static void getMinor(const double src[MAX_DIM][MAX_DIM], double dst[MAX_DIM][MAX_DIM],
                          int r, int c, int n);
+
+    /** det with the relative singularity snap applied (+0.0 when singular). */
+    static double snappedDet(const Matrix& A);
+    static Result fail(Status status, const char* message);
+    static Result finish(Result res);
 };

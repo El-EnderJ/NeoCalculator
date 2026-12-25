@@ -23,7 +23,7 @@ def main():
     assert all(any(p.name==n for p in objects) for n in names),names
     lvgl=list(build.rglob('liblvgl.a'));assert len(lvgl)==1
     libraries=[*lvgl,*build.rglob('libgiac.a'),*build.rglob('libtommath.a')]
-    flags=['-std=c++17','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DLV_CONF_INCLUDE_SIMPLE',
+    flags=['-std=c++17','-ffp-contract=off','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DLV_CONF_INCLUDE_SIMPLE',
            '-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-I.','-Isrc','-I'+str(a.lvgl.resolve() if a.lvgl else source/'.pio/libdeps/emulator_pc/lvgl')]
     records=[]
     env=dict(os.environ);env['PATH']='C:/mingw64/bin;C:/SDL2/x86_64-w64-mingw32/bin;'+env.get('PATH','')

@@ -94,7 +94,7 @@ for number,name,file,case,native,replacements in specs:
    destination=copied/Path(rel).relative_to('src');destination.write_bytes((a.source/rel).read_bytes())
   (copied/Path(file).relative_to('src')).write_text(source,encoding='utf8')
   test=a.source/'tests/host/scientific_uncertainty_checks.cpp'
-  r=run(folder,'compile',['C:/mingw64/bin/g++.exe','-std=c++17','-O1','-I'+str(copied),str(test),str(copied/'math/ScientificUncertainty.cpp'),str(copied/'math/scientific/PhysicalConstants.cpp'),'-o',str(binary)])
+  r=run(folder,'compile',['C:/mingw64/bin/g++.exe','-std=c++17','-ffp-contract=off','-O1','-I'+str(copied),str(test),str(copied/'math/ScientificUncertainty.cpp'),str(copied/'math/scientific/PhysicalConstants.cpp'),'-o',str(binary)])
   record['compiled']=r.returncode==0
   if r.returncode==0:
    r=run(folder,'detect',[str(binary),case]);record['rejected']=r.returncode==1 and b'FAIL ' in r.stdout+r.stderr

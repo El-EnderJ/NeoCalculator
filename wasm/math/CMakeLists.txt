@@ -47,6 +47,7 @@ target_link_libraries(numos_math_giac PUBLIC numos_math_tommath)
 
 add_executable(numos_math_wasm
     "${NUMOS_ROOT}/src/math/giac/GiacEngine.cpp"
+    "${NUMOS_ROOT}/src/math/giac/GiacIntegers.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/NumosMathSession.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/numos_math_angle_state.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/numos_math_exports.cpp")

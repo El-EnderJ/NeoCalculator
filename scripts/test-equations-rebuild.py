@@ -29,6 +29,9 @@ MATH={
  'no-real':('x ^ 2 RIGHT + 1 = 0','no_solution',[]),
  'identity':('x + 1 = x + 1','all_values',[]),
  'contradiction':('x + 1 = x + 2','no_solution',[]),
+ 'no-unknown-false':('1 = 2','no_unknown',[]),
+ 'no-unknown-true':('2 = 2','no_unknown',[]),
+ 'no-unknown-other':('y = 3','no_unknown',[]),
  'reciprocal':('1 / ( x - 1 ) RIGHT = 0','no_solution',[]),
  'excluded-root':('( x ^ 2 RIGHT - 1 ) / ( x - 1 ) RIGHT = 0','ok',[('x',0,'-1')]),
  'conditional-identity':('x / x RIGHT = 1','all_values',[]),
@@ -81,10 +84,12 @@ def main():
         rel=lambda p:os.path.relpath(p,ROOT)
         r=subprocess.run([binary,'--headless','--deterministic','--quiet','--frames',str(frames),'--script',rel(path)],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120)
         (out/(name+'.log')).write_bytes(r.stdout);ok=(r.returncode==4 if negative else r.returncode==0 and b'EQUATIONS_REBUILD_DONE' in r.stdout)
-        required_text={'conditional-family':'text=Conditional family',
+        required_text={'physical-unsupported-variable':'text=The equation does not contain x',
+                       'no-unknown-spanish':'text=La ecuación no contiene x',
+                       'conditional-family':'text=Conditional family',
                        'conditional-identity':'text=Conditional identity',
                        'division-result':'text=1 solution'}.get(name)
-        if required_text:ok=ok and required_text.encode() in r.stdout
+        if required_text:ok=ok and required_text.encode('utf-8') in r.stdout
         records[name]={'pass':ok,'exit':r.returncode};print('PASS' if ok else 'FAIL',name,flush=True)
         (out/'results.json').write_text(json.dumps(records,indent=2))
         return r.stdout.decode(errors='replace')
@@ -149,7 +154,12 @@ def main():
     run('physical-absolute',OPEN+p('EXE','EXE','SHIFT','SQRT','VAR_X','RPAREN')+'assert_equations input abs((x))\n')
     run('physical-exp',OPEN+p('EXE','EXE','SHIFT','LN','VAR_X','RIGHT')+'assert_equations input ((exp(1))^(x))\n')
     run('physical-log-base',OPEN+p('EXE','EXE','SHIFT','LOG','NUM_2','RIGHT','NUM_8','RIGHT')+'assert_equations input logb((8),(2))\n')
-    run('physical-unsupported-variable',OPEN+p('EXE','EXE','ALPHA','LN','EQUAL','NUM_0','EXE','DOWN','DOWN','EXE')+'assert_equations_status parse_error\n')
+    # Letters are parameters (7a21767): an equation without x says so, in both
+    # languages, and G*x = 2 is solved for x.
+    no_unknown=p('EXE','EXE','ALPHA','LN','EQUAL','NUM_0','EXE','DOWN','DOWN','EXE')+oracle('no_unknown',[])
+    run('physical-unsupported-variable',OPEN+no_unknown)
+    run('no-unknown-spanish',OPEN.replace('open_app','set_locale es-ES\nopen_app')+no_unknown)
+    run('physical-parameter',OPEN+p('EXE','EXE','ALPHA','LN','MUL','VAR_X','EQUAL','NUM_2','EXE','DOWN','DOWN','EXE')+'assert_equations_status ok\nassert_equations_solution_count 1\n')
     run('physical-linear',OPEN+p('EXE','EXE','NUM_2','MUL','VAR_X','ADD','NUM_4','EQUAL','NUM_0')+'assert_equations draft 2*x+4=0\n'+p('EXE','DOWN','DOWN','EXE')+oracle('ok',[('x',0,'-2')]))
     run('physical-variables',OPEN+p('EXE','EXE','VAR','RIGHT','RIGHT','EXE','EQUAL','NUM_3')+'assert_equations draft z=3\n')
     run('physical-fraction',OPEN+p('EXE','EXE','NUM_1','FRAC','NUM_2','UP','NUM_3')+'assert_equations input ((13)/(2))\n'+p('DOWN')+'assert_equations cursor slot\n')

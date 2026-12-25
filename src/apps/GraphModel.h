@@ -159,6 +159,9 @@ struct CartesianFunction {
     bool     giacGValid;                ///< giacG compiled OK
     bool     giacFyValid;               ///< giacFy compiled OK
     uint16_t giacCompileCount;          ///< cumulative Giac compiles (hook)
+    /// Contour-grid fast path (evalImplicitGrid): 0 = not checked yet,
+    /// 1 = the legacy RPN residual agrees with Giac, -1 = Giac only.
+    int8_t   fastGrid = 0;
 
     bool isInequality() const { return relation != Relation::Equal; }
     /// True when this slot can be traced/tabulated as a single-valued y=f(x).
@@ -240,6 +243,15 @@ public:
      * For an explicit function this returns NAN (use evalAt instead).
      */
     float evalImplicit(CartesianFunction& fn, float x, float y);
+
+    /**
+     * G(x,y) for the contour grid of plotImplicit. A Giac sample costs about
+     * 1.4 ms on the device, so the grid uses the classifier's RPN residual
+     * (the pre-Giac evaluator) once it has matched Giac at fixed probe points;
+     * nodes where the RPN result is not finite, and slots that failed the
+     * check, use evalImplicit. Trace, seeds and gradients stay on Giac.
+     */
+    float evalImplicitGrid(CartesianFunction& fn, float x, float y);
 
     /**
      * Evaluate the x = f(y) function side at the given y, for a slot detected as
@@ -354,6 +366,8 @@ private:
      * recompile because fresh handles short-circuit here.
      */
     bool ensureGiacFresh(CartesianFunction& fn);
+    /// lhs(x,y) - rhs(x,y) through the legacy RPN evaluator (NaN on error).
+    double rpnResidual(CartesianFunction& fn, double x, double y);
     /// Compute f1(x) - f2(x)
     float diffAt(CartesianFunction& fn1, CartesianFunction& fn2, float x);
 

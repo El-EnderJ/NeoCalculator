@@ -39,7 +39,7 @@ def main():
         result.check_returncode()
         return result.stdout
 
-    common = ['-std=gnu++17', '-O1', '-ffunction-sections', '-fdata-sections',
+    common = ['-std=gnu++17', '-ffp-contract=off', '-O1', '-ffunction-sections', '-fdata-sections',
               '-D_USE_MATH_DEFINES', '-DNUMOS_GIAC_HOST_HARNESS=1', '-Isrc']
     definitions = ['-D' + name for name in
                    'HAVE_CONFIG_H IN_GIAC GIAC_KHICAS NO_GUI GIAC_GENERIC EMBEDDED USE_GMP_REPLACEMENTS UMAP DOUBLEVAL'.split()]

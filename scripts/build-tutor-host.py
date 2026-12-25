@@ -12,7 +12,7 @@ if not (cache/'kgen.cc.o').exists():
     if not bash: raise SystemExit('Bash is required by the existing Giac host build.')
     env=dict(os.environ,GIAC_HOST_OUT=os.path.relpath(cache.parent,root).replace('\\','/'))
     subprocess.run([bash,'scripts/build-giac-host-harness.sh','--build-only'],cwd=root,env=env,check=True)
-common=['-std=gnu++17','-O1','-Wall','-Wextra','-Wno-unused-parameter','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES','-DNUMOS_GIAC_HOST_HARNESS=1','-Isrc']
+common=['-std=gnu++17','-ffp-contract=off','-O1','-Wall','-Wextra','-Wno-unused-parameter','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES','-DNUMOS_GIAC_HOST_HARNESS=1','-Isrc']
 defs=['-D'+d for d in 'HAVE_CONFIG_H IN_GIAC GIAC_KHICAS NO_GUI GIAC_GENERIC EMBEDDED USE_GMP_REPLACEMENTS UMAP DOUBLEVAL'.split()]
 extra=defs+['-Ilib/giac','-Ilib/giac/src','-Ilib/libtommath','-Wno-deprecated-declarations']
 link=['-Wl,--gc-sections']
@@ -25,7 +25,7 @@ for source,flags in [('src/math/giac/GiacEngine.cpp',extra),('tests/host/tutor_e
 # Recompile the single vendored portability fix with the exact embedded macro
 # profile; other vendor objects must be current (never reuse a stale source).
 source='lib/giac/src/kgen.cc'
-subprocess.run(['g++','-std=gnu++17','-O1','-fexceptions','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES',*extra,'-w','-c',source,'-o',str((out/'kgen.cc.o').relative_to(root))],cwd=root,check=True)
+subprocess.run(['g++','-std=gnu++17','-ffp-contract=off','-O1','-fexceptions','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES',*extra,'-w','-c',source,'-o',str((out/'kgen.cc.o').relative_to(root))],cwd=root,check=True)
 objects=[os.path.relpath(p,root) for p in cache.glob('*.o') if not p.name.endswith('_main.cpp.o') and p.name not in ('GiacEngine.cpp.o','kgen.cc.o')]
 objects += [str(p.relative_to(root)) for p in out.glob('*.o')]
 response=out/'link.rsp';response.write_text('\n'.join('"'+p.replace('\\','/')+'"' for p in objects),encoding='utf-8')

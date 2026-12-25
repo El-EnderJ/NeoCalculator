@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <utility>
+#include <vector>
 #include <cstdlib>
 #include <cstring>
 
@@ -97,6 +99,10 @@ struct Serializer {
     int depth = 0;
     int frames = 0;
     bool exactDecimals = false;
+    // Summation indices in scope, innermost last: inside a Σ body the index
+    // letter is emitted as a reserved name, so a value stored in that letter
+    // (x = 5) can never leak into, or break, the sum.
+    std::vector<std::pair<char, std::string>> boundIndices;
 
     struct DepthScope {
         int& value;
@@ -292,6 +298,8 @@ struct Serializer {
                 const char v = static_cast<const vpam::NodeVariable*>(n)->name();
                 if (v == vpam::VAR_ANS)    { out += "numos_Ans";    return true; }
                 if (v == vpam::VAR_PREANS) { out += "numos_PreAns"; return true; }
+                for (auto it = boundIndices.rbegin(); it != boundIndices.rend(); ++it)
+                    if (it->first == v) { out += it->second; return true; }
                 if (inputsymbol::latin(v)) {
                     const char text[]={v,0};out += inputsymbol::toCas(text);
                     return true;
@@ -325,6 +333,16 @@ struct Serializer {
             case NodeType::Call: {
                 const auto* call=static_cast<const vpam::NodeCall*>(n);
                 if(!inputCall(call->name().c_str(),call->childCount())) return fail("unsupported input function");
+                if(call->name()=="perm") {
+                    // WHY: the embedded Giac parses perm() but leaves it unevaluated.
+                    out+="(binomial(";
+                    if(!emitSlot(call->child(0),"incomplete function argument")) return false;
+                    out+=',';
+                    if(!emitSlot(call->child(1),"incomplete function argument")) return false;
+                    out+=")*factorial(";
+                    if(!emitSlot(call->child(1),"incomplete function argument")) return false;
+                    out+="))"; return true;
+                }
                 out+=call->name(); out+='(';
                 for(int i=0;i<call->childCount();++i) {
                     if(i) out+=',';
@@ -345,10 +363,45 @@ struct Serializer {
                 out += ')';
                 return true;
             }
+            case NodeType::Summation: {
+                // Σ_{v=a}^{b} body → sum(body, v, a, b). The index lives in
+                // the lower limit: one Latin variable, "=", then the start.
+                auto* s = static_cast<const vpam::NodeSummation*>(n);
+                const auto* lower = s->lower();
+                if (!lower || lower->type() != NodeType::Row) return fail("incomplete summation");
+                const auto& kids = static_cast<const vpam::NodeRow*>(lower)->children();
+                const vpam::MathNode* index = kids.size() > 2 ? kids[0].get() : nullptr;
+                const vpam::MathNode* equals = kids.size() > 2 ? kids[1].get() : nullptr;
+                if (!index || index->type() != NodeType::Variable || !equals ||
+                    equals->type() != NodeType::Operator ||
+                    static_cast<const vpam::NodeOperator*>(equals)->op() != vpam::OpKind::Eq)
+                    return fail("summation needs index = start below the sum");
+                const char v = static_cast<const vpam::NodeVariable*>(index)->name();
+                if (!inputsymbol::latin(v)) return fail("summation index must be a letter");
+                auto start = vpam::makeRow();
+                auto* startRow = static_cast<vpam::NodeRow*>(start.get());
+                for (size_t i = 2; i < kids.size(); ++i) startRow->appendChild(vpam::cloneNode(kids[i].get()));
+                // The bounds keep the outer meaning of the letter; only the
+                // body and the index slot use the reserved name.
+                const std::string name = "numos_sum" + std::to_string(boundIndices.size() + 1);
+                out += "sum(";
+                boundIndices.emplace_back(v, name);
+                const bool bodyOk = emitSlot(s->body(), "incomplete summation");
+                boundIndices.pop_back();
+                if (!bodyOk) return false;
+                out += ',';
+                out += name;
+                out += ',';
+                if (!emitSlot(startRow, "incomplete summation")) return false;
+                out += ',';
+                if (!emitSlot(s->upper(), "incomplete summation")) return false;
+                out += ')';
+                return true;
+            }
             case NodeType::Empty:
                 return fail("incomplete expression");
             default:
-                // PeriodicDecimal / Summation / Subscript / BigOp / relations:
+                // PeriodicDecimal / Subscript / BigOp / relations:
                 // result-only or not-yet-mapped input shapes — typed reject,
                 // never ambiguous text.
                 return fail("unsupported input element");

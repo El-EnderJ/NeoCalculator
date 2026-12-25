@@ -59,7 +59,7 @@ void mathSpacingCursorProbe(const NodeRow*, int, int, int, int, const FontMetric
     private = out/'MathRenderer-probe.cpp'; private.write_text(text, encoding='utf-8')
     env = dict(os.environ, PATH='C:/mingw64/bin;C:/SDL2/x86_64-w64-mingw32/bin;'+os.environ.get('PATH', ''))
     compiler = 'g++'
-    flags = ['-std=c++17', '-O1', '-ffunction-sections', '-fdata-sections', '-DNATIVE_SIM', '-DSDL_MAIN_HANDLED',
+    flags = ['-std=c++17', '-ffp-contract=off', '-O1', '-ffunction-sections', '-fdata-sections', '-DNATIVE_SIM', '-DSDL_MAIN_HANDLED',
              '-DLV_CONF_INCLUDE_SIMPLE', '-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB',
              '-I'+str(source/'src/ui'), '-I'+str(source/'src'), '-I'+str(source), '-I'+str(a.lvgl.resolve())]
     if not a.baseline: flags += ['-DNUMOS_SPACING_POSITIONS']

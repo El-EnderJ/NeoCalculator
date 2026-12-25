@@ -1,0 +1,271 @@
+# statistics_graph_flow.numos — STATISTICS-REVAMP-01 phase 2A: the Graph tab.
+#
+# L1 = 2 4 4 4 5 5 7 9 12.5 (then 30 is added).
+#   Histogram, automatic: Sturges 5 bins, width 2.1 -> 2.5, start 0:
+#     counts 1 3 3 1 0 1 (5 and 12.5 sit on bin edges and start their bins).
+#   Width 2 (start follows: 2): [2,4) 1, [4,6) 5, [6,8) 1, [8,10) 1, [10,12) 0, [12,14) 1.
+#   Box: Q1 4, median 5, Q3 8, whiskers 2 and 12.5; with 30 added: Q3 9,
+#     fences -3.5 and 16.5, so 30 is an outlier and the whisker stops at 12.5.
+#   Dot plot: 7 different values, 4 three times.
+# L2 = A T A T A T A T A T splits L1 into
+#   A: 2 4 5 7 12.5 (Q1 3, median 5, Q3 9.75)
+#   T: 4 4 5 9 30   (Q1 4, median 5, Q3 19.5)
+# Then L2 itself as the values: a bar chart, 5 and 5.
+#
+# Run with --fs-sandbox-dir (or none: a fresh sandbox) so /lists.dat is scratch.
+
+log "statistics_graph_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# L1
+key 2
+key exe
+key 4
+key exe
+key 4
+key exe
+key 4
+key exe
+key 5
+key exe
+key 5
+key exe
+key 7
+key exe
+key 9
+key exe
+key 1
+key 2
+key dot
+key 5
+key exe
+assert_statistics rows 1 9
+
+# Graph tab (SHIFT+3): automatic histogram
+key shift
+key 3
+wait 20
+assert_statistics tab graph
+assert_statistics graph hist
+assert_statistics bins 6
+assert_statistics bin-width 2.5
+assert_statistics bin-start 0
+assert_statistics item 1 1
+assert_statistics item 2 3
+assert_statistics item 3 3
+assert_statistics item 4 1
+assert_statistics item 5 0
+assert_statistics item 6 1
+assert_statistics trace 6_bins_of_2.5_from_0
+wait 5
+screenshot out/statistics_graph_hist.ppm
+pool_probe graph-hist
+
+# Trace: RIGHT twice is the second bin
+key right
+key right
+assert_statistics cursor 2
+assert_statistics trace [2.5,_5):__3___·___33.3_%
+wait 5
+screenshot out/statistics_graph_hist_trace.ppm
+key back
+assert_statistics cursor 0
+assert_statistics tab graph
+
+# Options: width 2, percent heights, frequency polygon
+key tools
+assert_statistics overlay graph-options
+key 2
+key exe
+assert_statistics bin-width 2
+assert_statistics bin-start 2
+key down
+key down
+key right
+key down
+key right
+wait 5
+screenshot out/statistics_graph_options.ppm
+key tools
+assert_statistics overlay none
+assert_statistics bins 6
+assert_statistics item 1 1
+assert_statistics item 2 5
+assert_statistics item 5 0
+assert_statistics item 6 1
+wait 5
+screenshot out/statistics_graph_hist_polygon.ppm
+
+# Box plot
+key exe
+assert_statistics overlay graph-types
+key down
+key exe
+assert_statistics graph box
+assert_statistics boxes 1
+assert_statistics box 1 q1 4
+assert_statistics box 1 median 5
+assert_statistics box 1 q3 8
+assert_statistics box 1 low 2
+assert_statistics box 1 high 12.5
+assert_statistics box 1 outliers 0
+key right
+key right
+key right
+assert_statistics trace Median_=_5
+wait 5
+screenshot out/statistics_graph_box.ppm
+
+# 30 joins L1: an outlier by the 1.5 x IQR rule
+key shift
+key 1
+wait 20
+assert_statistics focus 1 10
+key 3
+key 0
+key exe
+key shift
+key 3
+wait 20
+assert_statistics graph box
+assert_statistics box 1 q3 9
+assert_statistics box 1 high 12.5
+assert_statistics box 1 outliers 1
+assert_statistics box 1 max 30
+key left
+assert_statistics cursor 6
+assert_statistics trace Outlier_=_30
+wait 5
+screenshot out/statistics_graph_box_outlier.ppm
+# Whiskers to min and max instead
+key tools
+key right
+key tools
+assert_statistics box 1 high 30
+assert_statistics box 1 outliers 0
+key tools
+key right
+key tools
+assert_statistics box 1 outliers 1
+
+# Dot plot
+key exe
+key down
+key exe
+assert_statistics graph dot
+assert_statistics items 7
+assert_statistics item 2 4
+key right
+key right
+assert_statistics trace x_=_4___·___×3
+wait 5
+screenshot out/statistics_graph_dot.ppm
+
+# L2 = A T A T A T A T A T
+key shift
+key 1
+wait 20
+key right
+assert_statistics focus 2 1
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+assert_statistics kind 2 text
+assert_statistics rows 2 10
+
+# Split by L2 (TOOLS > Dataset... on the Graph tab), then one box per group
+key shift
+key 3
+wait 20
+key tools
+assert_statistics overlay graph-options
+key exe
+assert_statistics overlay dataset
+key down
+key down
+key down
+key right
+key exe
+assert_statistics overlay none
+assert_statistics tab graph
+assert_statistics group all
+key exe
+key up
+key exe
+assert_statistics graph box
+assert_statistics boxes 2
+assert_statistics box 1 q1 3
+assert_statistics box 1 median 5
+assert_statistics box 1 q3 9.75
+assert_statistics box 2 q1 4
+assert_statistics box 2 median 5
+assert_statistics box 2 q3 19.5
+assert_statistics box 2 outliers 0
+wait 5
+screenshot out/statistics_graph_box_groups.ppm
+pool_probe graph-box-groups
+
+# L2 as the values: a bar chart
+key tools
+key down
+key exe
+assert_statistics overlay dataset
+key down
+key right
+key exe
+assert_statistics dataset 2 0
+assert_statistics graph bar
+assert_statistics items 2
+assert_statistics item 1 5
+assert_statistics item 2 5
+key right
+assert_statistics trace A:__5___·___50.0_%
+wait 5
+screenshot out/statistics_graph_bar.ppm
+
+# Spanish
+key back
+key back
+key back
+wait 40
+set_locale es-ES
+open_app Statistics
+wait 60
+key shift
+key 3
+wait 20
+assert_statistics lang es
+assert_statistics graph bar
+wait 5
+screenshot out/statistics_graph_bar_es.ppm
+log "statistics_graph_flow: done"

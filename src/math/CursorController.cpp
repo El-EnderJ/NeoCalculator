@@ -270,7 +270,8 @@ NodeRow* CursorController::firstSlot(MathNode* node) {
         }
         case NodeType::Measurement:
         case NodeType::Call:
-        case NodeType::DefIntegral: {
+        case NodeType::DefIntegral:
+        case NodeType::Summation: {
             auto* child=node->child(0);
             return child && child->type()==NodeType::Row ? static_cast<NodeRow*>(child) : nullptr;
         }
@@ -329,7 +330,8 @@ NodeRow* CursorController::lastSlot(MathNode* node) {
         }
         case NodeType::Measurement:
         case NodeType::Call:
-        case NodeType::DefIntegral: {
+        case NodeType::DefIntegral:
+        case NodeType::Summation: {
             auto* child=node->child(node->childCount()-1);
             return child && child->type()==NodeType::Row ? static_cast<NodeRow*>(child) : nullptr;
         }
@@ -792,7 +794,8 @@ void CursorController::moveRight() {
             right->type() == NodeType::Root     ||
             right->type() == NodeType::Paren    ||
             right->type() == NodeType::Function ||
-            right->type() == NodeType::Measurement || right->type() == NodeType::LogBase || right->type() == NodeType::Call || right->type() == NodeType::DefIntegral) {
+            right->type() == NodeType::Measurement || right->type() == NodeType::LogBase || right->type() == NodeType::Call || right->type() == NodeType::DefIntegral ||
+            right->type() == NodeType::Summation) {
             if (enterNodeFromLeft(right)) return;
         }
 
@@ -851,7 +854,8 @@ void CursorController::moveRight() {
         }
     }
 
-    if (structParent && (structParent->type()==NodeType::Measurement || structParent->type()==NodeType::Call || structParent->type()==NodeType::DefIntegral)) {
+    if (structParent && (structParent->type()==NodeType::Measurement || structParent->type()==NodeType::Call || structParent->type()==NodeType::DefIntegral ||
+                         structParent->type()==NodeType::Summation)) {
         for(int i=0;i<structParent->childCount();++i) {
             if(structParent->child(i)!=_cur.row) continue;
             auto* sibling=structParent->child(i+1);
@@ -900,7 +904,8 @@ void CursorController::moveLeft() {
             left->type() == NodeType::Root     ||
             left->type() == NodeType::Paren    ||
             left->type() == NodeType::Function ||
-            left->type() == NodeType::Measurement || left->type() == NodeType::LogBase || left->type() == NodeType::Call || left->type() == NodeType::DefIntegral) {
+            left->type() == NodeType::Measurement || left->type() == NodeType::LogBase || left->type() == NodeType::Call || left->type() == NodeType::DefIntegral ||
+            left->type() == NodeType::Summation) {
             _cur.index--;   // "Saltar por encima" para posicionarnos
             if (enterNodeFromRight(left)) return;
             // Si falló, quedamos a la izquierda del nodo (index ya decrementado)
@@ -961,7 +966,8 @@ void CursorController::moveLeft() {
         }
     }
 
-    if (structParent && (structParent->type()==NodeType::Measurement || structParent->type()==NodeType::Call || structParent->type()==NodeType::DefIntegral)) {
+    if (structParent && (structParent->type()==NodeType::Measurement || structParent->type()==NodeType::Call || structParent->type()==NodeType::DefIntegral ||
+                         structParent->type()==NodeType::Summation)) {
         for(int i=0;i<structParent->childCount();++i) {
             if(structParent->child(i)!=_cur.row) continue;
             auto* sibling=structParent->child(i-1);

@@ -401,6 +401,69 @@ void CalculationApp::handleKey(const KeyEvent& ev) {
         refreshExpression();
         return;
     }
+    if (semantic == numos::input::SemanticId::absolute_value) {
+        // SHIFT + √ on the production keypad: the same |□| template as
+        // Toolbox > Absolute value, caret inside the bars.
+        startEntryAfterResult(EntryStart::Fresh);
+        auto bars = vpam::makeParen(nullptr, vpam::DelimKind::Bar);
+        auto* inside = static_cast<vpam::NodeRow*>(bars->child(0));
+        _cursor.insertPrepared(std::move(bars), inside);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
+    if (semantic == numos::input::SemanticId::definite_integral) {
+        // SHIFT + − on the production keypad (∫ legend): the same template as
+        // Toolbox > Calculus > Definite integral, caret in the lower limit.
+        // The keymap sends it as a semantic with no KeyCode, so without this
+        // branch the physical key was silently dropped.
+        startEntryAfterResult(EntryStart::Fresh);
+        auto integral = vpam::makeDefIntegral();
+        auto* lower = static_cast<vpam::NodeRow*>(integral->child(0));
+        _cursor.insertPrepared(std::move(integral), lower);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
+    if (semantic == numos::input::SemanticId::summation) {
+        // SHIFT + + on the production keypad (Σ legend), sent like ∫ as a
+        // semantic with no KeyCode. The index is prefilled as "x =" (the X
+        // key types the body in one press; it can be edited), caret on the
+        // start value; RIGHT walks start -> end -> body.
+        startEntryAfterResult(EntryStart::Fresh);
+        auto lower = vpam::makeRow();
+        auto* lowerRow = static_cast<vpam::NodeRow*>(lower.get());
+        lowerRow->appendChild(vpam::makeVariable('x'));
+        lowerRow->appendChild(vpam::makeRelation(vpam::OpKind::Eq));
+        lowerRow->appendChild(vpam::makeEmpty());
+        auto sum = vpam::makeSummation(std::move(lower), nullptr, nullptr);
+        auto* slot = static_cast<vpam::NodeRow*>(sum->child(0));
+        _cursor.insertPrepared(std::move(sum), slot, 2);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
+    if (semantic == numos::input::SemanticId::combination ||
+        semantic == numos::input::SemanticId::permutation) {
+        // SHIFT + 8 (nCr) and SHIFT + 7 (nPr) on the production keypad, also
+        // semantics with no KeyCode: binomial(n, k) as in Toolbox, and perm(n, k).
+        startEntryAfterResult(EntryStart::Fresh);
+        auto call = vpam::makeCall(semantic == numos::input::SemanticId::combination ? "binomial" : "perm");
+        for (int i = 0; i < 2; ++i) {
+            auto slot = vpam::makeRow();
+            static_cast<vpam::NodeRow*>(slot.get())->appendChild(vpam::makeEmpty());
+            static_cast<vpam::NodeCall*>(call.get())->appendArgument(std::move(slot));
+        }
+        auto* first = static_cast<vpam::NodeRow*>(call->child(0));
+        _cursor.insertPrepared(std::move(call), first);
+        _statusBar.update();
+        _mathCanvas.resetCursorBlink();
+        refreshExpression();
+        return;
+    }
     if (semantic == numos::input::SemanticId::pow10) {
         if (_cursor.insertPowerOfTen()) clearResult();
         _statusBar.update();
@@ -802,6 +865,18 @@ void CalculationApp::evaluateExpression() {
         } else {
             const char* text=ev.status==numos::MathEngineStatus::ParseError?"Syntax ERROR":
                 ev.status==numos::MathEngineStatus::Unsupported?(spanish?"Limite de expresion":"Expression limit"):"Math ERROR";
+            // Causes that can be told: the integer functions and large numbers
+            // (GiacIntegers.cpp), and the divisor of a remainder.
+            static constexpr const char* causes[][3]={
+                {"integer: too large","Result too large","Resultado demasiado grande"},
+                {"integer: too small","Result too small","Resultado demasiado pequeño"},
+                {"integer: large numbers","Numbers too large","Números demasiado grandes"},
+                {"integer: negative argument","Not defined for negative numbers","No definido para números negativos"},
+                {"integer: integers only","Integers only","Solo números enteros"}};
+            if(ev.status==numos::MathEngineStatus::EvaluationError)for(const auto& cause:causes)
+                if(ev.diagnostic.find(cause[0])!=std::string::npos)text=cause[spanish?2:1];
+            if(ev.status==numos::MathEngineStatus::EvaluationError && ev.diagnostic.find("Division by 0")!=std::string::npos)
+                text=numos::quantity::errorMessage(numos::quantity::Error::DivisionByZero,spanish);
             if(ev.quantityError!=numos::quantity::Error::None)text=numos::quantity::errorMessage(ev.quantityError,spanish);
             value=vpam::ExactVal::makeError(text);
         }

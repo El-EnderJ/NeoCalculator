@@ -42,7 +42,9 @@ public:
 
     // One call supplies all ten samples for one electrical row. Bit c set
     // means the switch at (row,c) is electrically pressed.
-    void ingestRow(uint8_t row, uint16_t pressedColumns, uint32_t nowMs);
+    // `repeats` false: a held key does not repeat (nobody is reading the queue).
+    void ingestRow(uint8_t row, uint16_t pressedColumns, uint32_t nowMs,
+                   bool repeats = true);
 
     bool pollEvent(KeyEvent& event);
     // Test seam: queue one event for (row,column) exactly as the debouncer

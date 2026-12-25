@@ -1,0 +1,207 @@
+# statistics_data_flow.numos — STATISTICS-REVAMP-01 phase 1A-1.
+#
+# Types two lists into the shared store, excludes one value, checks the
+# summaries against numpy/scipy, and takes screenshots of every state the
+# owner reviews (Data, typing, menu, horizontal scroll, Stats, Spanish).
+#
+# L1 = 2 4 4 4 5 5 7 9 12.5 −3.25, with −3.25 excluded:
+#   n 9, Σx 52.5, x̄ 5.8333…, median 5, Q1 4, Q3 8, s 3.20156…, σ 3.01846…,
+#   G1 1.24232…, G2 1.36509… (scipy.stats skew/kurtosis, bias=False).
+#
+# Run with --fs-sandbox-dir so /lists.dat goes to a scratch folder.
+
+log "statistics_data_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+assert_statistics tab data
+assert_statistics focus 1 1
+
+# L1
+key 2
+key exe
+key 4
+key exe
+key 4
+key exe
+key 4
+key exe
+key 5
+key exe
+key 5
+key exe
+key 7
+key exe
+key 9
+key exe
+key 1
+key 2
+key dot
+key 5
+key exe
+key 3
+key dot
+key 2
+key 5
+key neg
+key exe
+assert_statistics rows 1 10
+assert_statistics cell 1 10 -3.25
+assert_statistics focus 1 11
+key up
+key format
+assert_statistics muted 1 10 1
+
+# L2: numbers that must be shortened to fit a cell
+key right
+assert_statistics focus 2 1
+key 1
+key 2
+key 3
+key 4
+key 5
+key 6
+key dot
+key 7
+key 8
+key 9
+key exe
+key 0
+key dot
+key 0
+key 0
+key 0
+key 0
+key 1
+key 2
+key 3
+key 4
+key 5
+key exe
+key 1
+key exp
+key 1
+key 5
+key exe
+key 5
+key neg
+key exe
+key 4
+key 2
+key exe
+assert_statistics cell 2 1 123456.789
+assert_statistics cell 2 2 0.000012345
+assert_statistics cell 2 3 1e15
+assert_statistics cell 2 4 -5
+key up
+key up
+wait 5
+screenshot out/statistics_flow_data.ppm
+
+# Typing into L3 row 1 (an empty list: the focus lands on its first row)
+key right
+assert_statistics focus 3 1
+key 3
+key dot
+key 1
+key 4
+key 1
+key 5
+key 9
+assert_statistics typing 3.14159
+wait 5
+screenshot out/statistics_flow_typing.ppm
+key exe
+
+# Menu
+key tools
+assert_statistics overlay menu
+wait 5
+screenshot out/statistics_flow_menu.ppm
+key back
+assert_statistics overlay none
+
+# Horizontal scroll: L7 is the 4th visible list from L4
+key right
+key right
+key right
+key right
+assert_statistics focus 7 1
+assert_statistics left 4
+wait 5
+screenshot out/statistics_flow_scrolled.ppm
+key left
+key left
+key left
+key left
+key left
+key left
+assert_statistics left 1
+
+# Stats of L1
+key shift
+key 2
+wait 20
+assert_statistics tab stats
+assert_statistics summary ok
+assert_statistics excluded 1
+assert_statistics skipped 0
+assert_statistics stat n 9
+assert_statistics stat sum 52.5
+assert_statistics stat mean 5.83333333333
+assert_statistics stat median 5
+assert_statistics stat q1 4
+assert_statistics stat q3 8
+assert_statistics stat s 3.20156211872
+assert_statistics stat sigma 3.01846171271
+assert_statistics stat skew 1.24231602227
+assert_statistics stat kurt 1.36508880768
+assert_statistics stat mode 4
+screenshot out/statistics_flow_stats.ppm
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_flow_stats_scrolled.ppm
+
+# Frequencies from L2 make no sense here (fractional): the warning shows.
+key exe
+assert_statistics overlay dataset
+assert_statistics mode values
+key down
+key down
+key right
+assert_statistics dataset 1 2
+wait 5
+screenshot out/statistics_flow_dataset.ppm
+key exe
+assert_statistics summary bad-frequency
+key exe
+key down
+key down
+key left
+assert_statistics dataset 1 0
+key exe
+
+# Spanish: the language is read when the screen is built.
+key back
+key back
+wait 40
+set_locale es-ES
+open_app Statistics
+wait 60
+assert_statistics lang es
+assert_statistics rows 1 10
+wait 5
+screenshot out/statistics_flow_data_es.ppm
+key shift
+key 2
+wait 20
+screenshot out/statistics_flow_stats_es.ppm
+log "statistics_data_flow: done"

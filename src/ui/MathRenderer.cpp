@@ -103,6 +103,7 @@ static void drawStrokedDelimiter(lv_layer_t* layer, int16_t x,
     const int16_t H = static_cast<int16_t>(yBottom - yTop);
     if (H <= 0) return;
     const auto geometry = vectorDelimiterGeometry(H, emSizePx, delimCp);
+    const int16_t slotX = x;
     const int16_t stroke = geometry.stroke;
     const int16_t bulge = geometry.span;
     // WHY: the inputs bound ink, not segment centerlines. Rounded caps must
@@ -115,8 +116,8 @@ static void drawStrokedDelimiter(lv_layer_t* layer, int16_t x,
     auto vbar = [&](int16_t vx) { strokeSeg(layer, vx, yTop, vx, yBottom, stroke, color); };
 
     switch (delimCp) {
-        case 0x007C: {  // |
-            vbar(static_cast<int16_t>(x + bulge / 2));
+        case 0x007C: {  // | — centred in its slot (see vectorDelimiterGeometry)
+            vbar(static_cast<int16_t>(slotX + geometry.width / 2));
             break;
         }
         case 0x007B:    // {
@@ -621,6 +622,23 @@ void MathCanvas::setTraceLabel(const char* label) {
 #endif
 }
 
+void MathCanvas::setFontFaces(const lv_font_t* normal, const lv_font_t* small,
+                              const lv_font_t* scriptScript) {
+    if (!normal || !small || !scriptScript) return;
+    const MathStyle style = _fmNormal.style;
+    _fontNormal = normal;
+    _fontSmall = small;
+    _fontScriptScript = scriptScript;
+    // Same profile chain as the constructor, for the new faces.
+    _fmSmall  = metricsFromFont(_fontSmall);
+    _fmScriptScript = metricsFromFont(_fontScriptScript);
+    _fmSmall.scriptLevel = 1;
+    _fmScriptScript.scriptLevel = 2;
+    _fmSmall.script = &_fmScriptScript;
+    _fmScriptScript.script = nullptr;
+    setMathStyle(style);
+}
+
 void MathCanvas::setMathStyle(MathStyle style) {
     // WHY: setMathStyle must bind the same physical font in all three paths.
     // Recreate the base profile only here (outside the geometry hot path), so
@@ -656,6 +674,25 @@ void MathCanvas::clearHighlightNode() {
     _highlightNode   = nullptr;
     _highlightActive = false;
     invalidate();
+}
+
+void MathCanvas::setHighlightBox(const HighlightBox& box) {
+    _highlightBox = box;
+    _highlightPainted = false;
+    invalidate();
+}
+
+// Placements are relative to the root origin; see preparePlacements().
+bool MathCanvas::highlightBoxArea(int16_t baseX, int16_t rootBaseline, lv_area_t& area) const {
+    const MathNode* node = _highlightNode;
+    if (!_highlightBox.enabled || !node) return false;
+    const auto& box = node->layout();
+    const int16_t width = std::max<int16_t>(box.width, _highlightBox.minWidth);
+    const int16_t x = static_cast<int16_t>(baseX + node->_paint.x - (width - box.width) / 2);
+    const int16_t baseline = static_cast<int16_t>(rootBaseline + node->_paint.baseline);
+    area = {static_cast<int16_t>(x - 3), static_cast<int16_t>(baseline - box.ascent - 2),
+            static_cast<int16_t>(x + width + 2), static_cast<int16_t>(baseline + box.descent + 1)};
+    return true;
 }
 
 int16_t MathCanvas::horizontalLimit() const {
@@ -818,6 +855,42 @@ void MathCanvas::onDraw(lv_event_t* e) {
     else traceCursorState(rootL, nullptr, -1, nullptr, rootBaseline, rootYTop,
                           _fmNormal, objArea, false);
 #endif
+    // Opt-in focus box: keep it inside the viewport exactly like the caret.
+    lv_area_t focus{};
+    _highlightPainted = false;
+    if (!cursorActive && highlightBoxArea(baseX, rootBaseline, focus)) {
+        _scrollX = followViewport(_scrollX, focus.x1, focus.x2,
+            objArea.x1 + PADDING_LEFT, objArea.x2 - PADDING_RIGHT, horizontalLimit());
+        _scrollY = followViewport(_scrollY, focus.y1, focus.y2,
+            objArea.y1, objArea.y2, verticalLimit());
+        baseX = static_cast<int16_t>(objArea.x1 + PADDING_LEFT + _scrollX);
+        rootBaseline = static_cast<int16_t>(anchoredBaseline + _scrollY);
+        rootYTop = layoutTopFromBaseline(rootL, rootBaseline);
+        highlightBoxArea(baseX, rootBaseline, focus);
+        if (layer) {
+            lv_draw_rect_dsc_t dsc;
+            lv_draw_rect_dsc_init(&dsc);
+            dsc.radius = 3;
+            dsc.bg_color = _highlightBox.fill;
+            dsc.bg_opa = LV_OPA_COVER;
+            dsc.border_color = _highlightBox.border;
+            dsc.border_width = _highlightBox.borderWidth;
+            lv_draw_rect(layer, &dsc, &focus);
+            if (_highlightBox.caret) {
+                const int16_t end = static_cast<int16_t>(baseX + _highlightNode->_paint.x +
+                    _highlightNode->layout().width + 1);
+                lv_area_t bar = {end, static_cast<int16_t>(focus.y1 + 3),
+                                 static_cast<int16_t>(end + 1), static_cast<int16_t>(focus.y2 - 3)};
+                lv_draw_rect_dsc_t caret;
+                lv_draw_rect_dsc_init(&caret);
+                caret.bg_color = _highlightBox.border;
+                caret.bg_opa = LV_OPA_COVER;
+                lv_draw_rect(layer, &caret, &bar);
+            }
+        }
+        _highlightArea = focus;
+        _highlightPainted = true;
+    }
 
     // Dibujar la expresión recursivamente usando el layout ya calculado arriba.
 #if defined(NUMOS_MATH_RENDER_TRACE_ONCE)
@@ -2113,10 +2186,10 @@ void MathCanvas::drawPiecewiseBaseline(lv_layer_t* layer,
         drawNodeBaseline(layer, branch.expression.get(), expressionX, rowBase,
                          fm, font, depth + 1);
         if (branch.otherwise) {
-            drawTextBaseline(layer, conditionX, rowBase, "otherwise",
+            drawTextBaseline(layer, conditionX, rowBase, g_caseWords.otherwise,
                              node->scriptLevel(), lv_color_hex(0x555555));
         } else {
-            drawTextBaseline(layer, conditionX, rowBase, "if ",
+            drawTextBaseline(layer, conditionX, rowBase, g_caseWords.condition,
                              node->scriptLevel(), lv_color_hex(0x555555));
             drawNodeBaseline(layer, branch.condition.get(),
                 static_cast<int16_t>(conditionX + fm.charWidth * 3), rowBase,

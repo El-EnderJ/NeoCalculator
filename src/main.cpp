@@ -59,6 +59,7 @@ uint8_t setting_brightness = 96;
 #endif
 
 #include "BuildInfo.h"
+#include "math/giac/GiacTimeLimit.h"
 
 #if NUMOS_PRODUCTION_DEMO_PROFILE
 #include "demo/DemoBootHealth.h"
@@ -338,6 +339,8 @@ void setup() {
     // Deliberate GPIO ownership point. Safe startup leaves every matrix pin
     // untouched until the complete generated mapping is compiled.
     g_keypad.begin();
+    // A key pressed and released during one long term of a sequence is not lost.
+    numos::GiacTimeLimit::whileRunning = [] { g_keypad.scanWhileBusy(); };
 #endif
 
     // -- 7b. Splash teardown (MT-03) --

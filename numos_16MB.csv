@@ -1,0 +1,11 @@
+# NumOS 16 MB layout: one application slot, no OTA.
+# app0 takes the space of the framework's second OTA slot (default_16MB.csv
+# app1); nvs, otadata, spiffs (LittleFS) and coredump keep their offsets and
+# sizes, so a reflash keeps the filesystem. otadata stays so the standard
+# boot_app0.bin upload and factory image remain unchanged.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x5000,
+otadata,  data, ota,     0xe000,  0x2000,
+app0,     app,  ota_0,   0x10000, 0xC80000,
+spiffs,   data, spiffs,  0xc90000,0x360000,
+coredump, data, coredump,0xFF0000,0x10000,

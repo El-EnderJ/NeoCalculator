@@ -47,7 +47,7 @@ def main():
     exe = OUT / "tutor-teaching.exe"
     if not args.skip_build:
         obj = OUT / "tutor-teaching-main.o"
-        subprocess.run(["g++", "-std=gnu++17", "-O1", "-DNUMOS_GIAC_HOST_HARNESS=1",
+        subprocess.run(["g++", "-std=gnu++17", "-ffp-contract=off", "-O1", "-DNUMOS_GIAC_HOST_HARNESS=1",
                         "-Isrc", "-c", "tests/host/tutor-teaching-main.cpp", "-o", str(obj.relative_to(ROOT))], cwd=ROOT, check=True)
         objects = (ROOT / "out/tutor-engine-01/host/link.rsp").read_text().splitlines()
         objects = [p for p in objects if "tutor_engine_main.cpp.o" not in p and "out/tutor-engine-01/host/GiacEngine.cpp.o" not in p and "kgen.cc.o" not in p]
@@ -60,7 +60,7 @@ def main():
             before = hashes()
             definitions = ["-D" + d for d in "HAVE_CONFIG_H IN_GIAC GIAC_KHICAS NO_GUI GIAC_GENERIC EMBEDDED USE_GMP_REPLACEMENTS UMAP DOUBLEVAL".split()]
             with (OUT / "independent-build.log").open("w", encoding="utf-8") as log:
-                subprocess.run(["g++", "-std=gnu++17", "-O1", "-ffunction-sections", "-fdata-sections",
+                subprocess.run(["g++", "-std=gnu++17", "-ffp-contract=off", "-O1", "-ffunction-sections", "-fdata-sections",
                                 "-D_USE_MATH_DEFINES", "-DNUMOS_GIAC_HOST_HARNESS=1", "-Isrc", *definitions,
                                 "-Ilib/giac", "-Ilib/giac/src", "-Ilib/libtommath", "-D__MINGW_H", "-fpermissive",
                                 "-Wno-deprecated-declarations", "-c", "src/math/giac/GiacEngine.cpp", "-o",

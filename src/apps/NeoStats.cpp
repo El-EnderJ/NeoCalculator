@@ -22,6 +22,7 @@
  */
 
 #include "NeoStats.h"
+#include "../math/stats/StatsDistributions.h"
 
 #include <cmath>
 #include <algorithm>
@@ -336,14 +337,12 @@ bool NeoStats::regress(const std::vector<NeoValue>& x_data,
 
 double NeoStats::pdfNormal(double x, double mu, double sigma) {
     if (sigma <= 0.0) return std::numeric_limits<double>::quiet_NaN();
-    double z = (x - mu) / sigma;
-    return std::exp(-0.5 * z * z) / (sigma * std::sqrt(2.0 * M_PI));
+    return numos::stats::normalPdf((x - mu) / sigma) / sigma;
 }
 
 double NeoStats::cdfNormal(double x, double mu, double sigma) {
     if (sigma <= 0.0) return std::numeric_limits<double>::quiet_NaN();
-    double z = (x - mu) / (sigma * std::sqrt(2.0));
-    return 0.5 * (1.0 + std::erf(z));
+    return numos::stats::normalCdf((x - mu) / sigma);
 }
 
 // ════════════════════════════════════════════════════════════════════

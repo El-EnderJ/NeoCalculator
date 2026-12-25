@@ -691,6 +691,41 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
                 !(_equationsApp && _equationsApp->navigateBack())) returnToMenu();
             return;
         }
+        // Matrices: BACK goes one step back (typing, panels, guided flow)
+        // and leaves the app only from its Home view.
+        if (_mode == Mode::APP_MATRICES) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_matricesApp && _matricesApp->navigateBack())) returnToMenu();
+            return;
+        }
+        // Regression: BACK cancels typing, stops a trace, returns to the Data
+        // tab, and leaves the app only from the Data table.
+        if (_mode == Mode::APP_REGRESSION) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_regressionApp && _regressionApp->navigateBack())) returnToMenu();
+            return;
+        }
+        // Statistics: BACK closes a menu, cancels typing, returns to the Data
+        // tab, and leaves the app only from the Data table.
+        if (_mode == Mode::APP_STATISTICS) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_statisticsApp && _statisticsApp->navigateBack())) returnToMenu();
+            return;
+        }
+        // Probability: BACK closes the menu, stops typing, then goes tab →
+        // Calculate → Parameters → Distributions, and leaves from there.
+        if (_mode == Mode::APP_PROBABILITY) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_probabilityApp && _probabilityApp->navigateBack())) returnToMenu();
+            return;
+        }
+        // Sequences: BACK closes a menu or a number being typed, then goes
+        // back to Define, and leaves the app from there.
+        if (_mode == Mode::APP_SEQUENCES) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_sequencesApp && _sequencesApp->navigateBack())) returnToMenu();
+            return;
+        }
         if (_mode != Mode::MENU) {
 #if NUMOS_PRODUCTION_DEMO_PROFILE
             if (!unwindTopmostDemoState()) returnToMenu();

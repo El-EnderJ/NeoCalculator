@@ -177,3 +177,48 @@ are scoped separately by the engine. `tests/host/giac_periodic_probe.cpp` and
 `tests/host/periodic_results_checks.cpp` cover the producer, collisions,
 restoration, complete branch conversion and exact set comparison. No external
 source was imported; GPL-3.0-or-later provenance is unchanged.
+
+## CALC-SUMMATION-01: integer sums longer than LIST_SIZE_LIMIT
+
+`_sum(f, x, a, b)` with integer bounds evaluated every range shorter than
+`max_sum_add` (10000) through `seqprod`, which first builds all terms as one
+vector and refuses more than `LIST_SIZE_LIMIT` (800 in this port) with
+"Invalid dimension". Every sum of 801 to 9999 terms therefore failed, even
+`sum(x, x, 1, 1000)`. `kintg.cc` keeps `seqprod` for ranges shorter than
+`LIST_SIZE_LIMIT` and sends longer ones (still below `max_sum_add`) to a new
+`numos_sum_long`, which accumulates term by term without a vector. It stays
+exact while the running sum is an integer or a fraction whose denominator fits
+in 256 bits; past that, or once the sum is symbolic, it continues in double
+precision. Exact `sum(1/k^2, k, 1, 9999)` took 10.9 s on a desktop host and
+would take minutes on the ESP32-S3. No limit is raised.
+
+Known, unchanged: the symbolic path used from `max_sum_add` terms on cannot
+sum polynomials here, because this port's Gosper step returns `k/0` for
+`sum(k, k)`; such sums stay "undefined". Reproducer:
+`tests/emulator/scripts/calc_summation_key.numos`. GPL-3.0-or-later provenance
+is unchanged.
+
+## IREM-01: integer remainder with a divisor of 0 and with large remainders
+
+`_irem` in `kusual.cc` had a branch for two 32-bit integers that computed
+`a %= b; a -= (a>>23)*b;`. It never checked `b`, so `irem(7,0)` divided by
+zero and stopped the processor, also when the 0 was the result of an
+expression (`irem(7,5-5)`), of a fraction or of a symbolic simplification.
+`a>>23` was meant as the sign of `a`, but it is not 0 for a remainder of 2^23
+or more: `irem(10000000,20000000)` gave -10000000 and
+`irem(12345678,23456789)` gave -11111111. With a negative divisor it moved the
+result the wrong way: `irem(-7,-5)` gave -7. For integers of more than 32 bits
+a divisor of 0 gave 0 without any error.
+
+Now every divisor of 0 is `Division by 0`, whatever the type of the dividend,
+and the 32-bit branch adds |b| to a negative remainder, in 64 bits so that
+`-2^31` and `-1` are safe. The result is always 0 <= r < |b| with a = b*q + r,
+as the branch for longer integers already gave. An operand that is itself an
+error is returned instead of being used as a printf format. The error is also
+written to the log of the context: `gcd` and `lcm` ignore an operand that is an
+error, and GiacEngine reads the log so that `gcd(irem(7,0),5)` is not 5.
+
+Unchanged and wrong for operands that are not integers: `irem(15/2,2)` gives 0,
+and `irem(x,5)` and `irem(pi,2)` give the first operand. Reproducer:
+`scripts/test-integer-remainder.py`. No external source was imported;
+GPL-3.0-or-later provenance is unchanged.

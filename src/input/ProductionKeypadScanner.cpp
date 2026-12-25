@@ -12,7 +12,8 @@ ProductionKeypadScanner::ProductionKeypadScanner(
 
 void ProductionKeypadScanner::ingestRow(const uint8_t row,
                                         const uint16_t pressedColumns,
-                                        const uint32_t nowMs) {
+                                        const uint32_t nowMs,
+                                        const bool repeats) {
     if (row >= kRows) return;
     for (uint8_t column = 0; column < kColumns; ++column) {
         const std::size_t i = index(row, column);
@@ -41,7 +42,7 @@ void ProductionKeypadScanner::ingestRow(const uint8_t row,
             transition(i, false, nowMs);
         }
 
-        if (!key.debounced || !raw ||
+        if (!repeats || !key.debounced || !raw ||
             !kProductionKeypadMap[i].repeatable) {
             continue;
         }

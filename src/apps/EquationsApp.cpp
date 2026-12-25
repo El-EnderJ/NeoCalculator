@@ -22,6 +22,7 @@
 #include "../utils/HwUxProbe.h"
 #include "../math/AngleModeRuntime.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -51,6 +52,15 @@ bool isEquality(const MathNode* node) {
                     static_cast<const NodeVariable*>(node)->name()=='=') ||
                    (node->type()==NodeType::Operator &&
                     static_cast<const NodeOperator*>(node)->op()==OpKind::Eq));
+}
+constexpr char NO_UNKNOWN[]="the equation does not contain the unknown";
+/** True if x is one of the names of the equation as it is sent to Giac. */
+bool containsUnknown(const numos::SolveEquation& equation) {
+    auto letter=[](char c){return std::isalnum(static_cast<unsigned char>(c)) || c=='_';};
+    for(const std::string* side:{&equation.lhs,&equation.rhs})
+        for(size_t at=side->find('x');at!=std::string::npos;at=side->find('x',at+1))
+            if((!at || !letter((*side)[at-1])) && (at+1==side->size() || !letter((*side)[at+1]))) return true;
+    return false;
 }
 bool mayHaveDomainConditions(const MathNode* node, int depth=0) {
     if (!node || depth>28) return true;
@@ -529,6 +539,14 @@ void EquationsApp::solveEquations() {
         _giacResult=numos::GiacEngine::instance().solveSystemStructured(equations,vars,policy);
     }
     _solveEpoch=_equationEpoch;
+    if(_numEquations==1 && !containsUnknown(equations[0]) &&
+       _giacResult.status!=numos::MathEngineStatus::ParseError &&
+       _giacResult.status!=numos::MathEngineStatus::OutOfMemory) {
+        // Letters are parameters: G = 0 says nothing about x, so neither "no
+        // solution" nor "all values" is an answer to it.
+        _giacResult={}; _giacResult.diagnostic=NO_UNKNOWN;
+        showResult(); probe.finish("error","result","giac",0); return;
+    }
     // The source/answer are independent owners. An unsupported tutor cannot
     // suppress or rewrite the ordinary result, including adapter refusals.
     numos::tutor::Snapshot snapshot;
@@ -564,6 +582,9 @@ void EquationsApp::showResult() {
     if(_giacResult.origin==numos::SolveOrigin::GiacAllTrig &&
        (!numos::GiacEngine::instance().periodicAnswerCurrent(_giacResult)||setting_complex_enabled)) {
         info(words(Message::ViewSolveAgain),numos::tutor::explain(numos::tutor::Message::ViewSolveFirst,{},_stepLocale));return;
+    }
+    if(_giacResult.diagnostic==NO_UNKNOWN) {
+        info(words(Message::ViewResult),words(Message::ViewNoUnknown)); return;
     }
     if(!_giacResult.ok()) {
         info(_giacResult.status==numos::MathEngineStatus::ParseError?words(Message::ViewInvalidEquation):
@@ -672,6 +693,7 @@ const char* EquationsApp::debugEngineName() const {
     return "giac";
 }
 const char* EquationsApp::debugStatusName() const {
+    if (_giacResult.diagnostic == NO_UNKNOWN) return "no_unknown";
     if (_giacResult.status == numos::MathEngineStatus::Ok) {
         if (_giacResult.setKind == numos::SolutionSetKind::NoSolution)
             return "no_solution";

@@ -113,7 +113,7 @@ for name in overlayNames:
  result=subprocess.run(command,cwd=root,capture_output=True);(out/(name+'-compile.log')).write_bytes(result.stdout+result.stderr)
  assert result.returncode==0,result.stderr.decode(errors='replace')[-2500:]
 build=Path(a.build)
-objects=[f for f in (build/'src').rglob('*.o') if f.stem not in overlayNames]+[out/(n+'.o') for n in overlayNames]
+objects=[f for f in (build/'src').rglob('*.o') if f.stem not in overlayNames and f.stem!='NativeAllocation']+[out/(n+'.o') for n in overlayNames]
 libs=list(build.rglob('*.a'))
 quoted=lambda paths:'\n'.join('"'+str(f).replace('\\','/')+'"' for f in paths)
 rsp=quoted(objects)+'\n-Wl,--start-group\n'+quoted(libs)+'\n-Wl,--end-group\n-LC:/SDL2/x86_64-w64-mingw32/lib\n-lmingw32\n-lSDL2main\n-lSDL2\n'

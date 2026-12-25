@@ -1,0 +1,710 @@
+# statistics_tests5a_flow.numos — STATISTICS-REVAMP-01 phase 5A: non-parametric tests.
+# Values from scipy.stats (binomtest, wilcoxon, mannwhitneyu, kruskal), default settings.
+#   L1 = 72 80 65 90 77 84 69 75 88 70, L2 = 70 76 66 85 77 80 70 71 83 68 (before / after)
+#   L3 = 3 4 2 6 2 5, L4 = 9 7 5 10 6 8
+#   L5 = 1 2 2 -1 3 0 4 4 -2 5 1 2 6 -3 2 3 1 0 2 4
+#   L6 = 19 22 16 29 24, L7 = 20 11 17 12
+#   L8 = 2.9 3.0 2.5 2.6 3.2 3.8 2.7 4.0 2.4 2.8 3.4 3.7 2.2 2.0, L9 = A x5, B x4, C x5
+
+log "statistics_tests5a_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+key 7
+key 2
+key exe
+key 8
+key 0
+key exe
+key 6
+key 5
+key exe
+key 9
+key 0
+key exe
+key 7
+key 7
+key exe
+key 8
+key 4
+key exe
+key 6
+key 9
+key exe
+key 7
+key 5
+key exe
+key 8
+key 8
+key exe
+key 7
+key 0
+key exe
+key right
+assert_statistics focus 2 1
+key 7
+key 0
+key exe
+key 7
+key 6
+key exe
+key 6
+key 6
+key exe
+key 8
+key 5
+key exe
+key 7
+key 7
+key exe
+key 8
+key 0
+key exe
+key 7
+key 0
+key exe
+key 7
+key 1
+key exe
+key 8
+key 3
+key exe
+key 6
+key 8
+key exe
+key right
+assert_statistics focus 3 1
+key 3
+key exe
+key 4
+key exe
+key 2
+key exe
+key 6
+key exe
+key 2
+key exe
+key 5
+key exe
+key right
+assert_statistics focus 4 1
+key 9
+key exe
+key 7
+key exe
+key 5
+key exe
+key 1
+key 0
+key exe
+key 6
+key exe
+key 8
+key exe
+key right
+assert_statistics focus 5 1
+key 1
+key exe
+key 2
+key exe
+key 2
+key exe
+key neg
+key 1
+key exe
+key 3
+key exe
+key 0
+key exe
+key 4
+key exe
+key 4
+key exe
+key neg
+key 2
+key exe
+key 5
+key exe
+key 1
+key exe
+key 2
+key exe
+key 6
+key exe
+key neg
+key 3
+key exe
+key 2
+key exe
+key 3
+key exe
+key 1
+key exe
+key 0
+key exe
+key 2
+key exe
+key 4
+key exe
+key right
+assert_statistics focus 6 1
+key 1
+key 9
+key exe
+key 2
+key 2
+key exe
+key 1
+key 6
+key exe
+key 2
+key 9
+key exe
+key 2
+key 4
+key exe
+key right
+assert_statistics focus 7 1
+key 2
+key 0
+key exe
+key 1
+key 1
+key exe
+key 1
+key 7
+key exe
+key 1
+key 2
+key exe
+key right
+assert_statistics focus 8 1
+key 2
+key dot
+key 9
+key exe
+key 3
+key dot
+key 0
+key exe
+key 2
+key dot
+key 5
+key exe
+key 2
+key dot
+key 6
+key exe
+key 3
+key dot
+key 2
+key exe
+key 3
+key dot
+key 8
+key exe
+key 2
+key dot
+key 7
+key exe
+key 4
+key dot
+key 0
+key exe
+key 2
+key dot
+key 4
+key exe
+key 2
+key dot
+key 8
+key exe
+key 3
+key dot
+key 4
+key exe
+key 3
+key dot
+key 7
+key exe
+key 2
+key dot
+key 2
+key exe
+key 2
+key dot
+key 0
+key exe
+key right
+assert_statistics focus 9 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+assert_statistics rows 1 10
+assert_statistics rows 2 10
+assert_statistics rows 3 6
+assert_statistics rows 4 6
+assert_statistics rows 5 20
+assert_statistics rows 6 5
+assert_statistics rows 7 4
+assert_statistics rows 8 14
+assert_statistics kind 9 text
+assert_statistics rows 9 14
+
+# Sign test: L1 against the median 74
+key shift
+key 4
+wait 20
+assert_statistics tab tests
+assert_statistics test t1
+key exe
+assert_statistics overlay test-list
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+assert_statistics test-pick sign
+wait 5
+screenshot out/statistics_tests5a_list.ppm
+key exe
+assert_statistics test sign
+assert_statistics test-fields 6
+assert_statistics test-field np-data
+key down
+key down
+key down
+assert_statistics test-field mu0
+key 7
+key 4
+key exe
+wait 5
+screenshot out/statistics_tests5a_sign_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics rank-method exact
+assert_statistics result stat 6.0
+assert_statistics result stat2 4.0
+assert_statistics result zeros 0.0
+assert_statistics result p 0.75390625
+assert_statistics result n1 10.0
+assert_statistics result median1 76.0
+assert_statistics test-note H₀:_median_=_74_____H₁:_median_≠_74
+assert_statistics test-note Exact_p_(binomial,_½_each_side).
+assert_statistics no-result z
+wait 5
+screenshot out/statistics_tests5a_sign.ppm
+key right
+assert_statistics tail less
+assert_statistics rank-method exact
+assert_statistics result stat 6.0
+assert_statistics result stat2 4.0
+assert_statistics result zeros 0.0
+assert_statistics result p 0.828125
+key right
+assert_statistics tail greater
+assert_statistics rank-method exact
+assert_statistics result stat 6.0
+assert_statistics result stat2 4.0
+assert_statistics result zeros 0.0
+assert_statistics result p 0.376953125
+key right
+assert_statistics tail two
+
+# Sign test, paired: d = L1 - L2 (one zero, left out)
+key tools
+assert_statistics test-field np-data
+key right
+assert_statistics test-fields 6
+key down
+key down
+key down
+assert_statistics test-field mu0
+key ac
+key exe
+assert_statistics rank-method exact
+assert_statistics result stat 7.0
+assert_statistics result stat2 2.0
+assert_statistics result zeros 1.0
+assert_statistics result p 0.1796875
+assert_statistics result n1 10.0
+assert_statistics result median1 3.0
+assert_statistics test-note H₀:_median_d_=_0_____H₁:_median_d_≠_0
+wait 5
+screenshot out/statistics_tests5a_sign_paired.ppm
+
+# Wilcoxon, paired L1 - L2: ties and a zero, every sign pattern counted
+key exe
+key down
+assert_statistics test-pick wilcoxon
+key exe
+assert_statistics test wilcoxon
+key exe
+assert_statistics rank-method permutation
+assert_statistics result stat 42.0
+assert_statistics result stat2 3.0
+assert_statistics result zeros 1.0
+assert_statistics result p 0.015625
+assert_statistics no-result z
+assert_statistics test-note Exact_p_over_all_512_sign_patterns.
+wait 5
+screenshot out/statistics_tests5a_wilcoxon_paired.ppm
+key right
+key right
+assert_statistics tail greater
+assert_statistics rank-method permutation
+assert_statistics result stat 42.0
+assert_statistics result stat2 3.0
+assert_statistics result zeros 1.0
+assert_statistics result p 0.0078125
+assert_statistics no-result z
+key right
+assert_statistics tail two
+
+# Wilcoxon, L1 against 74: no ties, exact
+key tools
+key left
+assert_statistics test-fields 6
+key down
+key down
+key down
+assert_statistics test-field mu0
+key 7
+key 4
+key exe
+key exe
+assert_statistics rank-method exact
+assert_statistics result stat 37.0
+assert_statistics result stat2 18.0
+assert_statistics result zeros 0.0
+assert_statistics result p 0.375
+assert_statistics no-result z
+assert_statistics test-note Exact_p_(no_ties).
+assert_statistics result median1 76.0
+key right
+assert_statistics tail less
+assert_statistics rank-method exact
+assert_statistics result stat 37.0
+assert_statistics result stat2 18.0
+assert_statistics result zeros 0.0
+assert_statistics result p 0.8388671875
+assert_statistics no-result z
+key right
+key right
+assert_statistics tail two
+
+# Wilcoxon, L5 against 0: 20 values with ties, normal approximation (curve)
+key tools
+key down
+assert_statistics test-field list1
+key right
+key right
+key right
+key right
+key down
+key down
+assert_statistics test-field mu0
+key ac
+key exe
+assert_statistics rank-method normal
+assert_statistics result stat 149.0
+assert_statistics result stat2 22.0
+assert_statistics result zeros 2.0
+assert_statistics result p 0.005386092350221678
+assert_statistics result z 2.782987245246173
+assert_statistics test-note Normal_approximation_(ties_corrected).
+wait 5
+screenshot out/statistics_tests5a_wilcoxon_normal.ppm
+key right
+assert_statistics tail less
+assert_statistics rank-method normal
+assert_statistics result stat 149.0
+assert_statistics result stat2 22.0
+assert_statistics result zeros 2.0
+assert_statistics result p 0.9973069538248892
+assert_statistics result z 2.782987245246173
+key right
+assert_statistics tail greater
+assert_statistics rank-method normal
+assert_statistics result stat 149.0
+assert_statistics result stat2 22.0
+assert_statistics result zeros 2.0
+assert_statistics result p 0.002693046175110839
+assert_statistics result z 2.782987245246173
+key right
+assert_statistics tail two
+
+# Mann-Whitney: L3 against L4 (ties: normal approximation)
+key exe
+key down
+assert_statistics test-pick mwu
+key exe
+assert_statistics test mwu
+assert_statistics test-fields 6
+assert_statistics test-field list1
+key left
+key left
+key down
+key down
+assert_statistics test-field list2
+key right
+key right
+key exe
+assert_statistics rank-method normal
+assert_statistics result stat 2.0
+assert_statistics result stat2 34.0
+assert_statistics result p 0.012591911490379705
+assert_statistics result n1 6.0
+assert_statistics result n2 6.0
+assert_statistics result median1 3.5
+assert_statistics result median2 7.5
+assert_statistics test-note Normal_approx._(ties,_continuity).
+assert_statistics test-note H₀:_L3_=_L4_____H₁:_L3_≠_L4
+wait 5
+screenshot out/statistics_tests5a_mwu_normal.ppm
+key right
+assert_statistics tail less
+assert_statistics rank-method normal
+assert_statistics result stat 2.0
+assert_statistics result stat2 34.0
+assert_statistics result p 0.006295955745189852
+assert_statistics result n1 6.0
+assert_statistics result n2 6.0
+assert_statistics result median1 3.5
+assert_statistics result median2 7.5
+key right
+assert_statistics tail greater
+assert_statistics rank-method normal
+assert_statistics result stat 2.0
+assert_statistics result stat2 34.0
+assert_statistics result p 0.9960472777460493
+assert_statistics result n1 6.0
+assert_statistics result n2 6.0
+assert_statistics result median1 3.5
+assert_statistics result median2 7.5
+key right
+assert_statistics tail two
+
+# Mann-Whitney: L6 against L7 (5 and 4 values, no ties: exact)
+key tools
+key right
+key right
+key right
+key down
+key down
+assert_statistics test-field list2
+key right
+key right
+key right
+key exe
+assert_statistics rank-method exact
+assert_statistics result stat 17.0
+assert_statistics result stat2 3.0
+assert_statistics result p 0.1111111111111111
+assert_statistics result n1 5.0
+assert_statistics result n2 4.0
+assert_statistics result median1 22.0
+assert_statistics result median2 14.5
+assert_statistics no-result z
+assert_statistics test-note Exact_p_(no_ties).
+wait 5
+screenshot out/statistics_tests5a_mwu_exact.ppm
+key right
+key right
+assert_statistics tail greater
+assert_statistics rank-method exact
+assert_statistics result stat 17.0
+assert_statistics result stat2 3.0
+assert_statistics result p 0.05555555555555555
+assert_statistics result n1 5.0
+assert_statistics result n2 4.0
+assert_statistics result median1 22.0
+assert_statistics result median2 14.5
+assert_statistics no-result z
+key right
+assert_statistics tail two
+
+# Kruskal-Wallis: L8 by the labels in L9
+key exe
+key down
+assert_statistics test-pick kruskal
+key exe
+assert_statistics test kruskal
+assert_statistics test-fields 4
+assert_statistics test-field groups-from
+key down
+assert_statistics test-field values
+key right
+key right
+key right
+key right
+key right
+key right
+key right
+key down
+assert_statistics test-field factor-a
+wait 5
+screenshot out/statistics_tests5a_kruskal_inputs.ppm
+key exe
+assert_statistics rank-method chi2
+assert_statistics result stat 0.7714285714285722
+assert_statistics result df 2.0
+assert_statistics result p 0.6799647735788936
+assert_statistics anova-groups 3
+assert_statistics anova-group-label 1 A
+assert_statistics anova-group-label 3 C
+assert_statistics anova-group 1 n 5
+assert_statistics anova-group 1 median 2.9
+assert_statistics anova-group 1 rank 7.2
+assert_statistics anova-group 2 n 4
+assert_statistics anova-group 2 median 3.25
+assert_statistics anova-group 2 rank 9.0
+assert_statistics anova-group 3 n 5
+assert_statistics anova-group 3 median 2.8
+assert_statistics anova-group 3 rank 6.6
+assert_statistics test-note H₀:_every_group_has_the_same_distribution.
+assert_statistics test-note χ²_approximation_(ties_corrected).
+assert_statistics test-note Groups_under_5_values:_p_is_rough.
+wait 5
+screenshot out/statistics_tests5a_kruskal.ppm
+
+# LEFT / RIGHT do nothing: H is right-tailed
+key right
+assert_statistics tail two
+key down
+key down
+key down
+key down
+key down
+key down
+assert_statistics results-top 5
+wait 5
+screenshot out/statistics_tests5a_kruskal_groups.ppm
+key up
+key up
+key up
+key up
+key up
+assert_statistics results-top 0
+
+# Kruskal-Wallis on one list per group: L6 and L7
+key tools
+key right
+assert_statistics test-fields 4
+key down
+assert_statistics test-field from
+key right
+key right
+key right
+key right
+key right
+key down
+assert_statistics test-field to
+key right
+key right
+key right
+key right
+key right
+key exe
+assert_statistics result stat 2.9399999999999977
+assert_statistics result p 0.08641073297370006
+assert_statistics anova-groups 2
+assert_statistics anova-group-label 1 L6
+assert_statistics anova-group-label 2 L7
+
+# L7 to L7: a single group
+key tools
+key down
+assert_statistics test-field from
+key right
+key exe
+assert_statistics test-error few-groups
+assert_statistics test-note At_least_2_groups_are_needed.
+key tools
+key down
+key left
+key exe
+assert_statistics test-error none
+
+# Spanish: Kruskal-Wallis on L8 by L9, and the sign test inputs
+key tools
+key left
+key exe
+assert_statistics result stat 0.7714285714285722
+assert_statistics results-top 0
+set_locale es-ES
+key down
+assert_statistics results-top 1
+key up
+assert_statistics results-top 0
+assert_statistics test-note H₀:_los_grupos_tienen_la_misma_distribución.
+wait 5
+screenshot out/statistics_tests5a_kruskal_es.ppm
+key exe
+key up
+key up
+key up
+assert_statistics test-pick sign
+key exe
+assert_statistics test sign
+wait 5
+screenshot out/statistics_tests5a_sign_inputs_es.ppm
+key exe
+assert_statistics test-note p_exacto_(binomial,_½_a_cada_lado).
+wait 5
+screenshot out/statistics_tests5a_sign_es.ppm
+set_locale en-US
+key down
+key up
+
+# Sign test on L6 against 0: every value above
+assert_statistics result stat 5.0
+assert_statistics result stat2 0.0
+assert_statistics result p 0.0625
+log "statistics_tests5a_flow: done"

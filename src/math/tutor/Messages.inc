@@ -258,6 +258,7 @@ constexpr CatalogEntry catalog[] = {
     {"substitution.finish_empty", "Every auxiliary value has been considered. None has a valid real preimage, so the original equation has no real solution.", "", "Se han considerado todos los valores auxiliares. Ninguno tiene una preimagen real válida, por lo que la ecuación original no tiene solución real.", nullptr},
     {"view.periodic_groups_hint", "Arrows Scroll/Pan  VAR Page  BACK  TOOLBOX Steps", "", "^v Despl. <> Horiz. VAR Página BACK TOOLBOX Pasos", nullptr},
     {"view.periodic_page", "Periodic solutions {0}/{1}", "ii", "Soluciones periódicas {0}/{1}", nullptr},
+    {"view.no_unknown", "The equation does not contain x", "", "La ecuación no contiene x", nullptr},
 };
 static_assert(sizeof(catalog) / sizeof(catalog[0]) == unsigned(Message::Count), "catalog coverage");
 char schemaType(ParameterKind p) {

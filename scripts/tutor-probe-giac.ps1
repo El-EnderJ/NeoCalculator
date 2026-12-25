@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $probeOutput='out/tutor-engine-01/review-math'
 New-Item -ItemType Directory -Force -Path $probeOutput | Out-Null
-$flags=@('-std=gnu++17','-O1','-fexceptions','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES','-DHAVE_CONFIG_H','-DIN_GIAC','-DGIAC_KHICAS','-DNO_GUI','-DGIAC_GENERIC','-DEMBEDDED','-DUSE_GMP_REPLACEMENTS','-DUMAP','-DDOUBLEVAL','-D__MINGW_H','-fpermissive','-Ilib/giac','-Ilib/giac/src','-Ilib/libtommath','-Isrc','-w')
+$flags=@('-std=gnu++17','-ffp-contract=off','-O1','-fexceptions','-ffunction-sections','-fdata-sections','-D_USE_MATH_DEFINES','-DHAVE_CONFIG_H','-DIN_GIAC','-DGIAC_KHICAS','-DNO_GUI','-DGIAC_GENERIC','-DEMBEDDED','-DUSE_GMP_REPLACEMENTS','-DUMAP','-DDOUBLEVAL','-D__MINGW_H','-fpermissive','-Ilib/giac','-Ilib/giac/src','-Ilib/libtommath','-Isrc','-w')
 & g++ @flags '-c' 'tests/host/tutor_probe_giac.cpp' '-o' "$probeOutput/tutor_probe_giac.o"
 if($LASTEXITCODE -ne 0){throw 'probe compilation failed'}
 & g++ @flags '-include' 'config.h' '-dM' '-E' '-x' 'c++' 'lib/giac/src/first.h' | Set-Content -Encoding UTF8 -LiteralPath "$probeOutput/compiled-macros.txt"

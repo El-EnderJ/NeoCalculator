@@ -1,0 +1,68 @@
+# calc_counting_keys — the physical nCr (SHIFT + 8) and nPr (SHIFT + 7) keys
+# insert binomial(n, k) and perm(n, k) in Calculation; RIGHT goes to the second
+# number. SHIFT + × is the factorial.
+#   10C3 = 120, 10P3 = 720, 6 · 5C2 = 60, 3P5 = 0
+# Physical keypad path throughout.
+# Run: program --headless --deterministic --quiet --frames 2200 --script <this>
+wait 200
+open_app calculation
+wait 30
+key shift
+key 8
+key 1
+key 0
+key right
+key 3
+wait 5
+screenshot out/calc_counting_keys_input.ppm
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 120
+key ac
+wait 10
+key shift
+key 7
+key 1
+key 0
+key right
+key 3
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 720
+screenshot out/calc_counting_keys_perm.ppm
+key ac
+wait 10
+key 6
+key mul
+key shift
+key 8
+key 5
+key right
+key 2
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 60
+key ac
+wait 10
+key shift
+key 7
+key 3
+key right
+key 5
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 0
+key ac
+wait 10
+key 5
+key shift
+key mul
+key exe
+wait 120
+assert_calc_status ok
+assert_calc_exact 120
+log "calc_counting_keys: done"

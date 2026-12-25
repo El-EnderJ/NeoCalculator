@@ -33,7 +33,7 @@ lvgl=next(Path(x[2:]) for x in nativeFlags if x.startswith('-I') and x.rstrip('/
 if not lvgl.is_absolute():lvgl=source/lvgl
 includes=[source/'src',source,lvgl]
 if os.name=='nt':includes.append(Path('C:/SDL2/x86_64-w64-mingw32/include'))
-flags=['-std=c++17','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED',
+flags=['-std=c++17','-ffp-contract=off','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED',
        '-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB',*['-I'+str(p) for p in includes]]
 env=dict(os.environ)
 if os.name=='nt':env['PATH']='C:/mingw64/bin;C:/SDL2/x86_64-w64-mingw32/bin;'+env.get('PATH','')

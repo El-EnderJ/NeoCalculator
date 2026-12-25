@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory(prefix="numos-demo-") as temp:
         [
             "g++",
             "-std=c++17",
+            "-ffp-contract=off",
             "-Wall",
             "-Wextra",
             "-Werror",

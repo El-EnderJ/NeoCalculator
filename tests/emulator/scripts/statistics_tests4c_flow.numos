@@ -1,0 +1,610 @@
+# statistics_tests4c_flow.numos — STATISTICS-REVAMP-01 phase 4C: ANOVA.
+# Values from scipy.stats (f_oneway, tukey_hsd, studentized_range, t) and the
+# balanced two-way formulas (cross-checked by least squares on the host).
+#   L1 = 24 26 31 27 29 30 35 33 32 36 34 22 25 23 27, L2 = their groups A x5, B x6, C x4
+#   L3 = group A, L4 = group C (one list per group)
+#   L5 = 12 14 15 17 11 10 18 20 22 21 14 16, L6 = A x6 then T x6, L7 = A A B B C C twice
+
+log "statistics_tests4c_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+key 2
+key 4
+key exe
+key 2
+key 6
+key exe
+key 3
+key 1
+key exe
+key 2
+key 7
+key exe
+key 2
+key 9
+key exe
+key 3
+key 0
+key exe
+key 3
+key 5
+key exe
+key 3
+key 3
+key exe
+key 3
+key 2
+key exe
+key 3
+key 6
+key exe
+key 3
+key 4
+key exe
+key 2
+key 2
+key exe
+key 2
+key 5
+key exe
+key 2
+key 3
+key exe
+key 2
+key 7
+key exe
+key right
+assert_statistics focus 2 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key right
+assert_statistics focus 3 1
+key 2
+key 4
+key exe
+key 2
+key 6
+key exe
+key 3
+key 1
+key exe
+key 2
+key 7
+key exe
+key 2
+key 9
+key exe
+key right
+assert_statistics focus 4 1
+key 2
+key 2
+key exe
+key 2
+key 5
+key exe
+key 2
+key 3
+key exe
+key 2
+key 7
+key exe
+key right
+assert_statistics focus 5 1
+key 1
+key 2
+key exe
+key 1
+key 4
+key exe
+key 1
+key 5
+key exe
+key 1
+key 7
+key exe
+key 1
+key 1
+key exe
+key 1
+key 0
+key exe
+key 1
+key 8
+key exe
+key 2
+key 0
+key exe
+key 2
+key 2
+key exe
+key 2
+key 1
+key exe
+key 1
+key 4
+key exe
+key 1
+key 6
+key exe
+key right
+assert_statistics focus 6 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key gt
+key exe
+key right
+assert_statistics focus 7 1
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key x
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key frac
+key exe
+key alpha
+key sqrt
+key exe
+key alpha
+key sqrt
+key exe
+assert_statistics rows 1 15
+assert_statistics kind 2 text
+assert_statistics rows 2 15
+assert_statistics rows 3 5
+assert_statistics rows 4 4
+assert_statistics rows 5 12
+assert_statistics kind 6 text
+assert_statistics kind 7 text
+
+# One-way ANOVA: L1 by the labels in L2, Tukey
+key shift
+key 4
+wait 20
+assert_statistics tab tests
+assert_statistics test t1
+key exe
+assert_statistics overlay test-list
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+assert_statistics test-pick anova1
+wait 5
+screenshot out/statistics_tests4c_list.ppm
+key exe
+assert_statistics test anova1
+assert_statistics test-fields 5
+assert_statistics test-field groups-from
+wait 5
+screenshot out/statistics_tests4c_anova1_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics result stat 19.23061679464948
+assert_statistics result df 2
+assert_statistics result df2 12
+assert_statistics result p 0.00018085907158415956
+assert_statistics test-note H₀:_every_group_has_the_same_mean.
+assert_statistics test-note At_α_=_0.05:_reject_H₀.
+assert_statistics anova-row groups ss 215.65000000000015
+assert_statistics anova-row groups ms 107.82500000000007
+assert_statistics anova-row groups f 19.23061679464948
+assert_statistics anova-row error ss 67.28333333333333
+assert_statistics anova-row error df 12
+assert_statistics anova-row error ms 5.606944444444444
+assert_statistics anova-row error f nan
+assert_statistics anova-row total ss 282.9333333333335
+assert_statistics anova-row total df 14
+assert_statistics anova-groups 3
+assert_statistics anova-group 1 n 5
+assert_statistics anova-group 1 mean 27.4
+assert_statistics anova-group 1 s 2.701851217221259
+assert_statistics anova-group 2 mean 33.333333333333336
+assert_statistics anova-group 3 s 2.217355782608345
+assert_statistics anova-group-label 1 A
+assert_statistics anova-group-label 2 B
+assert_statistics anova-group-label 3 C
+assert_statistics anova-pairs 3
+assert_statistics anova-pair 1 diff -5.933333333333337
+assert_statistics anova-pair 1 lo -9.75860666319941
+assert_statistics anova-pair 1 hi -2.1080600034672634
+assert_statistics anova-pair 1 p 0.0036343341002671448
+assert_statistics anova-pair 2 p 0.1588038153647362
+assert_statistics anova-pair 3 p 0.00018558910723676103
+wait 5
+screenshot out/statistics_tests4c_anova1.ppm
+
+# LEFT / RIGHT do nothing: F is right-tailed
+key right
+assert_statistics tail two
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests4c_anova1_table.ppm
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+assert_statistics results-top 14
+wait 5
+screenshot out/statistics_tests4c_anova1_pairs.ppm
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+assert_statistics results-top 0
+
+# Bonferroni (textbook formula with scipy.stats.t)
+key tools
+key down
+key down
+key down
+assert_statistics test-field compare
+key right
+key exe
+assert_statistics anova-pairs 3
+assert_statistics anova-pair 1 lo -9.918636068357916
+assert_statistics anova-pair 1 hi -1.9480305983087578
+assert_statistics anova-pair 1 p 0.004126504609046975
+assert_statistics anova-pair 2 p 0.2121621191220192
+assert_statistics anova-pair 3 p 0.00020367212896219746
+
+# No comparisons
+key tools
+key down
+key down
+key down
+key right
+key exe
+assert_statistics anova-pairs 0
+assert_statistics result stat 19.23061679464948
+key tools
+key down
+key down
+key down
+key right
+key exe
+assert_statistics anova-pairs 3
+assert_statistics anova-pair 1 p 0.0036343341002671448
+
+# One list per group: L3 (group A) and L4 (group C)
+key tools
+key right
+assert_statistics test-fields 5
+key down
+assert_statistics test-field from
+key right
+key down
+assert_statistics test-field to
+key right
+key exe
+assert_statistics anova-groups 2
+assert_statistics anova-group-label 1 L3
+assert_statistics anova-group-label 2 L4
+assert_statistics result stat 3.511945392491467
+assert_statistics result p 0.10306765468176775
+assert_statistics anova-pair 1 p 0.10306765468176793
+assert_statistics test-note At_α_=_0.05:_H₀_is_not_rejected.
+wait 5
+screenshot out/statistics_tests4c_lists.ppm
+
+# L3 to L6: L6 holds labels
+key tools
+key down
+key down
+key right
+key right
+key exe
+assert_statistics test-error text
+assert_statistics test-note L6_holds_text,_not_numbers.
+key tools
+key down
+key down
+key left
+key left
+key exe
+assert_statistics test-error none
+key tools
+key left
+key exe
+assert_statistics anova-groups 3
+
+# Two-way ANOVA: L5 by L6 and L7 (2 x 3, two values per cell)
+key exe
+key down
+assert_statistics test-pick anova2
+key exe
+assert_statistics test anova2
+assert_statistics test-fields 4
+assert_statistics test-field values
+key right
+key right
+key right
+key down
+assert_statistics test-field factor-a
+key right
+key down
+assert_statistics test-field factor-b
+key right
+wait 5
+screenshot out/statistics_tests4c_anova2_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics anova-row a ss 85.33333333333334
+assert_statistics anova-row a f 56.88888888888889
+assert_statistics anova-row a p 0.00028168744012836613
+assert_statistics anova-row b ss 72.16666666666666
+assert_statistics anova-row b df 2
+assert_statistics anova-row b f 24.055555555555554
+assert_statistics anova-row b p 0.0013633092953072576
+assert_statistics anova-row ab ss 1.1666666666666643
+assert_statistics anova-row ab f 0.3888888888888881
+assert_statistics anova-row ab p 0.6937320744908169
+assert_statistics anova-row error ss 9
+assert_statistics anova-row error df 6
+assert_statistics anova-row total ss 167.66666666666666
+assert_statistics anova-row total df 11
+assert_statistics anova-groups 6
+assert_statistics anova-group 1 mean 13
+assert_statistics anova-group 6 mean 15
+assert_statistics anova-group 4 mean 19
+assert_statistics anova-group-label 1 A_·_A
+assert_statistics anova-group-label 4 T_·_A
+assert_statistics test-note L6:_reject_H₀_at_α_=_0.05.
+assert_statistics test-note L6_×_L7:_H₀_is_not_rejected_at_α_=_0.05.
+assert_statistics no-result stat
+wait 5
+screenshot out/statistics_tests4c_anova2.ppm
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests4c_anova2_table.ppm
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests4c_anova2_cells.ppm
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+key up
+
+# Spanish
+set_locale es-ES
+wait 5
+assert_statistics test-note L6:_se_rechaza_H₀_con_α_=_0.05.
+assert_statistics test-note H₀_en_cada_línea:_ese_término_no_influye.
+key down
+key up
+wait 5
+screenshot out/statistics_tests4c_anova2_es.ppm
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests4c_anova2_table_es.ppm
+key up
+key up
+key up
+key up
+key up
+key up
+set_locale en-US
+wait 5
+
+# The same list for both factors
+key tools
+key down
+key down
+key left
+key exe
+assert_statistics test-error same-factor
+assert_statistics test-note The_two_factors_need_two_different_lists.
+
+# Factor B = L2: some pairs of levels have no values
+key tools
+key down
+key down
+key left
+key exe
+assert_statistics test-error empty-combo
+assert_statistics test-note A_pair_of_levels_has_no_values.
+wait 5
+screenshot out/statistics_tests4c_error.ppm
+key tools
+key down
+key down
+assert_statistics test-field factor-b
+key right
+key right
+key exe
+assert_statistics test-error none
+
+log "statistics_tests4c_flow: done"

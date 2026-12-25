@@ -25,7 +25,7 @@ def main():
  original=(source/'src/ui/MathRenderer.cpp').read_text(encoding='utf-8');renderer=original.replace('namespace vpam {','namespace vpam {\nvoid productReferenceGlyph(int,int,unsigned,uint32_t,const lv_font_glyph_dsc_t&);',1)
  anchor='            lv_draw_letter(layer, &dsc, &letterPos);\n            penX += glyph.adv_w;';assert renderer.count(anchor)==1
  renderer=renderer.replace(anchor,'            productReferenceGlyph(penX,yBaseline,scriptLevel,dsc.unicode,glyph);\n'+anchor);(out/'MathRenderer-reference-probe.cpp').write_text(renderer,encoding='utf-8')
- flags=['-std=c++17','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB',*['-I'+str(x) for x in (out,source/'src/ui',source/'src/math',source/'src',source,repo/'src/ui',repo/'src',repo/'.pio/libdeps/emulator_pc/lvgl')]]
+ flags=['-std=c++17','-ffp-contract=off','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB',*['-I'+str(x) for x in (out,source/'src/ui',source/'src/math',source/'src',source,repo/'src/ui',repo/'src',repo/'.pio/libdeps/emulator_pc/lvgl')]]
  own=[]
  for name,unit in [('probe',probe),('renderer',out/'MathRenderer-reference-probe.cpp'),('MathAST',source/'src/math/MathAST.cpp'),('CursorController',source/'src/math/CursorController.cpp'),('MathTypography',source/'src/ui/MathTypography.cpp')]:
   obj=out/(name+'.o');run(name+'-compile',['g++',*flags,'-c',str(unit),'-o',str(obj)]);own.append(obj)

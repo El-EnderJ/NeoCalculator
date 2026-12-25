@@ -555,7 +555,7 @@ contain spaces.
 | `assert_app NAME` | (Phase 4B-C / 5A) Assert the active app is `NAME` ∈ `Calculation`/`Menu`/`Splash`/`Statistics`/`Probability`/`Sequences`/`Regression`/`Settings`/`MathShowcase` (aliases `Calc`/`Launcher`/`Stats`/`Prob`/`Seq`/`Reg`/`Showcase`). |
 | `assert_result TEXT` | (Phase 4B-C) Assert CalculationApp's *computed* result equals `TEXT` exactly (e.g. `3`, `5/6`). |
 | `assert_result_contains TEXT` | (Phase 4B-C) Like `assert_result` but a substring match. |
-| `assert_no_error` | (Phase 4B-C) Assert the last evaluated result has no error flag. |
+| `assert_no_error` | (Phase 4B-C) Assert that the last result has status `ok` and that something is drawn for it. It does not read the scalar mirror, which cannot hold an infinity or a free symbol. |
 | `assert_menu_focus NAME\|ID` | (Phase 9B) Assert the **launcher** card currently focused is `NAME` (a card name, case- and space-insensitive — e.g. `Grapher`, `fluid2d`) or a decimal card `ID` (`0..N-1`). Only meaningful in MENU mode (fails otherwise). Reads the focus via an emulator-only read-only accessor; unknown name/out-of-range id is a **parse** error (`exit 2`). See [Menu navigation parity](#menu-navigation-parity-phase-9b). |
 
 **Key names** map onto existing calculator `KeyCode`s (no parallel key system).
@@ -934,11 +934,11 @@ work**: it touches only LVGL + `ui::StatusBar` + `KeyboardManager`, with no Giac
 no filesystem, no `heap_caps`/PSRAM, and no sensors. It opens on the **Data** tab, so
 no statistics are computed on open (no empty-dataset edge case).
 
-**Probability.** The real, unmodified [`ProbabilityApp`](../src/apps/ProbabilityApp.cpp)
-— a normal-distribution N(μ, σ) explorer with an `lv_chart` bell curve and PDF/CDF
-readout, backed by a pure `<cmath>` [`ProbEngine`](../src/apps/ProbEngine.cpp). Same
-dependency profile as Statistics. It opens with defaults μ=0, σ=1, x=0 (σ≠0, so the
-curve computation has no division-by-zero).
+**Probability.** [`ProbabilityApp`](../src/apps/ProbabilityApp.cpp): eleven
+distributions with graph, inverse, table and details, and events with a tree and Bayes
+([PROBABILITY_REVAMP_01.md](PROBABILITY_REVAMP_01.md)), backed by the pure `<cmath>`
+[`StatsProbability`](../src/math/stats/StatsProbability.cpp). It opens on the list of
+distributions with the last one used selected. `assert_probability <query>` reads its state.
 
 > Both apps are the **same code the firmware ships** (already compiled there via
 > `+<*>`); Phase 6A only adds their `.cpp` to the native

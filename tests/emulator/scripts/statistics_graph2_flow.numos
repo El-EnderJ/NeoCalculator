@@ -1,0 +1,243 @@
+# statistics_graph2_flow.numos — STATISTICS-REVAMP-01 phase 2B: stem-and-leaf,
+# ogive, normal Q-Q, groups on one scale and the pie chart.
+#
+# L1 = 2 4 4 4 5 5 7 9 12.5 (n 9).
+#   Stem-and-leaf, automatic: leaf unit 1 (unit 0.1 would need 11 lines, more
+#     than max(5, 2·3) = 6), split stems: 0|2 4 4 4, 0|5 5 7 9, 1|2 (12.5 cut).
+#     Unit 0.1: 11 lines 2|0 … 12|5. Unit 0.01: 106 lines, refused (40 at most).
+#   Ogive on the histogram's bins (width 2.5 from 0): 0 1 4 7 8 8 9.
+#   Normal Q-Q (Blom): z1 = -1.49415490862, r = 0.931944660505 (scipy).
+# L2 = A T A T A T A T A splits L1 into A: 2 4 5 7 12.5 and T: 4 4 5 9.
+#   Histogram per group on the pooled bins: A 1 1 2 0 0 1, T 0 2 1 1 0 0.
+#   Pie chart of L2: A 5 (55.6 %), T 4 (44.4 %).
+
+log "statistics_graph2_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# L1
+key 2
+key exe
+key 4
+key exe
+key 4
+key exe
+key 4
+key exe
+key 5
+key exe
+key 5
+key exe
+key 7
+key exe
+key 9
+key exe
+key 1
+key 2
+key dot
+key 5
+key exe
+assert_statistics rows 1 9
+
+# Stem-and-leaf: Graph tab, EXE, down three (histogram, box, dot, stem)
+key shift
+key 3
+wait 20
+assert_statistics graph hist
+key exe
+assert_statistics overlay graph-types
+wait 5
+screenshot out/statistics_graph2_types.ppm
+key down
+key down
+key down
+key exe
+assert_statistics graph stem
+assert_statistics leaf-unit 1
+assert_statistics split 2
+assert_statistics items 3
+assert_statistics stem-line 1 0|2_4_4_4
+assert_statistics stem-line 2 0|5_5_7_9
+assert_statistics stem-line 3 1|2
+assert_statistics trace Leaf_unit_1__·__1_|_2_=_12
+wait 5
+screenshot out/statistics_graph2_stem.ppm
+key right
+assert_statistics cursor 1
+assert_statistics trace Stem_0_(0–4):__2,_4,_4,_4
+key back
+
+# A finer leaf unit (TOOLS, LEFT): 11 lines, scrolled to the last one
+key tools
+assert_statistics overlay graph-options
+key left
+wait 5
+screenshot out/statistics_graph2_stem_options.ppm
+key tools
+assert_statistics leaf-unit 0.1
+assert_statistics split 1
+assert_statistics items 11
+assert_statistics stem-line 1 2|0
+assert_statistics stem-line 11 12|5
+key left
+assert_statistics cursor 11
+assert_statistics trace Stem_12:__12.5
+wait 5
+screenshot out/statistics_graph2_stem_fine.ppm
+key back
+# Finer still: too many lines, explained; AC in the options returns to Auto
+key tools
+key left
+key tools
+assert_statistics graph-status too-many-lines
+wait 5
+screenshot out/statistics_graph2_stem_too_many.ppm
+key tools
+key ac
+key tools
+assert_statistics graph stem
+assert_statistics leaf-unit 1
+
+# Ogive
+key exe
+key down
+key exe
+assert_statistics graph ogive
+assert_statistics items 7
+assert_statistics item 1 0
+assert_statistics item 2 1
+assert_statistics item 3 4
+assert_statistics item 4 7
+assert_statistics item 7 9
+assert_statistics trace Cumulative_frequency__·__n_=_9
+key right
+key right
+key right
+assert_statistics trace x_<_5:__4___·___44.4_%
+wait 5
+screenshot out/statistics_graph2_ogive.ppm
+key back
+
+# Normal Q-Q
+key exe
+key down
+key exe
+assert_statistics graph qq
+assert_statistics items 9
+assert_statistics qq-r 0.931944660505
+assert_statistics item 1 -1.49415490862
+assert_statistics item 5 0
+assert_statistics trace r_=_0.9319__·__line:_mean_+_s·z
+wait 5
+screenshot out/statistics_graph2_qq.ppm
+key right
+assert_statistics trace x_=_2___·___z_=_−1.49
+key back
+
+# L2 = A T A T A T A T A
+key shift
+key 1
+wait 20
+key right
+assert_statistics focus 2 1
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+key alpha
+key gt
+key exe
+key alpha
+key x
+key exe
+assert_statistics kind 2 text
+assert_statistics rows 2 9
+
+# Split by L2: TOOLS > Dataset... on the Graph tab (the Q-Q plot has only that row)
+key shift
+key 3
+wait 20
+assert_statistics graph qq
+key tools
+key exe
+assert_statistics overlay dataset
+key down
+key down
+key down
+key right
+key exe
+assert_statistics group all
+# The histogram: one row per group on the pooled bins
+key exe
+key up
+key up
+key up
+key up
+key up
+key exe
+assert_statistics graph hist
+assert_statistics bands 2
+assert_statistics items 12
+assert_statistics item 1 1
+assert_statistics item 3 2
+assert_statistics item 6 1
+assert_statistics item 8 2
+assert_statistics item 10 1
+assert_statistics trace 2_groups_on_one_scale__·__6_bins_of_2.5_from_0
+wait 5
+screenshot out/statistics_graph2_hist_groups.ppm
+key right
+assert_statistics trace A:__[0,_2.5):__1___·___20.0_%
+key back
+# The dot plot, one row per group
+key exe
+key down
+key down
+key exe
+assert_statistics graph dot
+assert_statistics bands 2
+wait 5
+screenshot out/statistics_graph2_dot_groups.ppm
+
+# L2 as the values: bar chart first, then the pie chart
+key tools
+key exe
+assert_statistics overlay dataset
+key down
+key right
+key exe
+assert_statistics graph bar
+key exe
+key down
+key exe
+assert_statistics graph pie
+assert_statistics items 2
+assert_statistics item 1 5
+assert_statistics item 2 4
+assert_statistics trace n_=_9__·__2_labels
+wait 5
+screenshot out/statistics_graph2_pie.ppm
+key right
+assert_statistics trace A:__5___·___55.6_%
+wait 5
+screenshot out/statistics_graph2_pie_trace.ppm
+log "statistics_graph2_flow: done"

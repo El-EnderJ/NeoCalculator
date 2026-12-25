@@ -35,9 +35,9 @@ INC="-Ilib/giac -Ilib/giac/src -Ilib/libtommath -Isrc"
 # -ffunction-sections + --gc-sections mirrors the ESP32 link so unreachable
 # KhiCAS console/UI code drops out; src/math/giac/GiacHostStubs.cpp covers
 # the two symbols PE/COFF cannot strip (see that file's header).
-GIAC_CXXFLAGS="-std=gnu++17 -O1 -fexceptions -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES $GIAC_DEFS $INC -w"
-CFLAGS="-O1 -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -Ilib/libtommath -w"
-PROJ_CXXFLAGS="-std=gnu++17 -O1 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -DNUMOS_GIAC_HOST_HARNESS=1 -Isrc"
+GIAC_CXXFLAGS="-std=gnu++17 -O1 -ffp-contract=off -fexceptions -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES $GIAC_DEFS $INC -w"
+CFLAGS="-O1 -ffp-contract=off -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -Ilib/libtommath -w"
+PROJ_CXXFLAGS="-std=gnu++17 -O1 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections -D_USE_MATH_DEFINES -DNUMOS_GIAC_HOST_HARNESS=1 -Isrc"
 LDFLAGS="-Wl,--gc-sections"
 case "$(uname -s)" in
   Darwin)
@@ -112,20 +112,21 @@ printf '%s\n' "${giac_srcs[@]}" | \
   xargs -P "$JOBS" -I{} bash -c 'compile_one "$1" "$GIAC_HOST_GIAC_CXXFLAGS" "$GIAC_HOST_CXX"' _ {}
 
 # --- production engine + host stubs (Giac-aware project TUs) ---
-printf '%s\n' src/math/giac/GiacEngine.cpp src/math/giac/GiacHostStubs.cpp | \
+printf '%s\n' src/math/giac/GiacEngine.cpp src/math/giac/GiacIntegers.cpp src/math/giac/GiacHostStubs.cpp | \
   xargs -P "$JOBS" -I{} bash -c 'compile_one "$1" "$GIAC_HOST_ENGINE_CXXFLAGS" "$GIAC_HOST_CXX" always' _ {}
 
 # --- vpam::g_angleMode link closure (production MathEvaluator + deps; the
 # --- same subset emulator_pc links, proving CAS/Giac coexistence) ---
 proj_srcs=(
-  src/math/CalculationEngine.cpp
+  src/math/CalculationEngine.cpp src/math/Quantity.cpp
+  src/math/ScientificUncertainty.cpp src/math/scientific/PhysicalConstants.cpp
   src/math/MathEvaluator.cpp src/math/MathAST.cpp src/math/VariableManager.cpp
   src/math/font/MathGlyphAssembly.cpp src/hal/FileSystem.cpp
   src/apps/NeoValue.cpp src/apps/NeoUnits.cpp
   src/apps/NeoMathBackend.cpp
   src/apps/NeoEnv.cpp src/apps/NeoLexer.cpp src/apps/NeoParser.cpp
   src/apps/NeoInterpreter.cpp src/apps/NeoStdLib.cpp
-  src/apps/NeoStats.cpp src/apps/NeoModules.cpp src/apps/NeoIO.cpp
+  src/apps/NeoStats.cpp src/math/stats/StatsDistributions.cpp src/apps/NeoModules.cpp src/apps/NeoIO.cpp
 )
 for f in src/math/cas/*.cpp; do proj_srcs+=("$f"); done
 printf '%s\n' "${proj_srcs[@]}" | \

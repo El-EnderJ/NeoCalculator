@@ -170,6 +170,7 @@ GrapherApp::~GrapherApp() { end(); }
 
 void GrapherApp::begin() {
     if (_screen) return;
+    dropImplicitCache();
     Serial.println("[GRAPHER] begin() start");
     createUI();
     Serial.println("[GRAPHER] createUI done");
@@ -181,6 +182,7 @@ void GrapherApp::begin() {
 }
 
 void GrapherApp::end() {
+    dropImplicitCache();
     ui::toolbox::closeOwner(this);
     // ── Stop lazy loading timer ──
     if (_tplLoadTimer) {
@@ -651,7 +653,11 @@ void GrapherApp::createGraphPanel() {
 
     // Floating bottom pill for trace info
     _tracePill = lv_obj_create(_graphArea);
-    lv_obj_set_size(_tracePill, 200, 26);
+    // 200 px minimum keeps the short readouts as before; longer ones
+    // ("Intersect: x=… y=…") grow the pill instead of being clipped.
+    lv_obj_set_size(_tracePill, LV_SIZE_CONTENT, 26);
+    lv_obj_set_style_min_width(_tracePill, 200, LV_PART_MAIN);
+    lv_obj_set_style_max_width(_tracePill, SCREEN_W - 8, LV_PART_MAIN);
     lv_obj_set_align(_tracePill, LV_ALIGN_BOTTOM_MID);
     lv_obj_set_style_translate_y(_tracePill, -6, LV_PART_MAIN);
     lv_obj_set_style_bg_color(_tracePill, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
@@ -1015,6 +1021,7 @@ void GrapherApp::refreshExprFocus() {
     }
     lv_obj_set_style_bg_color(_addRow, lv_color_hex(0xF7F7F7), LV_PART_MAIN);
     lv_obj_set_style_border_color(_addRow, lv_color_hex(COL_ROW_BRD), LV_PART_MAIN);
+    if (_addLabel) lv_obj_set_style_text_color(_addLabel, lv_color_hex(COL_ADD_TXT), LV_PART_MAIN);
     lv_obj_set_style_bg_color(_plotBtn, lv_color_hex(COL_BTN_BG), LV_PART_MAIN);
     lv_obj_set_style_bg_color(_tableBtn, lv_color_hex(COL_BTN_BG), LV_PART_MAIN);
 
@@ -1029,6 +1036,7 @@ void GrapherApp::refreshExprFocus() {
         // Add row
         lv_obj_set_style_bg_color(_addRow, lv_color_hex(COL_ROW_SEL), LV_PART_MAIN);
         lv_obj_set_style_border_color(_addRow, lv_color_hex(COL_ROW_SEL), LV_PART_MAIN);
+        if (_addLabel) lv_obj_set_style_text_color(_addLabel, lv_color_hex(COL_BTN_TXT), LV_PART_MAIN);
     } else if (_exprIdx == _numFuncs + 1) {
         lv_obj_set_style_bg_color(_plotBtn, lv_color_hex(0x3A7BD5), LV_PART_MAIN);
     } else if (_exprIdx == _numFuncs + 2) {
@@ -1122,7 +1130,7 @@ void GrapherApp::startEditing(int idx) {
     _exprCanvas[idx].startCursorBlink();
     refreshVPAMExpr(idx);
 
-    lv_label_set_text(_exprHint, "Type expression  EXE=done  DEL=backspace");
+    lv_label_set_text(_exprHint, "EXE=done  DEL=backspace");
     refreshExprFocus();
     refreshTemplateButtons();
 }
@@ -1991,16 +1999,59 @@ bool GrapherApp::seedImplicitTrace() {
     auto pxAt = [&](int i) { return (int)((float)i / (float)GX * (float)(bw - 1)); };
     auto pyAt = [&](int j) { return (int)((float)j / (float)GY * (float)(bh - 1)); };
 
+    // Nodes are sampled lazily (Giac samples are slow on the device): edges are visited nearest-first and the walk stops once no
+    // remaining edge can come as close as the best crossing found; the scan
+    // below then runs, in its original order, over the visited edges only, so
+    // it picks exactly the crossing the full grid would.
     grapher::GraphModel& m = _model;
-    for (int j = 0; j <= GY; ++j) {
-        float wy = _view.screenToWorldY(pyAt(j));
-        for (int i = 0; i <= GX; ++i) {
-            float wx = _view.screenToWorldX(pxAt(i));
-            g[(size_t)j * (GX + 1) + i] = m.evalImplicit(_funcs[_traceFn], wx, wy);
+    std::vector<uint8_t> have(g.size(), 0);
+    auto node = [&](int i, int j) -> float {
+        const size_t k = (size_t)j * (GX + 1) + i;
+        if (!have[k]) {
+            have[k] = 1;
+            g[k] = m.evalImplicit(_funcs[_traceFn], _view.screenToWorldX(pxAt(i)),
+                                  _view.screenToWorldY(pyAt(j)));
         }
-    }
+        return g[k];
+    };
 
     const float cxp = (float)bw * 0.5f, cyp = (float)bh * 0.5f;
+    // Edge e: horizontal (i,j)-(i+1,j) as 2*k, vertical (i,j)-(i,j+1) as 2*k+1.
+    struct EdgeLB { float lb; int e; };
+    std::vector<EdgeLB> edges;
+    edges.reserve(g.size() * 2);
+    auto segLB = [&](int xa, int ya, int xb, int yb) {   // squared distance to centre
+        const float nx = std::min(std::max(cxp, (float)std::min(xa, xb)), (float)std::max(xa, xb));
+        const float ny = std::min(std::max(cyp, (float)std::min(ya, yb)), (float)std::max(ya, yb));
+        const float dx = nx - cxp, dy = ny - cyp;
+        return dx * dx + dy * dy;
+    };
+    for (int j = 0; j <= GY; ++j)
+        for (int i = 0; i <= GX; ++i) {
+            const int k = j * (GX + 1) + i;
+            if (i < GX) edges.push_back({segLB(pxAt(i), pyAt(j), pxAt(i + 1), pyAt(j)), 2 * k});
+            if (j < GY) edges.push_back({segLB(pxAt(i), pyAt(j), pxAt(i), pyAt(j + 1)), 2 * k + 1});
+        }
+    std::stable_sort(edges.begin(), edges.end(),
+                     [](const EdgeLB& a, const EdgeLB& b) { return a.lb < b.lb; });
+    std::vector<uint8_t> visited(g.size() * 2, 0);
+    float bound = 1e30f;   // best squared distance so far (pixel space)
+    for (const EdgeLB& ed : edges) {
+        if (ed.lb * 0.999f - 1.0f > bound) break;   // margin for float rounding
+        visited[ed.e] = 1;
+        const int k = ed.e / 2, i = k % (GX + 1), j = k / (GX + 1);
+        const bool horiz = (ed.e % 2) == 0;
+        const int i2 = horiz ? i + 1 : i, j2 = horiz ? j : j + 1;
+        const float va = node(i, j), vb = node(i2, j2);
+        if (std::isnan(va) || std::isnan(vb) || (va <= 0.0f) == (vb <= 0.0f)) continue;
+        float t = va / (va - vb);
+        if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;
+        const float sx = (float)pxAt(i) + t * (float)(pxAt(i2) - pxAt(i));
+        const float sy = (float)pyAt(j) + t * (float)(pyAt(j2) - pyAt(j));
+        const float dx = sx - cxp, dy = sy - cyp;
+        bound = std::min(bound, dx * dx + dy * dy);
+    }
+
     bool found = false;
     float best = 1e30f, bx = 0.0f, by = 0.0f;
     auto consider = [&](float va, float vb, int xa, int ya, int xb, int yb) {
@@ -2021,10 +2072,11 @@ bool GrapherApp::seedImplicitTrace() {
     };
     for (int j = 0; j <= GY; ++j) {
         for (int i = 0; i <= GX; ++i) {
-            float v = g[(size_t)j * (GX + 1) + i];
-            if (i < GX)
+            const int k = j * (GX + 1) + i;
+            float v = g[(size_t)k];
+            if (i < GX && visited[2 * k])
                 consider(v, g[(size_t)j * (GX + 1) + (i + 1)], pxAt(i), pyAt(j), pxAt(i + 1), pyAt(j));
-            if (j < GY)
+            if (j < GY && visited[2 * k + 1])
                 consider(v, g[(size_t)(j + 1) * (GX + 1) + i], pxAt(i), pyAt(j), pxAt(i), pyAt(j + 1));
         }
     }
@@ -2251,13 +2303,91 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
     auto pxAt = [&](int i) { return (i == nx - 1) ? (W - 1) : (i * CELL); };
     auto pyAt = [&](int j) { return (j == ny - 1) ? (H - 1) : (j * CELL); };
 
-    for (int j = 0; j < ny; ++j) {
-        const float wy = _view.screenToWorldY(pyAt(j));
-        for (int i = 0; i < nx; ++i) {
-            const float wx = _view.screenToWorldX(pxAt(i));
-            g[(size_t)j * nx + i] = _model.evalImplicit(_funcs[fi], wx, wy);
+    const grapher::Relation rel = _funcs[fi].relation;
+    const bool inequality = _funcs[fi].isInequality();
+
+    // Contour-only relations sample coarse-to-fine: Giac samples are slow on
+    // the device, and the full 3 px grid (~5000 nodes) took seconds per redraw. Sample the corners of BLOCK x BLOCK cell
+    // blocks first, then the fine nodes only in blocks whose corners change
+    // sign or touch a domain hole, plus their eight neighbours. Every cell
+    // the contour crosses at the scale of a block keeps the exact values of
+    // the full grid, so it draws the same pixels. Inequalities shade every
+    // cell and keep the full grid.
+    constexpr int BLOCK = 4;
+    const int nbx = (nx - 2) / BLOCK + 1;   // blocks covering cells 0 .. nx-2
+    const int nby = (ny - 2) / BLOCK + 1;
+    std::vector<uint8_t> active;            // per block; empty = full grid
+    ImplicitGridCache& cache = _implicitCache[fi];
+    const float view[4] = {_xMin, _xMax, _yMin, _yMax};
+    const bool reuse = cache.valid && cache.g.size() == g.size() &&
+                       std::memcmp(cache.view, view, sizeof(view)) == 0;
+    if (reuse) {
+        g = cache.g;
+        active = cache.active;
+    } else if (inequality) {
+        for (int j = 0; j < ny; ++j) {
+            const float wy = _view.screenToWorldY(pyAt(j));
+            for (int i = 0; i < nx; ++i) {
+                const float wx = _view.screenToWorldX(pxAt(i));
+                g[(size_t)j * nx + i] = _model.evalImplicitGrid(_funcs[fi], wx, wy);
+            }
+            if ((j & 3) == 0) yield();
         }
-        if ((j & 3) == 0) yield();
+    } else {
+        std::vector<uint8_t> have((size_t)nx * (size_t)ny, 0);
+        auto node = [&](int i, int j) -> float {
+            const size_t k = (size_t)j * nx + i;
+            if (!have[k]) {
+                have[k] = 1;
+                g[k] = _model.evalImplicitGrid(_funcs[fi], _view.screenToWorldX(pxAt(i)),
+                                           _view.screenToWorldY(pyAt(j)));
+            }
+            return g[k];
+        };
+        std::vector<uint8_t> hot((size_t)nbx * (size_t)nby, 0);
+        for (int bj = 0; bj < nby; ++bj) {
+            const int j0 = bj * BLOCK, j1 = std::min(j0 + BLOCK, ny - 1);
+            for (int bi = 0; bi < nbx; ++bi) {
+                const int i0 = bi * BLOCK, i1 = std::min(i0 + BLOCK, nx - 1);
+                const float c[4] = {node(i0, j0), node(i1, j0), node(i1, j1), node(i0, j1)};
+                int neg = 0;
+                bool hole = false;
+                for (float v : c) {
+                    if (std::isnan(v)) hole = true;
+                    else if (v < 0.0f) ++neg;
+                }
+                hot[(size_t)bj * nbx + bi] = (hole || (neg != 0 && neg != 4)) ? 1 : 0;
+            }
+            yield();
+        }
+        active.assign((size_t)nbx * (size_t)nby, 0);
+        for (int bj = 0; bj < nby; ++bj)
+            for (int bi = 0; bi < nbx; ++bi) {
+                if (!hot[(size_t)bj * nbx + bi]) continue;
+                for (int dj = -1; dj <= 1; ++dj)
+                    for (int di = -1; di <= 1; ++di) {
+                        const int ai = bi + di, aj = bj + dj;
+                        if (ai >= 0 && ai < nbx && aj >= 0 && aj < nby)
+                            active[(size_t)aj * nbx + ai] = 1;
+                    }
+            }
+        for (int bj = 0; bj < nby; ++bj) {
+            const int j0 = bj * BLOCK, j1 = std::min(j0 + BLOCK, ny - 1);
+            for (int bi = 0; bi < nbx; ++bi) {
+                if (!active[(size_t)bj * nbx + bi]) continue;
+                const int i0 = bi * BLOCK, i1 = std::min(i0 + BLOCK, nx - 1);
+                for (int j = j0; j <= j1; ++j)
+                    for (int i = i0; i <= i1; ++i) node(i, j);
+            }
+            yield();
+        }
+    }
+
+    if (!reuse) {
+        cache.valid = true;
+        std::memcpy(cache.view, view, sizeof(view));
+        cache.g = g;
+        cache.active = active;
     }
 
     // Linear-interpolate the zero crossing on an edge between two node values.
@@ -2274,8 +2404,6 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
     // stipple of a lightened function colour, then draw the same G=0 boundary
     // on top. Whole-inside cells fill from the grid corners (no extra evals);
     // boundary cells feather per-pixel so the shade meets the curve crisply.
-    const grapher::Relation rel = _funcs[fi].relation;
-    const bool inequality = _funcs[fi].isInequality();
     uint32_t tint = color;
     if (inequality) {
         const uint32_t r = (color >> 16) & 0xFF, gc = (color >> 8) & 0xFF, b = color & 0xFF;
@@ -2285,6 +2413,7 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
 
     for (int j = 0; j + 1 < ny; ++j) {
         for (int i = 0; i + 1 < nx; ++i) {
+            if (!active.empty() && !active[(size_t)(j / BLOCK) * nbx + i / BLOCK]) continue;
             const float v00 = g[(size_t)j * nx + i];           // top-left  (A)
             const float v10 = g[(size_t)j * nx + i + 1];       // top-right (B)
             const float v11 = g[(size_t)(j + 1) * nx + i + 1]; // bot-right (C)
@@ -2308,7 +2437,7 @@ void GrapherApp::plotImplicit(int fi, uint32_t color) {
                         const float wy = _view.screenToWorldY(py);
                         for (int px = x0; px <= x1; ++px) {
                             const float wx = _view.screenToWorldX(px);
-                            if (grapher::regionHolds(rel, _model.evalImplicit(_funcs[fi], wx, wy)))
+                            if (grapher::regionHolds(rel, _model.evalImplicitGrid(_funcs[fi], wx, wy)))
                                 _view.plotPixelStipple(px, py, tint);
                         }
                     }
@@ -3067,6 +3196,8 @@ void GrapherApp::rebuildTable() {
 // ═══════════════════════════════════════════════════════════════════════
 
 void GrapherApp::handleKey(const KeyEvent& ev) {
+    // Any key press may change what a plot shows (releases change nothing).
+    if (ev.action == KeyAction::PRESS || ev.action == KeyAction::REPEAT) dropImplicitCache();
     if (ui::toolbox::handle(ev)) return;
     if (ev.action != KeyAction::PRESS && ev.action != KeyAction::REPEAT) return;
 
@@ -3326,6 +3457,7 @@ void GrapherApp::handleExprEdit(const KeyEvent& ev) {
             if (cursorDepth() < MAX_NEST) {
                 cur.insertPower();
                 cur.insertDigit('2');
+                cur.moveRight();   // leave the exponent, as Equations/Calculus do
             } else {
                 changed = false;
             }

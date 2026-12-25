@@ -1,8 +1,8 @@
 # calc_semantic_giac_infinity_undef.numos — GIAC-B01 honest failure semantics:
 #
 #   1/0 -> Giac infinity ("oo"): status OK, semantic SpecialValue node.
-#   0/0 -> Giac undef: typed error status "undefined" (assert_error contract
-#          preserved via the Math ERROR ExactVal mirror).
+#   0/0 -> Giac undef: typed error status "undefined", drawn as "undefined".
+#   1/0 does not change Ans, the scalar that the other apps read.
 #
 # Assert-only smoke: NO screenshot, NO golden.
 # Run: program --headless --deterministic --script <this> --frames 1600 --quiet
@@ -11,6 +11,16 @@ log "calc_semantic_giac_infinity_undef: waiting for launcher"
 wait 200
 open_app Calculation
 wait 60
+
+# Seed Ans with 4.
+key 2
+key +
+key 2
+key ENTER
+wait 120
+assert_variable ans 4
+key ac
+wait 10
 
 # 1/0 -> oo (Ok + structured infinity).
 key 1
@@ -24,6 +34,7 @@ assert_no_error
 assert_calc_status ok
 assert_calc_result_kind structured
 assert_calc_exact oo
+assert_variable ans 4
 log "calc_semantic_giac_infinity_undef: 1/0 == oo (structured)"
 
 key ac
@@ -37,5 +48,5 @@ key RIGHT
 key ENTER
 wait 120
 assert_calc_status undefined
-assert_error ERROR
+assert_error undef
 log "calc_semantic_giac_infinity_undef: 0/0 == undefined (typed error)"

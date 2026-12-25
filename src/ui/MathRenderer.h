@@ -79,6 +79,11 @@ public:
     void setExpression(NodeRow* root, const CursorController* ctrl);
 
     void setMathStyle(MathStyle style);
+    /// Opt-in faces for a secondary formula, set a step below text size: the
+    /// base font and the fonts of its first and second script levels. The
+    /// default (STIX 18/12/8) is untouched unless this is called. Call it
+    /// before setExpression; the current MathStyle is kept.
+    void setFontFaces(const lv_font_t* normal, const lv_font_t* small, const lv_font_t* scriptScript);
     void setAutoHeightEnabled(bool enabled);
     void setTraceLabel(const char* label);
     LayoutStatus layoutStatus() const { return _layoutStatus; }
@@ -114,6 +119,30 @@ public:
      * Clears any active highlight, restoring normal black rendering.
      */
     void clearHighlightNode();
+
+    /**
+     * Opt-in focus box painted behind the highlighted node (default: off, so
+     * every existing caller renders exactly as before). The box is the node's
+     * measured layout box plus a small margin, at least @p minWidth wide; with
+     * @p caret a 2 px bar marks the end of the node. The viewport follows the
+     * box like it follows the editing caret, so a focused cell is never
+     * scrolled out of view. No allocation; geometry comes from the layout.
+     */
+    struct HighlightBox {
+        bool       enabled = false;
+        lv_color_t fill{};
+        lv_color_t border{};
+        uint8_t    borderWidth = 0;
+        int16_t    minWidth = 0;
+        bool       caret = false;
+    };
+    void setHighlightBox(const HighlightBox& box);
+    /** Last painted highlight box in screen coordinates (false if none). */
+    bool highlightBounds(lv_area_t& bounds) const {
+        if (!_highlightBox.enabled || !_highlightPainted) return false;
+        bounds = _highlightArea;
+        return true;
+    }
 
     // ── Cursor ───────────────────────────────────────────────────────────
 
@@ -254,6 +283,10 @@ private:
     const MathNode* _highlightNode;   ///< Node whose sub-tree to highlight (nullptr = off)
     lv_color_t      _highlightColor;  ///< Highlight colour (blue for steps, orange for result)
     bool            _highlightActive; ///< True while drawing inside the highlighted sub-tree
+    HighlightBox    _highlightBox;    ///< Opt-in focus box (MatricesApp); off by default
+    lv_area_t       _highlightArea{}; ///< Last painted focus box, screen coordinates
+    bool            _highlightPainted = false;
+    bool highlightBoxArea(int16_t baseX, int16_t rootBaseline, lv_area_t& area) const;
 
     // ── Constantes de estilo ─────────────────────────────────────────────
     static constexpr int16_t PADDING_LEFT   = 8;    ///< Margen izquierdo

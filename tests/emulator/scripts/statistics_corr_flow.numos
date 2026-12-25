@@ -1,0 +1,273 @@
+# statistics_corr_flow.numos — STATISTICS-REVAMP-01 phase 3C: a list paired
+# with the values (correlation, covariances, scatter plot), then the same
+# lists in Regression.
+#
+# L1 = 2 4 4 4 5 5 7 9 12.5, L2 = 3 1 4 1 5 9 2 6 5 (scipy.stats):
+#   Pearson r 0.308070458511 (r² 0.0949074074074), p 0.419944567977
+#   Spearman ρ 0.545109563534, p 0.129063822298
+#   s_xy 2.5625, σ_xy 2.27777777778
+
+log "statistics_corr_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# L1
+key 2
+key exe
+key 4
+key exe
+key 4
+key exe
+key 4
+key exe
+key 5
+key exe
+key 5
+key exe
+key 7
+key exe
+key 9
+key exe
+key 1
+key 2
+key dot
+key 5
+key exe
+# L2
+key right
+assert_statistics focus 2 1
+key 3
+key exe
+key 1
+key exe
+key 4
+key exe
+key 1
+key exe
+key 5
+key exe
+key 9
+key exe
+key 2
+key exe
+key 6
+key exe
+key 5
+key exe
+assert_statistics rows 2 9
+
+# Dataset: the fifth row pairs L2 with the values
+key shift
+key 2
+wait 20
+key exe
+assert_statistics overlay dataset
+key down
+key down
+key down
+key down
+key right
+assert_statistics pair 2
+wait 5
+screenshot out/statistics_corr_dataset.ppm
+key exe
+assert_statistics overlay none
+assert_statistics stat pairs 9
+assert_statistics stat r 0.308070458511
+assert_statistics stat r2 0.0949074074074
+assert_statistics stat r-p 0.419944567977
+assert_statistics stat rho 0.545109563534
+assert_statistics stat rho-p 0.129063822298
+assert_statistics stat sxy 2.5625
+assert_statistics stat sigmaxy 2.27777777778
+assert_statistics stats-note Regression_fits_models_to_the_same_lists.
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_corr_stats.ppm
+
+# Scatter plot: seventh in the graph list
+key shift
+key 3
+wait 20
+key exe
+assert_statistics overlay graph-types
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_corr_types.ppm
+key exe
+assert_statistics graph scatter
+assert_statistics items 9
+assert_statistics item 1 3
+assert_statistics item 2 1
+assert_statistics item 4 4
+assert_statistics item 6 9
+assert_statistics trace n_=_9__·__r_=_0.3081
+wait 5
+screenshot out/statistics_corr_scatter.ppm
+key right
+assert_statistics trace L1_=_2___·___L2_=_3
+key right
+key right
+key right
+key right
+key right
+assert_statistics trace L1_=_5___·___L2_=_9
+wait 5
+screenshot out/statistics_corr_scatter_trace.ppm
+
+# The same lists in Regression: 9 points, r² as above
+key mode
+wait 60
+open_app Regression
+wait 60
+assert_regression points 9
+assert_regression r2 0.0949074074074
+
+# Spanish, and a constant paired list: no r, a note says why
+key mode
+wait 60
+set_locale es-ES
+open_app Statistics
+wait 60
+key shift
+key 1
+wait 20
+assert_statistics lang es
+assert_statistics focus 2 10
+key right
+assert_statistics focus 3 1
+key 5
+key exe
+key 5
+key exe
+key shift
+key 2
+wait 20
+key exe
+assert_statistics overlay dataset
+key down
+key down
+key down
+key down
+key right
+assert_statistics pair 3
+key exe
+assert_statistics stat pairs 2
+assert_statistics stats-note Sin_r:_faltan_pares_o_una_lista_no_varía.
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_corr_constant_es.ppm
+
+# The same note in English
+key mode
+wait 60
+set_locale en-US
+open_app Statistics
+wait 60
+key shift
+key 2
+wait 20
+assert_statistics lang en
+assert_statistics stats-note No_r:_too_few_pairs,_or_a_list_does_not_vary.
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_corr_constant.ppm
+log "statistics_corr_flow: done"

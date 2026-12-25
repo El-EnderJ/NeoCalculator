@@ -8,7 +8,7 @@ files=['tests/host/scientific_uncertainty_checks.cpp','src/math/ScientificUncert
 hashes={f:hashlib.sha256((a.source/f).read_bytes()).hexdigest() for f in files}
 binary=a.out/('scientific.exe' if os.name=='nt' else 'scientific')
 compiler='C:/mingw64/bin/g++.exe' if os.name=='nt' else 'g++'
-cmd=[compiler,'-std=c++17','-O1','-Wall','-Wextra','-I'+str(a.source/'src'),str(a.source/files[0]),str(a.source/files[1]),str(a.source/files[3]),'-o',str(binary)]
+cmd=[compiler,'-std=c++17','-ffp-contract=off','-O1','-Wall','-Wextra','-I'+str(a.source/'src'),str(a.source/files[0]),str(a.source/files[1]),str(a.source/files[3]),'-o',str(binary)]
 env=dict(os.environ)
 if os.name=='nt':env['PATH']='C:/mingw64/bin;'+env.get('PATH','')
 records=[]

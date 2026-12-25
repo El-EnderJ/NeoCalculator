@@ -113,7 +113,7 @@ jobs:
           # compile or the test itself fails (set -e exits through EXIT).
           KDT_TMP="$(mktemp -d)"
           trap 'rm -rf "$KDT_TMP"' EXIT
-          g++ -std=c++17 -Wall -Wextra tests/host/keycode_digit_test.cpp -o "$KDT_TMP/keycode_digit_test"
+          g++ -std=c++17 -ffp-contract=off -Wall -Wextra tests/host/keycode_digit_test.cpp -o "$KDT_TMP/keycode_digit_test"
           "$KDT_TMP/keycode_digit_test"
 
       # ---------------------------------------------------------------------
@@ -160,9 +160,12 @@ jobs:
       # validation, no context capture, 2-D residual handles, eval-time
       # DEG/RAD, reset orphaning, 1-D/2-D sweep benchmarks, RSS stability).
       # Artifacts stay in /tmp (dirty-tree guard safe).
-      # Expected green footer: FOOTER|pass=112|fail=0.
+      # Expected green footers: FOOTER|pass=179|fail=0 and the ones of the
+      # three suites that run after it. pipefail: without it the exit code of
+      # `tee` hid a harness that no longer linked.
       - name: Giac engine host harness (GIAC-A01)
         run: |
+          set -euo pipefail
           mkdir -p /tmp/giac-host-harness
           bash scripts/build-giac-host-harness.sh 2>&1 | tee /tmp/giac-host-harness/run.log
 
@@ -173,6 +176,20 @@ jobs:
           name: giac-engine-harness-log
           path: /tmp/giac-host-harness/run.log
           if-no-files-found: warn
+
+      # Statistics + Regression engine host checks (STATISTICS-REVAMP-01,
+      # REGRESSION-REVAMP-01). Plain g++ builds of src/math/stats and the
+      # regression engine against reference values generated with scipy /
+      # statsmodels; no emulator needed, so they fail fast. They print only the
+      # failures and the summary; the complete output is in --out.
+      - name: Statistics engine host checks
+        run: python scripts/test-stats-core.py --out out/statistics-revamp/engine
+
+      - name: Regression engine host checks
+        run: python scripts/test-regression-engine.py --out out/regression-revamp/engine
+
+      - name: Probability engine host checks
+        run: python scripts/test-probability-engine.py --out out/probability-revamp/engine
 
       - name: Build emulator (emulator_pc)
         run: pio run -e emulator_pc
@@ -190,6 +207,68 @@ jobs:
 
       - name: Equations transactional workflow and production semantic keys
         run: python scripts/test-equations-rebuild.py --bin .pio/build/emulator_pc/program --out out/equations-rebuild/ci --cycles 50
+
+      # Statistics + Regression UI flows (STATISTICS-REVAMP-01) — golden-free.
+      #
+      # Same assert-only contract as the Phase 8C / 9A suites: each .numos runs
+      # headless + deterministic and must exit 0 with at least one "PASS - "
+      # marker and no "FAIL - " marker. The screenshots they write land in the
+      # gitignored out/ and are NOT compared against goldens. NUMOS_UI_BOUNDS
+      # turns on the overlap / off-screen checks the flows assert.
+      - name: Statistics and Regression UI flows (assert-only)
+        run: |
+          set -euo pipefail
+          BIN=.pio/build/emulator_pc/program
+          mkdir -p out/statistics-flows
+          n=0
+          for script in tests/emulator/scripts/statistics_*.numos tests/emulator/scripts/regression_*.numos; do
+            name="$(basename "$script" .numos)"
+            log="out/statistics-flows/${name}.log"
+            rc=0
+            NUMOS_UI_BOUNDS=1 SDL_VIDEODRIVER=dummy timeout 300s "$BIN" \
+              --headless --deterministic --quiet --frames 20000 --script "$script" > "$log" 2>&1 || rc=$?
+            pass=$(grep -c "PASS - " "$log" || true)
+            echo "${name}: exit=${rc} pass=${pass}"
+            if [ "$rc" -ne 0 ] || [ "$pass" -eq 0 ] || grep -q "FAIL - " "$log"; then
+              grep "FAIL - " "$log" || tail -20 "$log"
+              echo "::error::Statistics/Regression flow FAILED: ${name}"
+              exit 1
+            fi
+            n=$((n + 1))
+          done
+          echo "OK: ${n} Statistics/Regression flows passed (assert-only, NO golden image)."
+          python scripts/test-regression-revamp.py --bin "$BIN" --out out/regression-revamp/ci
+
+      # FILMING-PREP-01: defects found by running the 2026-12-17 filming script
+      # through the physical keypad (Grapher x² key, intersection readout,
+      # editing hint, focused Add row; Probability direct digit entry).
+      - name: Filming-script regressions
+        run: python scripts/test-filming-regressions.py --bin .pio/build/emulator_pc/program --out out/filming-regressions
+
+      - name: Upload Statistics and Regression flow logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: numos-statistics-flows
+          path: out/statistics-flows/
+          if-no-files-found: ignore
+
+      # PROBABILITY-REVAMP-01: every distribution, question, inverse, table,
+      # parameter error and BACK, in English and Spanish — golden-free.
+      - name: Probability UI flows (assert-only)
+        run: python scripts/test-probability-revamp.py --bin .pio/build/emulator_pc/program --out out/probability-revamp/ci
+
+      # SEQUENCES-REVAMP-01: the engine against Fraction and mpmath, damaged
+      # files, and every screen in English and Spanish — golden-free.
+      - name: Sequences engine host checks
+        run: |
+          python -m pip install mpmath
+          python scripts/test-sequences-engine.py --build .pio/build/emulator_pc --out out/sequences-revamp/host
+          python scripts/test-integer-remainder.py --build .pio/build/emulator_pc --out out/integer-remainder
+          python scripts/test-integer-functions.py --build .pio/build/emulator_pc --out out/integer-functions
+
+      - name: Sequences UI flows (assert-only)
+        run: python scripts/test-sequences-revamp.py --bin .pio/build/emulator_pc/program --out out/sequences-revamp/ci
 
       - name: Upload Linux emulator binary
         uses: actions/upload-artifact@v4

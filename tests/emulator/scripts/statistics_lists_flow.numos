@@ -1,0 +1,302 @@
+# statistics_lists_flow.numos — STATISTICS-REVAMP-01 phase 1A-2.
+#
+# List names, the list menu, formulas, text lists and their counts:
+#   L1 = 0 10 20 30 100 with 10 excluded;
+#   L2 = L1×1.8+32 → 32 50 68 86 212, row 2 excluded with its input;
+#   L3 = ln(L1)    → row 1 blank (ln 0 is not defined), the note warns;
+#   unknown names and a dangling operator are refused in the editor;
+#   L1 renamed MASA; MASA refused for L2 (taken);
+#   L5 = TALLA S, TALLA L, TALLA S, TALLA M → a text list with 3 labels,
+#   counted on the Stats tab (2, 1, 1).
+# ALPHA letters used here: A = x, L = π, M = e, S = <, T = >, space = 0.
+#
+# Run with --fs-sandbox-dir so /lists.dat goes to a scratch folder.
+
+log "statistics_lists_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+pool_probe stats-open
+
+# L1
+key 0
+key exe
+key 1
+key 0
+key exe
+key 2
+key 0
+key exe
+key 3
+key 0
+key exe
+key 1
+key 0
+key 0
+key exe
+assert_statistics rows 1 5
+key up
+key up
+key up
+key up
+assert_statistics focus 1 2
+key format
+assert_statistics muted 1 2 1
+
+# UP from row 1 focuses the list's name; EXE opens the list menu.
+key up
+key up
+assert_statistics header 1
+assert_statistics tabs-focused 0
+wait 5
+screenshot out/statistics_lists_header.ppm
+key exe
+assert_statistics overlay list-menu
+wait 5
+screenshot out/statistics_lists_menu.ppm
+key back
+assert_statistics overlay none
+assert_statistics header 1
+
+# L2 = L1×1.8+32
+key right
+key exe
+key down
+key exe
+assert_statistics overlay formula
+key alpha
+key pi
+key 1
+key mul
+key 1
+key dot
+key 8
+key +
+key 3
+key 2
+wait 5
+screenshot out/statistics_lists_formula.ppm
+key exe
+assert_statistics overlay none
+assert_statistics rows 2 5
+assert_statistics cell 2 1 32
+assert_statistics cell 2 2 50
+assert_statistics cell 2 3 68
+assert_statistics cell 2 5 212
+assert_statistics muted 2 2 1
+assert_statistics muted 2 3 0
+assert_statistics note info
+wait 5
+screenshot out/statistics_lists_filled.ppm
+
+# L3 = ln(L1): ln 0 is not defined, so row 1 stays blank and the note warns.
+key right
+key exe
+key down
+key exe
+key ln
+key alpha
+key pi
+key 1
+key exe
+assert_statistics overlay none
+assert_statistics cell 3 1 empty
+assert_statistics cell 3 2 2.30258509299
+assert_statistics cell 3 5 4.60517018599
+assert_statistics note warn
+
+# Mistakes stay in the editor with a message.
+key right
+key exe
+key down
+key exe
+key alpha
+key x
+key exe
+assert_statistics overlay formula
+assert_statistics formula-error unknown
+wait 5
+screenshot out/statistics_lists_formula_error.ppm
+key del
+key 2
+key +
+key exe
+assert_statistics formula-error syntax
+key back
+assert_statistics overlay list-menu
+key back
+assert_statistics overlay none
+
+# Rename L1 to MASA, then try MASA for L2.
+key left
+key left
+key left
+assert_statistics focus 1 1
+assert_statistics header 1
+key exe
+key exe
+assert_statistics overlay rename
+key alpha
+key e
+key alpha
+key x
+key alpha
+key less
+key alpha
+key x
+wait 5
+screenshot out/statistics_lists_rename.ppm
+key exe
+assert_statistics overlay none
+assert_statistics name 1 MASA
+key right
+key exe
+key exe
+key alpha
+key e
+key alpha
+key x
+key alpha
+key less
+key alpha
+key x
+key exe
+assert_statistics overlay rename
+assert_statistics name-error taken
+key back
+key back
+assert_statistics overlay none
+assert_statistics name 2 L2
+
+# A text list in L5.
+key right
+key right
+key right
+assert_statistics focus 5 1
+key down
+key alpha
+key gt
+key alpha
+key x
+key alpha
+key pi
+key alpha
+key pi
+key alpha
+key x
+key alpha
+key 0
+key alpha
+key less
+assert_statistics typing TALLA_S
+key exe
+key alpha
+key gt
+key alpha
+key x
+key alpha
+key pi
+key alpha
+key pi
+key alpha
+key x
+key alpha
+key 0
+key alpha
+key pi
+key exe
+key alpha
+key gt
+key alpha
+key x
+key alpha
+key pi
+key alpha
+key pi
+key alpha
+key x
+key alpha
+key 0
+key alpha
+key less
+key exe
+key alpha
+key gt
+key alpha
+key x
+key alpha
+key pi
+key alpha
+key pi
+key alpha
+key x
+key alpha
+key 0
+key alpha
+key e
+key exe
+assert_statistics kind 5 text
+assert_statistics labels 5 3
+assert_statistics rows 5 4
+assert_statistics cell 5 1 TALLA_S
+assert_statistics cell 5 4 TALLA_M
+wait 5
+screenshot out/statistics_lists_text.ppm
+pool_probe stats-filled
+
+# Letters are refused in a list that already holds numbers (L3; passing
+# through the empty L4 moves the focus to row 1, as in other calculators).
+key left
+key left
+assert_statistics focus 3 1
+key alpha
+key x
+assert_statistics note warn
+assert_statistics typing none
+
+# Counts of the text list on the Stats tab (values L5).
+key shift
+key 2
+wait 20
+assert_statistics tab stats
+key right
+key right
+key right
+key right
+assert_statistics dataset 5 0
+assert_statistics summary ok
+assert_statistics stat n 4
+assert_statistics stat count:TALLA_S 2
+assert_statistics stat count:TALLA_L 1
+assert_statistics stat count:TALLA_M 1
+wait 5
+screenshot out/statistics_lists_counts.ppm
+pool_probe stats-counts
+
+# Sorting MASA descending keeps 10 excluded.
+key shift
+key 1
+wait 20
+key left
+key left
+key left
+key left
+key up
+assert_statistics header 1
+assert_statistics focus 1 1
+assert_statistics tabs-focused 0
+key exe
+assert_statistics overlay list-menu
+key down
+key down
+key down
+key down
+assert_statistics menu-focus 5
+key exe
+assert_statistics overlay none
+assert_statistics cell 1 1 100
+assert_statistics cell 1 4 10
+assert_statistics muted 1 4 1
+assert_statistics cell 1 5 0
+log "statistics_lists_flow: done"

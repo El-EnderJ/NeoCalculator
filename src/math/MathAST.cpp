@@ -197,6 +197,20 @@ static inline AxisDelimiterGeometry parenthesisGeometry(
     return out;
 }
 
+// Absolute-value bars follow the child's ink like the "|" glyph would: a
+// little above and below the ink, never shorter than a plain | (0.72 em up,
+// 0.22 em down). An axis-reflected box made |2| twice as tall as the 2.
+static inline AxisDelimiterGeometry barGeometry(
+        const LayoutResult& content, const FontMetrics& fm) {
+    AxisDelimiterGeometry out;
+    out.ascent = fm.coordinate(std::max<int32_t>(layoutInkAscentPx(content) + 2,
+                                                 (fm.emSize * 72 + 50) / 100));
+    out.descent = fm.coordinate(std::max<int32_t>(layoutInkDescentPx(content) + 2,
+                                                  (fm.emSize * 22 + 50) / 100));
+    out.height = fm.coordinate(out.ascent + out.descent);
+    return out;
+}
+
 static inline int16_t delimiterVerticalPadPx(
         const LayoutResult& content, const FontMetrics& fm) {
     const int16_t contentMinH = MathConstantsProvider(fm.emSize).delimitedSubFormulaMinHeight();
@@ -700,6 +714,7 @@ void NodeParen::calculateLayout(const FontMetrics& fm) {
     const int16_t padPx = delimiterVerticalPadPx(cl, fm);
     AxisDelimiterGeometry geom = (_delimKind == DelimKind::Paren || _delimKind == DelimKind::Bracket)
         ? parenthesisGeometry(cl, fm)
+        : _delimKind == DelimKind::Bar ? barGeometry(cl, fm)
         : symmetricAxisDelimiterGeometry(cl, fm, padPx);
     _parenWidth = assembledDelimiterWidthPx(geom, fm, leftCp());
 
@@ -1639,8 +1654,8 @@ void NodeMatrix::calculateLayout(const FontMetrics& fm) {
     _rowAscents.fill(0);
     _rowDescents.fill(0);
     const auto mc = MathConstantsProvider(fm.emSize);
-    _horizontalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(2)));
-    _verticalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(2)));
+    _horizontalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(static_cast<int8_t>(_horizontalMu))));
+    _verticalPad = fm.coordinate(std::max<int32_t>(1, mc.muToPx(static_cast<int8_t>(_verticalMu))));
     for (uint8_t row = 0; row < _rows; ++row) {
         for (uint8_t column = 0; column < _columns; ++column) {
             MathNode* value = cell(row, column);
@@ -1728,6 +1743,8 @@ void NodeInterval::calculateLayout(const FontMetrics& fm) {
     _layout.descent = std::max(leftGeometry.descent, rightGeometry.descent);
 }
 
+CaseWords g_caseWords;
+
 NodePiecewise::NodePiecewise() : MathNode(NodeType::Piecewise) {}
 
 bool NodePiecewise::appendBranch(NodePtr expression, NodePtr condition,
@@ -1774,7 +1791,7 @@ void NodePiecewise::calculateLayout(const FontMetrics& fm) {
                                           expressionLayout.width);
         rowAscents[i] = expressionLayout.ascent;
         rowDescents[i] = expressionLayout.descent;
-        const auto labelInk = fm.textInk(branch.condition ? "if " : "otherwise");
+        const auto labelInk = fm.textInk(branch.condition ? g_caseWords.condition : g_caseWords.otherwise);
         rowAscents[i] = std::max(rowAscents[i], labelInk.ascent);
         rowDescents[i] = std::max(rowDescents[i], labelInk.descent);
         if (branch.condition) {
@@ -1782,12 +1799,12 @@ void NodePiecewise::calculateLayout(const FontMetrics& fm) {
             const auto& conditionLayout = branch.condition->layout();
             _conditionColumnWidth = std::max(_conditionColumnWidth,
                 fm.coordinate(conditionLayout.width +
-                    boundedTextWidth("if ", fm)));
+                    boundedTextWidth(g_caseWords.condition, fm)));
             rowAscents[i] = std::max(rowAscents[i], conditionLayout.ascent);
             rowDescents[i] = std::max(rowDescents[i], conditionLayout.descent);
         } else {
             _conditionColumnWidth = std::max(_conditionColumnWidth,
-                boundedTextWidth("otherwise", fm));
+                boundedTextWidth(g_caseWords.otherwise, fm));
         }
         totalHeight += rowAscents[i] + rowDescents[i] +
             (i + 1 < _branches.size() ? rowGap : 0);

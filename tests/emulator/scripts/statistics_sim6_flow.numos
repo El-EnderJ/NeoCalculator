@@ -1,0 +1,552 @@
+# statistics_sim6_flow.numos — STATISTICS-REVAMP-01 phase 6: random lists, sampling, random variables,
+# bootstrap intervals and permutation tests. Expected values from an independent Python port of the
+# seeded generator (xoshiro128** seeded by splitmix32) and numpy (percentiles).
+
+log "statistics_sim6_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+
+# L1: 20 random whole numbers from 1 to 6, seed 1 (the defaults)
+key up
+assert_statistics header 1
+key exe
+assert_statistics overlay list-menu
+key down
+key down
+assert_statistics menu-focus 3
+wait 5
+screenshot out/statistics_sim6_list_menu.ppm
+key exe
+assert_statistics overlay random
+assert_statistics random-kind integer
+assert_statistics random-fields 5
+assert_statistics random-field kind
+assert_statistics random-seed 1
+wait 5
+screenshot out/statistics_sim6_random_int.ppm
+key exe
+assert_statistics overlay none
+assert_statistics rows 1 20
+assert_statistics note info
+assert_statistics random-seed 2
+assert_statistics cell 1 1 3
+assert_statistics cell 1 2 6
+assert_statistics cell 1 3 4
+assert_statistics cell 1 4 6
+assert_statistics cell 1 5 1
+assert_statistics cell 1 6 1
+assert_statistics cell 1 7 5
+assert_statistics cell 1 8 4
+assert_statistics cell 1 9 2
+assert_statistics cell 1 10 3
+assert_statistics cell 1 11 1
+assert_statistics cell 1 12 1
+assert_statistics cell 1 13 2
+assert_statistics cell 1 14 1
+assert_statistics cell 1 15 2
+assert_statistics cell 1 16 3
+assert_statistics cell 1 17 6
+assert_statistics cell 1 18 6
+assert_statistics cell 1 19 6
+assert_statistics cell 1 20 2
+wait 5
+screenshot out/statistics_sim6_data_int.ppm
+
+# L2: 20 normal values, mean 170, SD 8, 1 decimal, seed 2026; first an SD of 0 is refused
+key right
+assert_statistics header 1
+assert_statistics focus 2 1
+key exe
+key down
+key down
+key exe
+assert_statistics overlay random
+key right
+key right
+assert_statistics random-kind normal
+assert_statistics random-fields 6
+key down
+assert_statistics random-field a
+key 1
+key 7
+key 0
+key down
+assert_statistics random-field b
+key 0
+key exe
+key exe
+assert_statistics random-error sd
+assert_statistics overlay random
+wait 5
+screenshot out/statistics_sim6_random_error.ppm
+key 8
+key exe
+assert_statistics random-error none
+key down
+assert_statistics random-field decimals
+key down
+assert_statistics random-field count
+key down
+assert_statistics random-field seed
+key 2
+key 0
+key 2
+key 6
+key exe
+wait 5
+screenshot out/statistics_sim6_random_normal.ppm
+key exe
+assert_statistics overlay none
+assert_statistics rows 2 20
+assert_statistics random-seed 2027
+assert_statistics cell 2 1 156.4
+assert_statistics cell 2 2 176.2
+assert_statistics cell 2 3 172
+assert_statistics cell 2 4 157.6
+assert_statistics cell 2 5 179.9
+assert_statistics cell 2 6 170.3
+assert_statistics cell 2 7 178.6
+assert_statistics cell 2 8 178.1
+assert_statistics cell 2 9 172.6
+assert_statistics cell 2 10 193.4
+assert_statistics cell 2 11 167.3
+assert_statistics cell 2 12 163.4
+assert_statistics cell 2 13 171.9
+assert_statistics cell 2 14 163.4
+assert_statistics cell 2 15 170.3
+assert_statistics cell 2 16 172.5
+assert_statistics cell 2 17 173.4
+assert_statistics cell 2 18 158.4
+assert_statistics cell 2 19 165.8
+assert_statistics cell 2 20 167.9
+
+# L3: a sample of 10 values of L1 without replacement, seed 9; 25 is refused (L1 has 20)
+key right
+assert_statistics focus 3 1
+key exe
+key down
+key down
+key exe
+key right
+key right
+assert_statistics random-kind sample
+assert_statistics random-fields 5
+key down
+assert_statistics random-field source
+key down
+assert_statistics random-field replace
+key down
+assert_statistics random-field count
+key 2
+key 5
+key exe
+key exe
+assert_statistics random-error few-source
+wait 5
+screenshot out/statistics_sim6_sample_error.ppm
+key 1
+key 0
+key exe
+key down
+assert_statistics random-field seed
+key 9
+key exe
+wait 5
+screenshot out/statistics_sim6_sample.ppm
+key exe
+assert_statistics overlay none
+assert_statistics rows 3 10
+assert_statistics cell 3 1 2
+assert_statistics cell 3 2 4
+assert_statistics cell 3 3 6
+assert_statistics cell 3 4 6
+assert_statistics cell 3 5 3
+assert_statistics cell 3 6 2
+assert_statistics cell 3 7 1
+assert_statistics cell 3 8 1
+assert_statistics cell 3 9 6
+assert_statistics cell 3 10 3
+
+# L4, L5: a random variable (X = 0..3, P = 0.1 0.3 0.4 0.2); L6, L7: two groups for the permutation test
+key right
+assert_statistics focus 4 1
+key down
+assert_statistics focus 4 1
+key 0
+key exe
+key 1
+key exe
+key 2
+key exe
+key 3
+key exe
+key right
+assert_statistics focus 5 1
+key 0
+key dot
+key 1
+key exe
+key 0
+key dot
+key 3
+key exe
+key 0
+key dot
+key 4
+key exe
+key 0
+key dot
+key 2
+key exe
+key right
+assert_statistics focus 6 1
+key 2
+key 4
+key exe
+key 2
+key 7
+key exe
+key 2
+key 2
+key exe
+key 3
+key 0
+key exe
+key 2
+key 6
+key exe
+key 2
+key 5
+key exe
+key 2
+key 9
+key exe
+key right
+assert_statistics focus 7 1
+key 2
+key 1
+key exe
+key 2
+key 3
+key exe
+key 2
+key 0
+key exe
+key 2
+key 5
+key exe
+key 2
+key 2
+key exe
+key 1
+key 9
+key exe
+assert_statistics rows 4 4
+assert_statistics rows 5 4
+assert_statistics rows 6 7
+assert_statistics rows 7 6
+
+# Stats: the dataset as a random variable (X L4, P(X) L5)
+key shift
+key 2
+assert_statistics tab stats
+key exe
+assert_statistics overlay dataset
+key right
+key right
+key right
+assert_statistics mode randvar
+key down
+key right
+key right
+key right
+key down
+key right
+key right
+key right
+wait 5
+screenshot out/statistics_sim6_dataset_rv.ppm
+key exe
+assert_statistics overlay none
+assert_statistics summary ok
+assert_statistics stat outcomes 4.0
+assert_statistics stat sump 1.0
+assert_statistics stat ev 1.7000000000000002
+assert_statistics stat median 2.0
+assert_statistics stat mode 2.0
+assert_statistics stat var 0.81
+assert_statistics stat sd 0.9
+assert_statistics stat ex2 3.7
+assert_statistics stat min 0.0
+assert_statistics stat max 3.0
+wait 5
+screenshot out/statistics_sim6_rv_stats.ppm
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_sim6_rv_stats_more.ppm
+key up
+key up
+key up
+key up
+
+# Graph: P(X) bars, traced
+key shift
+key 3
+assert_statistics tab graph
+assert_statistics graph hist
+assert_statistics items 4
+assert_statistics trace E(X)_=_1.7__·__σ_=_0.9
+key right
+assert_statistics trace X_=_0___·___P_=_0.1___·___P(X_≤_0)_=_0.1
+key right
+key right
+assert_statistics trace X_=_2___·___P_=_0.4___·___P(X_≤_2)_=_0.8
+wait 5
+screenshot out/statistics_sim6_rv_graph.ppm
+
+# A wrong table: P(X) adds up to 1.1
+key shift
+key 1
+assert_statistics tab data
+assert_statistics focus 7 7
+key left
+key left
+assert_statistics focus 5 5
+key up
+assert_statistics focus 5 4
+key 0
+key dot
+key 3
+key exe
+assert_statistics cell 5 4 0.3
+key shift
+key 2
+assert_statistics summary bad-prob
+assert_statistics stats-note P(X)_adds_up_to_1.1,_not_1.
+wait 5
+screenshot out/statistics_sim6_rv_bad.ppm
+key shift
+key 1
+key up
+assert_statistics focus 5 4
+key 0
+key dot
+key 2
+key exe
+assert_statistics cell 5 4 0.2
+key shift
+key 2
+assert_statistics summary ok
+
+# Bootstrap interval for the mean of L2 (B 1000, seed 1, 95 %)
+key shift
+key 4
+assert_statistics tab tests
+assert_statistics test t1
+key exe
+assert_statistics overlay test-list
+key up
+key up
+key up
+assert_statistics test-pick boot
+wait 5
+screenshot out/statistics_sim6_test_list.ppm
+key exe
+assert_statistics test boot
+assert_statistics test-fields 6
+assert_statistics test-field list1
+key right
+key down
+assert_statistics test-field freq1
+key down
+assert_statistics test-field statistic
+key down
+assert_statistics test-field resamples
+key down
+assert_statistics test-field seed
+key down
+assert_statistics test-field alpha
+wait 5
+screenshot out/statistics_sim6_boot_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics result estimate 170.47
+assert_statistics result lo 166.8295
+assert_statistics result hi 174.050375
+assert_statistics result se 1.7905108366486233
+assert_statistics result bias -0.012769999999989068
+assert_statistics result n1 20.0
+assert_statistics result b 1000.0
+assert_statistics result seed 1.0
+wait 5
+screenshot out/statistics_sim6_boot_mean.ppm
+key down
+key down
+key down
+key down
+key down
+assert_statistics results-top 4
+wait 5
+screenshot out/statistics_sim6_boot_more.ppm
+key up
+key up
+key up
+key up
+assert_statistics results-top 0
+assert_statistics tabs-focused 0
+key tools
+assert_statistics overlay test-inputs
+key down
+key down
+assert_statistics test-field statistic
+key right
+key exe
+assert_statistics result estimate 171.10000000000002
+assert_statistics result lo 166.55
+assert_statistics result hi 173.0
+assert_statistics result se 1.768761457798811
+assert_statistics result bias -0.3543500000000108
+assert_statistics result n1 20.0
+assert_statistics result b 1000.0
+assert_statistics result seed 1.0
+wait 5
+screenshot out/statistics_sim6_boot_median.ppm
+key tools
+key down
+key down
+key right
+key down
+assert_statistics test-field resamples
+key 5
+key exe
+key exe
+assert_statistics test-error bad-b
+wait 5
+screenshot out/statistics_sim6_boot_error.ppm
+key tools
+key down
+key down
+key down
+assert_statistics test-field resamples
+key 2
+key 0
+key 0
+key 0
+key exe
+key exe
+assert_statistics test-error none
+assert_statistics result estimate 8.709528961823485
+assert_statistics result lo 5.309544702205211
+assert_statistics result hi 11.47947301356788
+assert_statistics result se 1.6063157328912923
+assert_statistics result bias -0.39262045316579197
+assert_statistics result n1 20.0
+assert_statistics result b 2000.0
+assert_statistics result seed 1.0
+
+# Permutation test: L6 against L7 (B 1000, seed 1), two-sided then greater
+key exe
+assert_statistics overlay test-list
+assert_statistics test-pick boot
+key down
+assert_statistics test-pick perm
+key exe
+assert_statistics test perm
+assert_statistics test-fields 6
+assert_statistics test-field list1
+key right
+key right
+key right
+key right
+key down
+assert_statistics test-field list2
+key right
+key right
+key right
+key right
+key right
+key down
+assert_statistics test-field resamples
+key 1
+key 0
+key 0
+key 0
+key exe
+key down
+assert_statistics test-field seed
+key down
+assert_statistics test-field tail
+wait 5
+screenshot out/statistics_sim6_perm_inputs.ppm
+key exe
+assert_statistics test-error none
+assert_statistics result diff 4.4761904761904745
+assert_statistics result p 0.023976023976023976
+assert_statistics result hits 23.0
+assert_statistics result b 1000.0
+assert_statistics result n1 7.0
+assert_statistics result n2 6.0
+assert_statistics result mean1 26.142857142857142
+assert_statistics result mean2 21.666666666666668
+wait 5
+screenshot out/statistics_sim6_perm_two.ppm
+key right
+assert_statistics tail less
+key right
+assert_statistics tail greater
+assert_statistics result diff 4.4761904761904745
+assert_statistics result p 0.015984015984015984
+assert_statistics result hits 15.0
+assert_statistics result b 1000.0
+assert_statistics result n1 7.0
+assert_statistics result n2 6.0
+assert_statistics result mean1 26.142857142857142
+assert_statistics result mean2 21.666666666666668
+wait 5
+screenshot out/statistics_sim6_perm_greater.ppm
+key left
+key left
+assert_statistics tail two
+
+# Spanish
+set_locale es-ES
+key down
+assert_statistics results-top 1
+key up
+assert_statistics results-top 0
+wait 5
+screenshot out/statistics_sim6_perm_es.ppm
+key shift
+key 2
+wait 5
+screenshot out/statistics_sim6_rv_stats_es.ppm
+key shift
+key 1
+assert_statistics tab data
+assert_statistics focus 5 5
+key up
+key up
+key up
+key up
+key up
+assert_statistics header 1
+key exe
+key down
+key down
+key exe
+assert_statistics overlay random
+wait 5
+screenshot out/statistics_sim6_random_es.ppm
+key back
+assert_statistics overlay list-menu
+wait 5
+screenshot out/statistics_sim6_list_menu_es.ppm
+key back
+assert_statistics overlay none
+set_locale en-US
+key down

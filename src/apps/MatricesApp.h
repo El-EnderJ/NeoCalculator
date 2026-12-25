@@ -16,22 +16,27 @@
 /**
  * MatricesApp.h — Linear algebra matrix application for NumOS.
  *
- * LVGL-native app with two views:
- *   View 0 — Manager: List of matrices (MatA, MatB, MatC) + operations
- *   View 1 — Editor:  lv_table matrix editor with +/- row/col
+ * MATRICES-APP-REBUILD-01. Four views, one screen:
+ *   Home   — matrices A, B, C (name, size, typeset preview) + six operations
+ *   Pick   — guided operand choice: "First matrix?" then "Second matrix?"
+ *   Editor — typeset grid with a highlighted cell; type, EXE moves on;
+ *            TOOLS opens the rows/columns picker (1..5)
+ *   Result — typeset title ("A × B =") and result; STO stores it in A/B/C
  *
- * Supports: Add, Subtract, Multiply, Determinant, Inverse.
- * Max 5×5 matrices. Error handling for singular/dimension mismatches.
- *
- * Part of: NumOS — Linear Algebra Suite
+ * Prose uses the shared Montserrat UI fonts; every mathematical object goes
+ * through MathCanvas (STIX). Matrix values are static (MatrixEngine::Matrix,
+ * 5×5 doubles each); LVGL objects are created per view, never per key.
+ * BACK always goes exactly one step back (navigateBack()).
  */
 
 #pragma once
 
 #include <lvgl.h>
+#include <string>
 #include "../ui/StatusBar.h"
+#include "../ui/MathRenderer.h"
 #include "../input/KeyCodes.h"
-#include "../input/KeyboardManager.h"
+#include "../math/MathAST.h"
 #include "MatrixEngine.h"
 
 class MatricesApp {
@@ -42,119 +47,118 @@ public:
     void begin();
     void end();
     void load();
+    void update();
     void handleKey(const KeyEvent& ev);
+    /** One step back. False only at Home, where the caller leaves the app. */
+    bool navigateBack();
 
     bool isActive() const { return _screen != nullptr; }
 
+    /** Read-only emulator assertions, e.g. "view editor", "cell A 0 1 2.5",
+     *  "dims A 3 3", "result 0 0 0.6", "scalar 5", "error singular". */
+    bool debugCheck(const std::string& query, std::string& detail) const;
+
 private:
-    // ── Constants ────────────────────────────────────────────────────────
-    static constexpr int SCREEN_W  = 320;
-    static constexpr int SCREEN_H  = 240;
-    static constexpr int NUM_MATS  = 3;   // MatA, MatB, MatC
-    static constexpr int MAX_DIM   = MatrixEngine::MAX_DIM;
+    static constexpr int NUM_MATS = 3;
+    static constexpr int MAX_DIM  = MatrixEngine::MAX_DIM;
+    static constexpr int NUM_OPS  = 6;
+    static constexpr int BUF_LEN  = 13;   // typed text, fits std::string SSO
+
+    enum class View : uint8_t { Home, Pick, Editor, Result };
+    enum class Op : uint8_t { Add, Sub, Mul, Det, Inv, Trn };
+    enum class ResultKind : uint8_t { None, Matrix, Scalar, Error };
+    enum class Problem : uint8_t {
+        None, Empty, SizeMismatch, InnerMismatch, NotSquare, Singular, NotFinite
+    };
+
+    // ── LVGL objects (owned by _screen) ──────────────────────────────────
+    lv_obj_t*     _screen = nullptr;
+    ui::StatusBar _statusBar;
+    lv_obj_t*     _title  = nullptr;   // prose title or prompt
+    lv_obj_t*     _body   = nullptr;   // per-view content, rebuilt per view
+    lv_obj_t*     _footer = nullptr;   // one line of key hints
+    lv_obj_t*     _panel  = nullptr;   // size picker / store chooser
+    lv_obj_t*     _cards[NUM_MATS] = {};
+    lv_obj_t*     _ops[NUM_OPS] = {};
+    lv_obj_t*     _panelItems[NUM_MATS] = {};
+    lv_obj_t*     _panelValues[2] = {};
+
+    vpam::MathCanvas _preview[NUM_MATS];   // Home/Pick card previews
+    vpam::MathCanvas _formula;             // Pick formula / Result title
+    vpam::MathCanvas _grid;                // Editor grid / Result value
+    vpam::NodePtr    _previewNode[NUM_MATS];
+    vpam::NodePtr    _formulaNode;
+    vpam::NodePtr    _gridNode;
+    vpam::NodeMatrix* _gridMatrix = nullptr;   // borrowed from _gridNode
+    vpam::NodeNumber* _typingNumber = nullptr; // borrowed from the active cell
+
+    // ── Data (persists across app sessions) ──────────────────────────────
+    MatrixEngine::Matrix _m[NUM_MATS];
+    bool _set[NUM_MATS] = {};
+
+    // ── Navigation state ─────────────────────────────────────────────────
+    View _view = View::Home;
+    int  _homeFocus = 0;              // 0..2 cards, 3..8 operations
+    Op   _op = Op::Add;
+    int  _step = 0;                   // Pick: 0 = first, 1 = second operand
+    int  _operand[2] = {0, 1};
+    int  _pickFocus = 0;
+
+    // Editor
+    int  _edit = 0, _row = 0, _col = 0;
+    bool _typing = false, _negative = false;
+    char _buf[BUF_LEN + 1] = {};
+    int  _len = 0;
+    bool _sizeOpen = false;
+    int  _sizeField = 0, _sizeRows = 2, _sizeCols = 2, _sizeOrigRows = 2, _sizeOrigCols = 2;
+
+    // Result
+    ResultKind _kind = ResultKind::None;
+    Problem _problem = Problem::None;
+    MatrixEngine::Result _result;
+    char _message[160] = {};
+    bool _storeOpen = false;
+    int  _storeFocus = 2;
+    char _notice[48] = {};
+    char _titleText[48] = {};
 
     // ── Views ────────────────────────────────────────────────────────────
-    enum class View : uint8_t {
-        MANAGER = 0,    // Matrix list + operations
-        EDITOR  = 1,    // Matrix table editor
-        RESULT  = 2     // Operation result display
-    };
-
-    // ── Operations ───────────────────────────────────────────────────────
-    enum class Op : uint8_t {
-        NONE = 0,
-        ADD, SUB, MUL, DET, INV
-    };
-
-    // ── LVGL objects ─────────────────────────────────────────────────────
-    lv_obj_t*       _screen;
-    ui::StatusBar   _statusBar;
-
-    // Manager view
-    lv_obj_t*       _managerPanel;
-    lv_obj_t*       _matBtns[NUM_MATS];     // Matrix selection buttons
-    lv_obj_t*       _matLabels[NUM_MATS];    // Button labels
-    lv_obj_t*       _matDimLabels[NUM_MATS]; // Dimension labels (e.g. "2×3")
-    lv_obj_t*       _opBtns[5];              // Operation buttons
-    lv_obj_t*       _opLabels[5];            // Operation labels
-    lv_obj_t*       _managerHint;
-
-    // Editor view
-    lv_obj_t*       _editorPanel;
-    lv_obj_t*       _editorTitle;
-    lv_obj_t*       _editorTable;
-    lv_obj_t*       _editorHint;
-    lv_obj_t*       _dimLabel;               // "3×3" dimension indicator
-
-    // Result view
-    lv_obj_t*       _resultPanel;
-    lv_obj_t*       _resultTitle;
-    lv_obj_t*       _resultTable;
-    lv_obj_t*       _resultScalarLabel;
-
-    // Error message overlay
-    lv_obj_t*       _errorLabel;
-
-    // ── State ────────────────────────────────────────────────────────────
-    View            _view;
-    int             _selectedMat;    // 0=A, 1=B, 2=C in manager
-    int             _selectedItem;   // Current selected item (mat or op)
-    int             _editingMat;     // Which matrix we're editing (0-2)
-
-    // Editor state
-    int             _editRow;
-    int             _editCol;
-    bool            _editing;
-    char            _editBuf[16];
-    int             _editLen;
-
-    // Operation state
-    Op              _pendingOp;
-    int             _opFirstMat;     // First operand matrix index
-    bool            _pickingSecond;  // Waiting for second operand
-
-    // Matrix storage
-    MatrixEngine::Matrix _matrices[NUM_MATS];
-
-    // Result storage
-    MatrixEngine::Result _lastResult;
-
-    // ── Builders ─────────────────────────────────────────────────────────
-    void createManagerView();
-    void createEditorView();
-    void createResultView();
-
-    // ── View switching ───────────────────────────────────────────────────
-    void showManager();
-    void showEditor(int matIdx);
+    void clearView();
+    void showHome();
+    void showPick();
+    void showEditor(int index);
     void showResult();
+    void buildCards(int focus);
+    void styleCards(int focus);
+    void styleOps();
+    void setFooter(const char* text);
 
-    // ── Manager helpers ──────────────────────────────────────────────────
-    void updateManagerStyles();
-    void updateDimLabels();
+    // ── Editor ───────────────────────────────────────────────────────────
+    void rebuildGrid();
+    void focusCell();
+    void startTyping(bool keepValue);
+    void refreshTypingCell();
+    void commitTyping();
+    void cancelTyping();
+    void moveCell(int dr, int dc);
+    void advanceCell();
+    void openSize();
+    void closeSize(bool apply);
+    void refreshSize();
+    void refreshEditorTitle();
 
-    // ── Editor helpers ───────────────────────────────────────────────────
-    void refreshEditor();
-    void highlightEditorCell();
-    void startCellEdit();
-    void finishCellEdit();
-    void cancelCellEdit();
-    void addRow();
-    void removeRow();
-    void addCol();
-    void removeCol();
+    // ── Operations / result ──────────────────────────────────────────────
+    bool binary(Op op) const { return op == Op::Add || op == Op::Sub || op == Op::Mul; }
+    void runOperation();
+    void buildFormula(bool result);
+    void openStore();
+    void closeStore();
+    void store();
+    void refreshResultFooter();
 
-    // ── Operations ───────────────────────────────────────────────────────
-    void executeOp(Op op, int matA, int matB = -1);
-    void showError(const char* msg);
-    void hideError();
-
-    // ── Result helpers ───────────────────────────────────────────────────
-    void displayMatrixResult();
-    void displayScalarResult(double val);
-
-    // ── Key handlers per view ────────────────────────────────────────────
-    void handleKeyManager(const KeyEvent& ev);
-    void handleKeyEditor(const KeyEvent& ev);
-    void handleKeyResult(const KeyEvent& ev);
+    // ── Keys per view ────────────────────────────────────────────────────
+    void keyHome(const KeyEvent& ev);
+    void keyPick(const KeyEvent& ev);
+    void keyEditor(const KeyEvent& ev);
+    void keyResult(const KeyEvent& ev);
 };

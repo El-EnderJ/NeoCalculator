@@ -1,0 +1,539 @@
+# statistics_tests4a_flow.numos — STATISTICS-REVAMP-01 phase 4A: the Tests tab.
+# Every value below is from scipy.stats (ttest_1samp / ttest_ind / ttest_rel and
+# their confidence_interval; z, proportion, chi-square and F by their textbook
+# formulas on scipy's distributions).
+#   L1 = 5.1 4.9 5.6 5.8 6.0 5.2 4.7 5.5
+#   L2 = 4.2 5.0 4.8 4.4 5.1 4.6 4.9 4.0 4.5 4.3
+#   L3 = 5.1 4.8 5.6 5.9 4.5 5.2 5.4 5.0 (paired with L1)
+
+log "statistics_tests4a_flow: waiting for launcher"
+wait 200
+open_app Statistics
+wait 60
+assert_app Statistics
+key 5
+key dot
+key 1
+key exe
+key 4
+key dot
+key 9
+key exe
+key 5
+key dot
+key 6
+key exe
+key 5
+key dot
+key 8
+key exe
+key 6
+key exe
+key 5
+key dot
+key 2
+key exe
+key 4
+key dot
+key 7
+key exe
+key 5
+key dot
+key 5
+key exe
+key right
+key 4
+key dot
+key 2
+key exe
+key 5
+key exe
+key 4
+key dot
+key 8
+key exe
+key 4
+key dot
+key 4
+key exe
+key 5
+key dot
+key 1
+key exe
+key 4
+key dot
+key 6
+key exe
+key 4
+key dot
+key 9
+key exe
+key 4
+key exe
+key 4
+key dot
+key 5
+key exe
+key 4
+key dot
+key 3
+key exe
+key right
+assert_statistics focus 3 1
+key 5
+key dot
+key 1
+key exe
+key 4
+key dot
+key 8
+key exe
+key 5
+key dot
+key 6
+key exe
+key 5
+key dot
+key 9
+key exe
+key 4
+key dot
+key 5
+key exe
+key 5
+key dot
+key 2
+key exe
+key 5
+key dot
+key 4
+key exe
+key 5
+key exe
+assert_statistics rows 1 8
+assert_statistics rows 2 10
+assert_statistics rows 3 8
+
+# 1-sample t from L1, H0: mu = 5
+key shift
+key 4
+wait 20
+assert_statistics tab tests
+assert_statistics test t1
+assert_statistics test-error none
+key tools
+assert_statistics overlay test-inputs
+assert_statistics test-fields 6
+assert_statistics test-field source
+key down
+key down
+key down
+assert_statistics test-field mu0
+key 5
+key exe
+wait 5
+screenshot out/statistics_tests4a_t1_inputs.ppm
+key exe
+assert_statistics overlay none
+assert_statistics result stat 2.19795038967966
+assert_statistics result df 7
+assert_statistics result p 0.063924122938865
+assert_statistics result lo 4.97345897707996
+assert_statistics result hi 5.72654102292004
+assert_statistics result n1 8
+assert_statistics result mean1 5.35
+assert_statistics test-note At_α_=_0.05:_H₀_is_not_rejected.
+wait 5
+screenshot out/statistics_tests4a_t1.ppm
+key down
+key down
+key down
+key down
+wait 5
+screenshot out/statistics_tests4a_t1_interval.ppm
+key up
+key up
+key up
+key up
+assert_statistics results-top 0
+
+# The alternative with LEFT / RIGHT: one-sided bounds
+key right
+assert_statistics tail less
+assert_statistics result p 0.968037938530568
+assert_statistics result hi 5.65169130062947
+assert_statistics no-result lo
+key right
+assert_statistics tail greater
+assert_statistics result p 0.0319620614694325
+assert_statistics result lo 5.04830869937053
+assert_statistics no-result hi
+assert_statistics test-note At_α_=_0.05:_reject_H₀.
+wait 5
+screenshot out/statistics_tests4a_t1_greater.ppm
+key right
+assert_statistics tail two
+
+# alpha 0.1: a 90 % interval; AC puts 0.05 back
+key tools
+key down
+key down
+key down
+key down
+key down
+assert_statistics test-field alpha
+key dot
+key 1
+key exe
+key exe
+assert_statistics result lo 5.04830869937053
+assert_statistics result hi 5.65169130062947
+key tools
+key down
+key down
+key down
+key down
+key down
+key ac
+key exe
+assert_statistics result lo 4.97345897707996
+
+# 1-sample z, sigma 0.5
+key exe
+assert_statistics overlay test-list
+assert_statistics test-pick t1
+key up
+assert_statistics test-pick z1
+wait 5
+screenshot out/statistics_tests4a_list.ppm
+key exe
+assert_statistics overlay test-inputs
+assert_statistics test z1
+assert_statistics test-fields 7
+key down
+key down
+key down
+assert_statistics test-field sigma1
+key dot
+key 5
+key exe
+key exe
+assert_statistics result stat 1.97989898732233
+assert_statistics result p 0.0477148802373514
+assert_statistics result lo 5.00352404391258
+assert_statistics result hi 5.69647595608742
+assert_statistics no-result df
+wait 5
+screenshot out/statistics_tests4a_z1.ppm
+
+# 2-sample t, Welch then pooled
+key exe
+key down
+key down
+key down
+assert_statistics test-pick t2
+key exe
+assert_statistics test-fields 8
+wait 5
+screenshot out/statistics_tests4a_t2_inputs.ppm
+key exe
+assert_statistics result stat 3.91686201258475
+assert_statistics result p 0.00167563016262531
+assert_statistics result df 13.3975749679667
+assert_statistics result lo 0.346579478371156
+assert_statistics result hi 1.19342052162884
+assert_statistics result n2 10
+assert_statistics no-result sp
+wait 5
+screenshot out/statistics_tests4a_t2.ppm
+key tools
+key down
+key down
+key down
+key down
+key down
+assert_statistics test-field pooled
+key right
+key exe
+assert_statistics result stat 4.01458435329631
+assert_statistics result df 16
+assert_statistics result p 0.00100086621107585
+assert_statistics result sp 0.404351332383114
+assert_statistics result lo 0.363400726762637
+assert_statistics result hi 1.17659927323736
+
+# 2-sample z, sigma 0.5 and 0.4
+key exe
+key up
+assert_statistics test-pick z2
+key exe
+assert_statistics test-fields 9
+key down
+key down
+key down
+key down
+key down
+key down
+assert_statistics test-field sigma2
+key dot
+key 4
+key exe
+key exe
+assert_statistics result stat 3.54233653795742
+assert_statistics result p 0.000396599140015438
+
+# Paired t: L1 against L3, H0: mu_d = 0 (AC: the default)
+key exe
+key down
+key down
+assert_statistics test-pick paired
+key exe
+assert_statistics test-fields 5
+assert_statistics test-field list1
+key down
+key right
+assert_statistics test-field list2
+key down
+assert_statistics test-field mu0
+key ac
+wait 5
+screenshot out/statistics_tests4a_paired_inputs.ppm
+key exe
+assert_statistics result stat 0.726884361773453
+assert_statistics result p 0.490884631499256
+assert_statistics result lo -0.366128019931989
+assert_statistics result hi 0.691128019931988
+assert_statistics result est 0.1625
+assert_statistics result n1 8
+wait 5
+screenshot out/statistics_tests4a_paired.ppm
+
+# 1-proportion z: 38 of 60, p0 = 0.5
+key exe
+key down
+assert_statistics test-pick prop1
+key exe
+assert_statistics test-fields 5
+key 3
+key 8
+key exe
+key down
+key 6
+key 0
+key exe
+key exe
+assert_statistics result stat 2.06559111797729
+assert_statistics result p 0.0388671038124172
+assert_statistics result lo 0.511399464377196
+assert_statistics result hi 0.755267202289471
+wait 5
+screenshot out/statistics_tests4a_prop1.ppm
+key tools
+key down
+key down
+assert_statistics test-field p0
+key 1
+key dot
+key 5
+key exe
+key exe
+assert_statistics test-error bad-p0
+assert_statistics test-note p₀_must_be_between_0_and_1.
+key tools
+key down
+key down
+key ac
+key exe
+assert_statistics test-error none
+key tools
+key 6
+key 1
+key exe
+key exe
+assert_statistics test-error bad-counts
+wait 5
+screenshot out/statistics_tests4a_error.ppm
+key tools
+key 3
+key 8
+key exe
+key exe
+assert_statistics test-error none
+
+# 2-proportion z: 45 of 80 against 30 of 75
+key exe
+key down
+assert_statistics test-pick prop2
+key exe
+assert_statistics test-fields 6
+key 4
+key 5
+key exe
+key down
+key 8
+key 0
+key exe
+key down
+key 3
+key 0
+key exe
+key down
+key 7
+key 5
+key exe
+key exe
+assert_statistics result stat 2.02310868467317
+assert_statistics result p 0.0430619433595326
+assert_statistics result pooled 0.483870967741935
+
+# chi-square variance: L1, H0: sigma = 0.3
+key exe
+key down
+assert_statistics test-pick var1
+key exe
+assert_statistics test-fields 6
+key down
+key down
+key down
+assert_statistics test-field sigma0
+key dot
+key 3
+key exe
+key exe
+assert_statistics result stat 15.7777777777778
+assert_statistics result df 7
+assert_statistics result p 0.0544519960839324
+assert_statistics result lo 0.0886792546025206
+assert_statistics result hi 0.840301732368902
+wait 5
+screenshot out/statistics_tests4a_var1.ppm
+
+# F: L1 against L2 (sample 2 is still L3 from the paired test)
+key exe
+key down
+assert_statistics test-pick var2
+key exe
+assert_statistics test-fields 7
+key down
+key down
+key down
+assert_statistics test-field list2
+key left
+key exe
+assert_statistics result stat 1.52651696129957
+assert_statistics result df 7
+assert_statistics result df2 9
+assert_statistics result p 0.542998488743346
+assert_statistics result lo 0.363712175095229
+assert_statistics result hi 7.36272268770678
+wait 5
+screenshot out/statistics_tests4a_var2.ppm
+
+# 1-sample t from typed numbers: mean 5.35, s 0.45, n 8, H0: mu = 5
+key exe
+# past the count, ANOVA, non-parametric, power and resampling entries (phases 4B-6) and round to the top
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+assert_statistics test-pick t1
+key exe
+key right
+assert_statistics test-fields 7
+key down
+assert_statistics test-field mean1
+key 5
+key dot
+key 3
+key 5
+key exe
+key down
+key dot
+key 4
+key 5
+key exe
+key down
+key 8
+key exe
+key down
+assert_statistics test-field mu0
+key 5
+key exe
+wait 5
+screenshot out/statistics_tests4a_summary_inputs.ppm
+key exe
+assert_statistics result stat 2.19988776369148
+assert_statistics result p 0.0637415746246641
+key tools
+key down
+key down
+assert_statistics test-field sd1
+key 0
+key exe
+key exe
+assert_statistics test-error no-spread
+key tools
+key down
+assert_statistics test-field mean1
+key ac
+key exe
+assert_statistics test-error need-numbers
+assert_statistics test-note Some_numbers_are_missing:_TOOLS.
+key tools
+key right
+key exe
+assert_statistics result stat 2.19795038967966
+
+# An empty list: too few values
+key tools
+key down
+key right
+key right
+key right
+assert_statistics test-field list1
+key exe
+assert_statistics test-error few
+assert_statistics test-note L4_has_too_few_values_for_this_test.
+key tools
+key down
+key left
+key left
+key left
+key exe
+assert_statistics test-error none
+
+# Spanish
+key mode
+wait 60
+set_locale es-ES
+open_app Statistics
+wait 60
+key shift
+key 4
+wait 20
+assert_statistics lang es
+assert_statistics test t1
+assert_statistics test-note Con_α_=_0.05:_no_se_rechaza_H₀.
+wait 5
+screenshot out/statistics_tests4a_t1_es.ppm
+key exe
+wait 5
+screenshot out/statistics_tests4a_list_es.ppm
+key exe
+wait 5
+screenshot out/statistics_tests4a_inputs_es.ppm
+log "statistics_tests4a_flow: done"

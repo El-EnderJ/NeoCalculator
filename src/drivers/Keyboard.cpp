@@ -139,7 +139,7 @@ void Keyboard::update() {
     const uint16_t pressedColumns = sampleColumns();
     driveAllRowsInactive();
     _productionScanner.ingestRow(
-        _currentRow, pressedColumns, millis());
+        _currentRow, pressedColumns, millis(), !_busyScan);
 
     ++_currentRow;
     if (_currentRow == ROWS) {
@@ -152,6 +152,18 @@ void Keyboard::update() {
         _nextSelectUs = nowUs;
     }
     _scanPhase = ScanPhase::WaitingToSelect;
+}
+
+void Keyboard::scanWhileBusy() {
+    if (!_initialized || !_enabled) return;
+    _busyScan = true;
+    // A row is never left selected for the length of the calculation.
+    for (int row = 0; row < ROWS; ++row) {
+        if (!rowSelected()) update();
+        if (!rowSelected()) break;                       // the next scan is not due yet
+        while (rowSelected()) update();
+    }
+    _busyScan = false;
 }
 
 bool Keyboard::pollEvent(KeyEvent& event) {

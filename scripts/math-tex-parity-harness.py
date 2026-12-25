@@ -59,7 +59,7 @@ struct ParityNodeScope { ParityNodeScope(){parityScopeEnter();} ~ParityNodeScope
    anchor='largeOperatorUtf8(g.glyph, glyph);';inject(anchor,'largeOperatorUtf8(g.glyph & ~uint32_t(1), glyph); // Private negative control: paints base after display layout.')
   (out/'MathRenderer-probe.cpp').write_text(text,encoding='utf-8')
   styleCount=8 if 'CRAMPED' in (source/'src/math/MathTypography.h').read_text(encoding='utf-8') else 4
-  flags=['-std=c++17','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-DPARITY_STYLE_COUNT='+str(styleCount),'-I'+str(out),'-I'+str(source/'src/ui'),'-I'+str(source/'src/math'),'-I'+str(source/'src'),'-I'+str(source),'-I'+str(repo/'src/ui'),'-I'+str(repo/'src'),'-I'+str(repo/'.pio/libdeps/emulator_pc/lvgl')]
+  flags=['-std=c++17','-ffp-contract=off','-O1','-ffunction-sections','-fdata-sections','-DNATIVE_SIM','-DSDL_MAIN_HANDLED','-DLV_CONF_INCLUDE_SIMPLE','-DLV_USE_STDLIB_MALLOC=LV_STDLIB_CLIB','-DPARITY_STYLE_COUNT='+str(styleCount),'-I'+str(out),'-I'+str(source/'src/ui'),'-I'+str(source/'src/math'),'-I'+str(source/'src'),'-I'+str(source),'-I'+str(repo/'src/ui'),'-I'+str(repo/'src'),'-I'+str(repo/'.pio/libdeps/emulator_pc/lvgl')]
   flags+=['-I'+str(repo/'src/math')]
   if 'bool upright()' in (source/'src/math/MathAST.h').read_text(encoding='utf-8'):flags+=['-DPARITY_UPRIGHT']
   astSource=source/'src/math/MathAST.cpp'

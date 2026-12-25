@@ -50,7 +50,7 @@ for name in [stem,'ui-allocation-probe','MathAST-node-probe']:
  result=subprocess.run(command,cwd=baseline,capture_output=True)
  (out/(name+'-compile.log')).write_bytes(result.stdout+result.stderr)
  assert result.returncode==0,result.stderr.decode(errors='replace')[-1500:]
-objects=[p for p in (build/'src').rglob('*.o') if p.name not in ('EquationsApp.o','MathAST.o')]
+objects=[p for p in (build/'src').rglob('*.o') if p.name not in ('EquationsApp.o','MathAST.o','NativeAllocation.o')]
 objects += [scratch/(stem+'.o'),scratch/'ui-allocation-probe.o',scratch/'MathAST-node-probe.o']
 libs=list(build.rglob('*.a'))
 rsp='\n'.join('"'+str(p).replace('\\','/')+'"' for p in objects)+'\n-Wl,--start-group\n'+'\n'.join('"'+str(p).replace('\\','/')+'"' for p in libs)+'\n-Wl,--end-group\n-LC:/SDL2/x86_64-w64-mingw32/lib\n-lmingw32\n-lSDL2main\n-lSDL2\n'

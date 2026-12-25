@@ -1,0 +1,69 @@
+# regression_model_switch — LEFT/RIGHT switch Linear <-> Quadratic on the Model
+# tab, and the Graph tab follows, through the physical keypad path (SHIFT is
+# the modifier and never reaches the app). On the Graph tab LEFT/RIGHT trace
+# points and EXE opens the models list. Data: (1,1) (2,4) (3,9) (4,16), i.e.
+# y = x^2, typed as x EXE y EXE per point.
+# Run: program --headless --deterministic --quiet --frames 1200 --script <this>
+wait 200
+open_app Regression
+wait 60
+assert_app Regression
+key 1
+key exe
+key 1
+key exe
+key 2
+key exe
+key 4
+key exe
+key 3
+key exe
+key 9
+key exe
+key 4
+key exe
+key 1
+key 6
+key exe
+assert_regression points 4
+# SHIFT+1..4 open Data, Model, Graph, Stats. SHIFT+2: Model; the default is Linear.
+key shift
+key 2
+wait 30
+assert_regression tab model
+assert_regression_model linear
+screenshot out/regression_model_linear.ppm
+key right
+wait 30
+assert_regression_model quadratic
+screenshot out/regression_model_quadratic.ppm
+key left
+assert_regression_model linear
+key right
+assert_regression_model quadratic
+# SHIFT+3: Graph tab, drawn with the model chosen on the Model tab.
+key shift
+key 3
+wait 30
+assert_regression tab graph
+assert_regression_model quadratic
+screenshot out/regression_model_graph_quadratic.ppm
+# EXE opens the models list; BACK closes it and keeps the model.
+key exe
+assert_regression overlay models
+key back
+assert_regression overlay none
+assert_regression_model quadratic
+# Back to the Model tab (SHIFT+2), switch, and the Graph (SHIFT+3) follows.
+key shift
+key 2
+wait 30
+key left
+assert_regression_model linear
+key shift
+key 3
+wait 30
+assert_regression tab graph
+assert_regression_model linear
+screenshot out/regression_model_graph_linear.ppm
+log "regression_model_switch: done"

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "GiacTimeLimit.h"
 
-#include <cstdlib>
 #include <exception>
-#include <new>
 
 #if defined(ARDUINO)
 #include <esp_timer.h>
@@ -68,17 +66,3 @@ void GiacTimeLimit::look() {
 }
 
 }  // namespace numos
-
-// The calculator has its own operator new, in PSRAM (GiacAlloc.cpp).
-#if !defined(ARDUINO)
-void* operator new(std::size_t size) {
-    numos::GiacTimeLimit::check();
-    if (void* p = std::malloc(size ? size : 1)) return p;
-    throw std::bad_alloc();
-}
-void* operator new[](std::size_t size) { return ::operator new(size); }
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete[](void* p) noexcept { std::free(p); }
-void operator delete(void* p, std::size_t) noexcept { std::free(p); }
-void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
-#endif

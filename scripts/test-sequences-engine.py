@@ -16,7 +16,7 @@ ap.add_argument('--out', type=Path, default=ROOT / 'out' / 'sequences-revamp' / 
 a = ap.parse_args()
 a.out = a.out.resolve()
 
-programs = [build('sequences_checks', a.build, a.out), build('sequences_limit_checks', a.build, a.out), build('sequences_model_checks', a.build, a.out, [ROOT / 'src/apps/SequencesModel.cpp'])]
+programs = [build('sequences_checks', a.build, a.out), build('sequences_limit_checks', a.build, a.out, [ROOT / 'src/hal/NativeAllocation.cpp']), build('sequences_model_checks', a.build, a.out, [ROOT / 'src/apps/SequencesModel.cpp'])]
 commands = [[str(p)] for p in programs] + [[sys.executable, str(ROOT / 'scripts/validate-sequences.py'), '--build', a.build, '--out', str(a.out / 'validation')]]
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     results = list(pool.map(lambda c: subprocess.run(c, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600), commands))

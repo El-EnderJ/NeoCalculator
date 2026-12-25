@@ -917,6 +917,11 @@ static MathEngineResult runTextual(giac::context* ctx, const char* expression,
             }
         }
 
+        // WHY: gcd and lcm ignore an operand that is an error, so gcd(irem(7,0),5)
+        // came back as 5. _irem reports a divisor of 0 here as well.
+        if (!giac::is_undef(out) && capture.text().find("irem: division by 0") != std::string::npos)
+            out = giac::gensizeerr("Division by 0");
+
         if (giac::is_undef(out)) {
             r.diagnostic = capture.text();
             std::string printed = out.print(ctx);

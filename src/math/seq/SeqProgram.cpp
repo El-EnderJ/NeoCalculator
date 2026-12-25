@@ -370,7 +370,7 @@ struct Compiler {
             case NodeType::Call: {
                 const auto* c = static_cast<const vpam::NodeCall*>(n);
                 if (!inputCall(c->name().c_str(), static_cast<unsigned>(c->childCount()))) return fail(Error::Unsupported);
-                // WHY: this Giac divides by zero, and stops the processor, in irem(a, 0).
+                // WHY: with numbers that are not whole, Giac's irem gives a wrong one.
                 if (c->name() == "irem") return fail(Error::Unsupported);
                 if (c->name() == "diff") {
                     const char x = variableName(only(c->child(1)));

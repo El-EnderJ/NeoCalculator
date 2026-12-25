@@ -257,6 +257,7 @@ jobs:
         run: |
           python -m pip install mpmath
           python scripts/test-sequences-engine.py --build .pio/build/emulator_pc --out out/sequences-revamp/host
+          python scripts/test-integer-remainder.py --build .pio/build/emulator_pc --out out/integer-remainder
 
       - name: Sequences UI flows (assert-only)
         run: python scripts/test-sequences-revamp.py --bin .pio/build/emulator_pc/program --out out/sequences-revamp/ci

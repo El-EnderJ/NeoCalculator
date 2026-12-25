@@ -36,7 +36,7 @@ Previews use the same AST structure with display-only parameter letters. Inserti
 | 162:0 | Round to integer / Redondeo al entero | Call(Round) | CED | Toolbox | x | 2.3 | 2 | Enter the argument. |
 | 163:0 | Greatest common divisor / Máximo común divisor | Call(Gcd) | CED | Toolbox | ab | 12, 8 | 4 | First integer, then second integer. |
 | 164:0 | Least common multiple / Mínimo común múltiplo | Call(Lcm) | CED | Toolbox | ab | 6, 4 | 12 | First integer, then second integer. |
-| 165:0 | Integer remainder / Resto entero | Call(Remainder) | CED | Toolbox | ab | 17, 5 | 2 | Dividend, then nonzero divisor. Signed integer remainder. |
+| 165:0 | Integer remainder / Resto entero | Call(Remainder) | CED | Toolbox | ab | 17, 5 | 2 | Dividend a, divisor b (not 0). The remainder is never negative: 0 <= r < |b|. |
 | 166:0 | Combinations / Combinaciones | Call(Binomial) | CED | Toolbox | nk | 5, 2 | 10 | Total n, then chosen k; integers 0 <= k <= n. |
 | 171:0 | Derivative / Derivada | Call(Diff) | CED | Toolbox | xx | x^2, x | 2*x | Expression, then variable x, y or z. |
 | 167:0 | Factorial / Factorial | Function(Factorial) | CED | Toolbox | x | 5 | 120 | Enter a nonnegative integer inside the operand slot. |

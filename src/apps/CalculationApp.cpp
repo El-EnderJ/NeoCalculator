@@ -865,6 +865,9 @@ void CalculationApp::evaluateExpression() {
         } else {
             const char* text=ev.status==numos::MathEngineStatus::ParseError?"Syntax ERROR":
                 ev.status==numos::MathEngineStatus::Unsupported?(spanish?"Limite de expresion":"Expression limit"):"Math ERROR";
+            // A cause that can be told: the divisor of a remainder is 0.
+            if(ev.status==numos::MathEngineStatus::EvaluationError && ev.diagnostic.find("Division by 0")!=std::string::npos)
+                text=numos::quantity::errorMessage(numos::quantity::Error::DivisionByZero,spanish);
             if(ev.quantityError!=numos::quantity::Error::None)text=numos::quantity::errorMessage(ev.quantityError,spanish);
             value=vpam::ExactVal::makeError(text);
         }

@@ -654,8 +654,8 @@
     "capabilities": 7,
     "en": "Integer remainder",
     "es": "Resto entero",
-    "helpEn": "Dividend, then nonzero divisor. Signed integer remainder.",
-    "helpEs": "Dividendo y divisor no nulo. Resto entero con signo.",
+    "helpEn": "Dividend a, divisor b (not 0). The remainder is never negative: 0 <= r < |b|.",
+    "helpEs": "Dividendo a y divisor b (no 0). El resto nunca es negativo: 0 <= r < |b|.",
     "aliases": "irem|remainder|modulo|resto",
     "options": 0,
     "fixture": [

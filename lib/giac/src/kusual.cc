@@ -6098,11 +6098,20 @@ double my_tan(double arg){
   gen _normalmod(const gen & g,GIAC_CONTEXT);
   gen _irem(const gen & args,GIAC_CONTEXT){
     if (args.type==_STRNG && args.subtype==-1) return  args;
+    // NumOS IREM-01: 0 <= r < |b|, and a divisor of 0 is an error, never a trap.
+    if (args.type==_VECT && args._VECTptr->size()==2){
+      const gen & a0=args._VECTptr->front(),& b0=args._VECTptr->back();
+      if (a0.type==_STRNG && a0.subtype==-1) return a0; // an error is not a format
+      if (a0.type!=_STRNG && is_zero(b0,contextptr)){
+	*logptr(contextptr) << "irem: division by 0" << endl; // gcd and lcm would lose the error
+	return gensizeerr(gettext("Division by 0"));
+      }
+    }
     if (args.type==_VECT && args._VECTptr->size()==2 && args._VECTptr->front().type==_INT_ && args._VECTptr->back().type==_INT_){
-      int a=args._VECTptr->front().val,b=args._VECTptr->back().val;
-      a %= b ;
-      a -= (a>>23)*b;
-      return a;
+      longlong b=args._VECTptr->back().val,r=args._VECTptr->front().val%b;
+      if (r<0)
+	r += b<0?-b:b;
+      return r;
     }
     if (args.type==_VECT && args._VECTptr->size()>1 && args._VECTptr->front().type==_STRNG){
       vecteur v=*args._VECTptr;

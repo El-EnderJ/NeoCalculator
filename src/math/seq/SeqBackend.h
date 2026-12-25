@@ -14,6 +14,7 @@ public:
     bool inDegrees() override;
     bool complexOn() override;
     uint32_t calls = 0;
+    uint32_t limit = 2000;       // milliseconds for one call; past it, Why::TooMuchWork
 };
 
 }  // namespace numos::seq

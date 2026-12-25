@@ -6,6 +6,8 @@
 #include "../AngleModeRuntime.h"
 #include "../CalculationEngine.h"
 #include "../VariableManager.h"
+#include "../giac/GiacEngine.h"
+#include "../giac/GiacTimeLimit.h"
 
 extern bool setting_complex_enabled;
 
@@ -33,7 +35,20 @@ bool CalculationBackend::variable(char name, Value& out) {
 
 bool CalculationBackend::evaluate(const vpam::MathNode* root, Value& out) {
     ++calls;
-    const CalculationEvaluation r = CalculationEngine::instance().evaluate(root);
+    CalculationEvaluation r;
+    bool late;
+    {
+        const GiacTimeLimit time(limit);
+        r = CalculationEngine::instance().evaluate(root);
+        late = time.expired();
+    }
+    if (late) {
+        // WHY: Giac leaves a stopped integral with its complex mode still on.
+        // Grapher compiles its handles again after a reset.
+        GiacEngine::instance().reset();
+        out = Value::undefined(Why::TooMuchWork);
+        return false;
+    }
     if (!r.ok()) {
         out = Value::undefined(r.status == MathEngineStatus::Undefined ? Why::Domain : Why::Engine);
         return false;

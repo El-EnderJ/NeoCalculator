@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A call to Calculation that takes too long is stopped, and what is computed
+// afterwards is what it would have been without it.
+#include <chrono>
+#include <cstdio>
+#include <string>
+#include "seq_text.h"
+#include "math/AngleModeRuntime.h"
+#include "math/CalculationEngine.h"
+#include "math/seq/SeqBackend.h"
+#include "math/seq/SeqEngine.h"
+using namespace numos::seq;
+
+static int failed = 0, passed = 0;
+static void check(bool ok, const std::string& what) { if (ok) ++passed; else { ++failed; std::printf("FAIL %s\n", what.c_str()); } }
+static double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+static std::string everything() {
+    std::string all;
+    for (const char* t : {"int(x,0,1,x^2)", "int(x,0,30,sin(x^2))", "sqrt(-4)", "(-8)^(1/3)", "sin(30)", "arctan(1)", "ln(e^3)", "abs(-3)*sqrt(12)", "sum(k,1,20,1/k)", "int(x,0,2,sqrt(4-x^2))", "1/3+1/6", "0.1+0.2"}) {
+        const auto tree = seqtext::read(t);
+        const auto r = numos::CalculationEngine::instance().evaluate(tree.get());
+        all += std::string(t) + " = " + std::to_string(static_cast<int>(r.status)) + " " + r.exactText + " ~ " + r.approximateText + "\n";
+    }
+    return all;
+}
+
+int main() {
+    CalculationBackend backend;
+    const std::string before = everything();
+    int stopped = 0;
+    for (const char* t : {"int(x,0,100,sin(x^4))", "sum(k,1,60,int(x,0,1,x^k*e^x))", "int(x,0,30,sin(x^2))", "int(x,0,9,x^3*sin(x)*e^x)"}) {
+        const auto tree = seqtext::read(t);
+        for (uint32_t limit = 1; limit < 60; limit += limit < 12 ? 1 : 7) {
+            backend.limit = limit;
+            Value v;
+            if (backend.evaluate(tree.get(), v) || v.why != Why::TooMuchWork) continue;
+            ++stopped;
+            const std::string after = everything();
+            check(after == before, std::string(t) + " stopped after " + std::to_string(limit) + " ms changes\n" + after);
+        }
+    }
+    check(stopped >= 20, "only " + std::to_string(stopped) + " calls stopped");
+
+    // Three calls are stopped at most; a new definition starts again.
+    Engine e(backend);
+    const auto slow = seqtext::read("int(x,0,100+n,sin(x^4))"), fast = seqtext::read("int(x,0,n,x^2)");
+    backend.limit = 20;
+    backend.calls = 0;
+    Definition d;
+    d.rule[0] = slow.get();
+    e.define(0, d);
+    Value v;
+    const double from = now();
+    for (int n = 0; n < 40; ++n) {
+        while (!e.term(0, n, v)) e.run(1000);
+        check(!v.defined() && v.why == Why::TooMuchWork, "slow term " + std::to_string(n));
+    }
+    check(backend.calls == static_cast<uint32_t>(LATE_MAX), std::to_string(backend.calls) + " calls");
+    check(now() - from < 1000, "the slow sequence took " + std::to_string(now() - from) + " ms");
+    backend.limit = 2000;
+    d.rule[0] = fast.get();
+    e.define(0, d);
+    while (!e.term(0, 3, v)) e.run(1000);
+    check(v.defined() && v.number() == 9, "a new definition");
+    std::printf("%d calls stopped, %d checks passed, %d failed\n", stopped, passed, failed);
+    return failed ? 1 : 0;
+}

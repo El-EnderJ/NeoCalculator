@@ -188,6 +188,7 @@ void Engine::preferCalculation(int seq) { _s[seq].viaEngine = true; forget(seq);
 void Engine::compile(int seq) {
     Sequence& s = _s[seq];
     s.rules.clear();
+    s.late = 0;
     s.own = Diagnosis();
     auto report = [&](const Problem& p, Part part, int index) {
         if (!p || !s.own.ok()) return;
@@ -660,7 +661,7 @@ Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
             }
             case Op::Engine: {
                 if (_light) return stop(Value::undefined(Why::Engine));
-                Value v = runEngine(p, st.data() + (st.size() - i.a), n);
+                Value v = runEngine(_s[t.seq], p, st.data() + (st.size() - i.a), n);
                 st.resize(st.size() - i.a);
                 st.push_back(std::move(v));
                 _budget -= ENGINE_COST;
@@ -678,11 +679,15 @@ Engine::Step Engine::execute(Task& t, const Program& p, int32_t n, Value& out) {
     return Step::Done;
 }
 
-Value Engine::runEngine(const Program& p, const Value* values, int32_t n) {
+Value Engine::runEngine(Sequence& s, const Program& p, const Value* values, int32_t n) {
     if (!p.source) return Value::undefined(Why::Engine);
+    // Each of them held the keys: the rest of the terms does not try again.
+    if (s.late >= LATE_MAX) return Value::undefined(Why::TooMuchWork);
     const vpam::NodePtr tree = substitute(p, values, n);
     Value v;
-    return _backend.evaluate(tree.get(), v) ? v : Value::undefined(v.defined() ? Why::Engine : v.why);
+    if (_backend.evaluate(tree.get(), v)) return v;
+    if (!v.defined() && v.why == Why::TooMuchWork) ++s.late;
+    return Value::undefined(v.defined() ? Why::Engine : v.why);
 }
 
 Value Engine::at(int seq, const Value& x, int32_t n) {

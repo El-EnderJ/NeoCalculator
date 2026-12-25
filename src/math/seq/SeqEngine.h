@@ -34,6 +34,7 @@ constexpr int32_t FIRST_MAX = 1000000;             // the first index
 constexpr int32_t INDEX_MAX = 1000000000;          // an explicit term
 constexpr int32_t STEPS_MAX = 100000;              // recursions and sums, counted from the first index
 constexpr uint32_t WORK_PER_TERM = 400000;
+constexpr int LATE_MAX = 3;                        // calls to Calculation stopped for their time, per definition
 constexpr size_t MEMORY_MAX = 3u << 20;             // all the terms
 constexpr size_t EXACT_MAX = 384u << 10;            // of them, long fractions
 constexpr size_t EXPLICIT_MIN = 320u << 10;         // kept free of recursions
@@ -128,6 +129,7 @@ private:
     struct Partial { Value value; double low = 0; };  // low: what the decimal sum lost
     struct Sequence {
         bool present = false, viaEngine = false;
+        int late = 0;                                // of LATE_MAX
         Definition d;
         Diagnosis own, diagnosis;                    // of the text, and with the links
         uint8_t needs = 0;                           // sequences reached, directly or not
@@ -178,7 +180,7 @@ private:
     Step execute(Task& t, const Program& p, int32_t n, Value& out);
     static void rewind(Task& t);
     static void restart(Task& t);
-    Value runEngine(const Program& p, const Value* values, int32_t n);
+    Value runEngine(Sequence& s, const Program& p, const Value* values, int32_t n);
     void forget(int seq);                                    // and what depends on it
     void compile(int seq);
     void link();

@@ -12,7 +12,7 @@ verify='assert_calc_input serialized ((2)^(3))\nassert_calc_input structure\n'
 records=[]
 def run(scope,point,call,body,stale=False):
  name=f'{scope}-{point}-{call}';path=a.out/(name+'.numos')
- dismiss='' if scope=='open' and point==1 else keys('BACK' if scope in ('open','save','preview') else 'BACK BACK')
+ dismiss='' if scope=='open' and point<=2 else keys('BACK' if scope in ('open','save','preview') else 'BACK BACK')
  script=prefix+body+verify+'wait 3\nscreenshot '+(a.out/(name+'.ppm')).as_posix()+'\n'+dismiss+'assert_calc_input toolbox closed\n'+keys('ENTER')+'assert_calc_input near 8 0\n'+keys('HOME')+'wait 30\nopen_app Calculation\nwait 30\n'+keys('2 ADD 3 ENTER')+'assert_calc_input near 5 0\nlog TOOLBOX_FAULT_DONE\n'
  path.write_text(script,encoding='utf8')
  env=dict(os.environ,PATH='C:/mingw64/bin;C:/SDL2/x86_64-w64-mingw32/bin;'+os.environ['PATH'],NUMOS_TOOLBOX_SCOPE=scope,NUMOS_TOOLBOX_FAIL_AT=str(point),NUMOS_TOOLBOX_FAIL_CALL=str(call))

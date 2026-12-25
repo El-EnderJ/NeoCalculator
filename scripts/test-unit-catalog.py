@@ -14,7 +14,7 @@ def selected(item,prefix=0):return f'assert_calc_input toolbox selected {32768|i
 def pick(q,item,prefix=0):return search(q)+selected(item,prefix)+keys('ENTER')+'assert_calc_input toolbox closed\n'
 def unit(uid,prefix=0,count=1):return f'assert_calc_input unit {uid} {prefix} {count}\n'
 def shot(name):return 'wait 2\nscreenshot '+Path(os.path.relpath(a.out/(name+'.ppm'),root)).as_posix()+'\n'
-def units():return keys('TOOLBOX',*(['DOWN']*9),'ENTER')
+def units():return keys('TOOLBOX',*(['DOWN']*10),'ENTER')
 def length():return units()+keys('ENTER')
 def language(es):return (keys('HOME')+'wait 20\nopen_app Settings\nwait 20\n'+keys('DOWN','DOWN','DOWN','DOWN','ENTER','ENTER','HOME')+'wait 20\nopen_app Calculation\nwait 20\n') if es else ''
 def run(name,body,fs=None,verify=None):

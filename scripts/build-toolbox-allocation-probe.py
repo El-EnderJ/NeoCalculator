@@ -81,7 +81,7 @@ if a.quantities:
       'CalculationEngine':{'bool CalculationEngine::commitResultAns(const CalculationEvaluation& result,const vpam::ExactVal* mirror) {':'ans',
        'bool CalculationEngine::storeAns(char varName) {':'memory'},
       'CalculationApp':{'void CalculationApp::openOutputSelector(int component) {':'selector',
-       'void CalculationApp::openFormatMenu(bool pickDigits,bool pickUnits,bool pickComponents) {':'quick',
+       'void CalculationApp::openFormatMenu(bool pickDigits,bool pickUnits,bool pickComponents,bool pickUncertainty) {':'quick',
        'bool CalculationApp::publishOutput(const numos::quantity::Descriptor& descriptor) {':'publish',
        'bool CalculationApp::publishQuantityFormat(numos::CalculationFormat mode,int shift,unsigned places) {':'format',
        'void CalculationApp::loadHistoryEntry(int index) {':'history'}

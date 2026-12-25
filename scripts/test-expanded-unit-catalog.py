@@ -92,7 +92,7 @@ run('historical', search('Vara de Burgos') + selected(1302) + shot('historical-v
     unit(1302) + guarded(True) + ordinary())
 run('typed-physical-reference', search('Speed of light in vacuum') + selected_reference(1) +
     shot('typed-physical-reference') + keys('ENTER') + 'assert_calc_input dump\nassert_calc_input structure\n' +
-    guarded(True) + ordinary(), verify=lambda log:'QuantityReference[1:0]' in log)
+    guarded() + ordinary(), verify=lambda log:'QuantityReference[1:0]' in log)
 
 for index,tag in enumerate(['en-US','en-GB','es-ES','es-419']):
     q = 'Caloría termoquímica' if index >= 2 else 'Thermochemical calorie'
@@ -132,7 +132,7 @@ for spanish in (False,True):
             ambiguity = selected(uid, prefix) + shot(tag+'-ambiguity-'+name) + keys('DOWN')
         run(case,pre+search(q)+ambiguity+selected_reference(rid)+keys('FORMAT','DOWN','DOWN','DOWN','ENTER')+
             'assert_calc_input toolbox geometry\n'+shot(case)+keys('BACK')+selected_reference(rid)+
-            keys('ENTER')+'assert_calc_input dump\nassert_calc_input structure\n'+guarded(True)+ordinary(),
+            keys('ENTER')+'assert_calc_input dump\nassert_calc_input structure\n'+guarded(rid > 100)+ordinary(),
             verify=lambda log,rid=rid: f'QuantityReference[{rid}:0]' in log)
     case=tag+'-dalton-help'
     run(case,pre+search('Dalton')+selected(1103)+keys('FORMAT','DOWN','DOWN','DOWN','ENTER')+

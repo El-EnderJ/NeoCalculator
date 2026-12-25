@@ -15,7 +15,7 @@ for cycle in range(104):
     body+=keys('FORMAT ENTER BACK BACK BACK')+'assert_calc_input serialized ((2)^(3))\n'
     body+=keys('TOOLBOX UP RIGHT ENTER')+'assert_calc_input toolbox selected 32769 15\n'
     body+=keys('RIGHT')+'assert_calc_input toolbox selected 32769 15\n'
-    body+=keys('BACK ENTER')+'assert_calc_input unit 1 15 1\n'+keys('ENTER')+'assert_calc_status units_unavailable\n'
+    body+=keys('BACK ENTER')+'assert_calc_input unit 1 15 1\n'+keys('ENTER')+'assert_calc_status quantity_error\n'
     body+=keys('UP')+'assert_calc_input unit 1 15 1\nassert_calc_input structure\n'
     body+=keys('AC 2 ADD 2 ENTER')+'assert_calc_exact 4\n'+keys('TOOLBOX UP RIGHT ENTER FORMAT ENTER BACK BACK HOME')+'wait 20\nassert_app Menu\ncalculus_probe\nopen_app Calculation\nwait 20\n'
 body+='log UNIT_LIFECYCLE_DONE\n'

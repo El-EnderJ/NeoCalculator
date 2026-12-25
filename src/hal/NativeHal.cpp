@@ -780,6 +780,8 @@ static void dispatchEvent(const KeyEvent& event, bool isDown)
                 consumed = g_statsApp && g_statsApp->navigateBack(); break;
             case AppMode::PROBABILITY:
                 consumed = g_probApp && g_probApp->navigateBack(); break;
+            case AppMode::SEQUENCES:
+                consumed = g_seqApp && g_seqApp->navigateBack(); break;
             default: break;
         }
         if (!consumed) returnToMenu();
@@ -2069,6 +2071,7 @@ enum class ScriptCmdType : uint8_t {
     AssertRegression,
     AssertStatistics,          // assert_statistics <query>   (StatisticsApp::debugCheck)
     AssertProbability,         // assert_probability <query>  (ProbabilityApp::debugCheck)
+    AssertSequences,           // assert_sequences <query>    (SequencesApp::debugCheck)
     SetLocale,                 // set_locale en-US|en-GB|es-ES|es-419 (system language, as Settings sets it)
     EquationsPhysical,
     CalculationPhysical,
@@ -2619,6 +2622,11 @@ static bool loadScript(const char* path)
             std::getline(iss >> std::ws, sc.strArg);
             if (sc.strArg.empty()) return scriptErr(path,lineNo,"Regression query required");
             sc.type = ScriptCmdType::AssertRegression;
+        }
+        else if (lc == "assert_sequences") {
+            std::getline(iss >> std::ws, sc.strArg);
+            if (sc.strArg.empty()) return scriptErr(path,lineNo,"Sequences query required");
+            sc.type = ScriptCmdType::AssertSequences;
         }
         else if (lc == "assert_probability") {
             std::getline(iss >> std::ws, sc.strArg);
@@ -4154,6 +4162,13 @@ static void scriptStepBegin()
             if (g_mode == AppMode::REGRESSION && g_regApp && g_regApp->debugCheck(sc.strArg, detail))
                 assertPass(sc.line, "Regression " + sc.strArg);
             else assertFail(sc.line, "Regression mismatch: " + sc.strArg + " (actual " + detail + ")");
+            break;
+        }
+        case ScriptCmdType::AssertSequences: {
+            std::string detail = "app not active";
+            if (g_mode == AppMode::SEQUENCES && g_seqApp && g_seqApp->debugCheck(sc.strArg, detail))
+                assertPass(sc.line, "Sequences " + sc.strArg);
+            else assertFail(sc.line, "Sequences mismatch: " + sc.strArg + " (actual " + detail + ")");
             break;
         }
         case ScriptCmdType::AssertProbability: {

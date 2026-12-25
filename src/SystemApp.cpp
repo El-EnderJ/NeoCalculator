@@ -719,6 +719,13 @@ void SystemApp::handleKey(const KeyEvent &rawEvent) {
                 !(_probabilityApp && _probabilityApp->navigateBack())) returnToMenu();
             return;
         }
+        // Sequences: BACK closes a menu or a number being typed, then goes
+        // back to Define, and leaves the app from there.
+        if (_mode == Mode::APP_SEQUENCES) {
+            if (ev.action == KeyAction::PRESS &&
+                !(_sequencesApp && _sequencesApp->navigateBack())) returnToMenu();
+            return;
+        }
         if (_mode != Mode::MENU) {
 #if NUMOS_PRODUCTION_DEMO_PROFILE
             if (!unwindTopmostDemoState()) returnToMenu();

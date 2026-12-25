@@ -2793,7 +2793,7 @@ static bool loadScript(const char* path)
                 if (value != "ok" && value != "no_solution" &&
                     value != "all_values" && value != "parse_error" &&
                     value != "unsupported" && value != "undefined" &&
-                    value != "evaluation_error" &&
+                    value != "evaluation_error" && value != "no_unknown" &&
                     value != "out_of_memory")
                     return scriptErr(path, lineNo,
                         "assert_equations_status: estado desconocido");

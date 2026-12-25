@@ -150,6 +150,7 @@ enum class Message : uint8_t {
     ViewAuxiliary, ViewPullback, ViewSubstitutionRange,
     ViewDefineSubstitution, ViewAuxiliaryEquation, ViewAuxiliaryNumber,
     ViewReturnEquation, SubstitutionFinishEmpty, ViewPeriodicGroupsHint, ViewPeriodicPage,
+    ViewNoUnknown,
     Count
 };
 enum class ParameterKind : uint8_t { Expression, Variable, Row, Integer };

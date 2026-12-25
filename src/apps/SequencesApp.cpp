@@ -50,7 +50,7 @@ namespace probui = numos::probui;
 
 namespace {
 
-constexpr uint32_t SAVE_IDLE_MS = 2000, WORK_MS = 5, SLICE_MS = 12, REDRAW_MS = 120;
+constexpr uint32_t SAVE_IDLE_MS = 2000, WORK_MS = 5, SLICE_MS = 12, SLOW_MS = 60, REDRAW_MS = 120;
 constexpr uint32_t SLICE_UNITS = 400;
 constexpr int INSERTS = 15;
 
@@ -247,14 +247,19 @@ int SequencesApp::shownCount() const { return shown(0) + shown(1) + shown(2); }
 
 void SequencesApp::workCb(lv_timer_t* t) { static_cast<SequencesApp*>(lv_timer_get_user_data(t))->work(); }
 
+bool SequencesApp::compute() {
+    const uint32_t start = lv_tick_get();
+    bool more = _engine->busy();
+    for (int i = 0; i < 40 && more && lv_tick_elaps(start) < SLICE_MS; ++i) more = _engine->run(SLICE_UNITS);
+    _slow = lv_tick_elaps(start) > SLOW_MS;
+    return more;
+}
+
 void SequencesApp::work() {
     if (!_screen || !_engine) return;
-    const uint32_t start = lv_tick_get();
     if (_engine->busy()) {
-        bool more = true;
-        for (int i = 0; i < 40 && more && lv_tick_elaps(start) < SLICE_MS; ++i) more = _engine->run(SLICE_UNITS);
-        if (more && lv_tick_elaps(_lastDraw) < REDRAW_MS) return;
-        refresh();
+        if (compute() && !_slow && lv_tick_elaps(_lastDraw) < REDRAW_MS) return;
+        refresh(!_slow);
         return;
     }
     if (_view == View::GRAPH && _set.plot == 1 && _curveDone < static_cast<int>(_curve.size())) { refresh(); return; }
@@ -336,13 +341,13 @@ void SequencesApp::prepare() {
 }
 
 // What takes only a few milliseconds is there in the first drawing; the timer
-// goes on with the rest.
-void SequencesApp::refresh() {
+// goes on with the rest. With slow calls to Calculation only the timer computes:
+// one call between two keys, not two.
+void SequencesApp::refresh(bool computing) {
     if (!_screen) return;
-    const uint32_t start = lv_tick_get();
     prepare();
-    if (_engine->busy()) {
-        for (int i = 0; i < 40 && lv_tick_elaps(start) < SLICE_MS && _engine->run(SLICE_UNITS); ++i) {}
+    if (computing && !_slow && _engine->busy()) {
+        compute();
         prepare();
     }
     _lastDraw = lv_tick_get();

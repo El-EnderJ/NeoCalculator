@@ -97,8 +97,9 @@ private:
 
     // ── Screen ──────────────────────────────────────────────────────────────
     void show(View v);
-    void refresh();                                        // rebuild what is on screen from the known terms
+    void refresh(bool computing = true);                   // rebuild what is on screen from the known terms
     void work();                                           // one slice
+    bool compute();                                        // the slice itself; true while there is more
     static void workCb(lv_timer_t* t);
     static void saveCb(lv_timer_t* t);
     void verify();                                         // a few terms again through Calculation
@@ -213,6 +214,7 @@ private:
     bool _confirm = false;                                 // the next EXE replaces data
     std::string _notice;
     uint8_t _toVerify = 0, _verifyStep = 0;                // bit per sequence
+    bool _slow = false;                                    // the last slice took far longer than it should
 
     int _field = 0;
     vpam::CursorController _cursor;

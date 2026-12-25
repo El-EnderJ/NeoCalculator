@@ -232,7 +232,7 @@ void SequencesApp::refreshCobweb() {
     if (!_curveDone) std::fill(_curve.begin(), _curve.end(), PENDING);
     const bool whole = _engine->testsParity(_seq);
     const uint32_t since = lv_tick_get();
-    for (int i = 0; _curveDone < width && (i < 8 || (i < 70 && lv_tick_elaps(since) < 10)); ++i, ++_curveDone) {
+    for (int i = 0; _curveDone < width && (i < 1 || (i < 8 && lv_tick_elaps(since) < 60) || (i < 70 && lv_tick_elaps(since) < 10)); ++i, ++_curveDone) {
         const double pixel = (_x1 - _x0) / (width - 1), x = _x0 + pixel * _curveDone;
         Value in = Value::approx(x);
         if (whole) {      // the whole number of this pixel; even and odd in turn when there are several

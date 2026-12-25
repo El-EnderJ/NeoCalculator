@@ -19,8 +19,8 @@
 [![Software License](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Hardware License](https://img.shields.io/badge/Hardware-CERN--OHL--S-orange.svg)](https://cern.ch/cern-ohl)
 [![Status](https://img.shields.io/badge/Status-CAS%20Prototype-orange)](#project-status)
-[![RAM](https://img.shields.io/badge/RAM-29.7%25%20%E2%80%94%2097.2%20KB-informational)](#build-stats)
-[![Flash](https://img.shields.io/badge/Flash-23.2%25%20%E2%80%94%201.52%20MB-informational)](#build-stats)
+[![RAM](https://img.shields.io/badge/RAM-37.4%25%20%E2%80%94%20122.5%20KB-informational)](#build-stats)
+[![Flash](https://img.shields.io/badge/Flash-54.5%25%20%E2%80%94%207.14%20MB-informational)](#build-stats)
 [![GitHub Stars](https://img.shields.io/github/stars/El-EnderJ/NeoCalculator?style=social)](https://github.com/El-EnderJ/NeoCalculator)
 [![GitHub Forks](https://img.shields.io/github/forks/El-EnderJ/NeoCalculator?style=social)](https://github.com/El-EnderJ/NeoCalculator)
 [![Discussions](https://img.shields.io/badge/GitHub-Discussions-green?logo=github&logoColor=white)](https://github.com/El-EnderJ/NeoCalculator/discussions)
@@ -543,12 +543,12 @@ numOS/
 
 ## Build Stats
 
-> Compiled with `pio run -e esp32s3_n16r8` in **production** mode (CAS tests disabled)
+> Compiled with `pio run -e numos-esp32-s3-wroom-1u-n16r8` in **production** mode (CAS tests disabled)
 
 | Resource | Used | Total | Percentage |
 |:---------|-----:|------:|:----------:|
-| **RAM** (data + bss) | 97 192 B | 327 680 B | **29.7 %** |
-| **Flash** (program storage) | 1 518 269 B | 6 553 600 B | **23.2 %** |
+| **RAM** (data + bss) | 122 496 B | 327 680 B | **37.4 %** |
+| **Flash** (program storage) | 7 144 353 B | 13 107 200 B | **54.5 %** |
 
 **Flash saved vs test mode:** −39 444 B when deactivating `-DCAS_RUN_TESTS`.
 

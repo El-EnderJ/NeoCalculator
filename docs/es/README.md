@@ -17,8 +17,8 @@
 [![Language](https://img.shields.io/badge/Language-C%2B%2B17-blue?logo=cplusplus&logoColor=white)](https://en.cppreference.com/)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Status](https://img.shields.io/badge/Status-Pro--CAS%20Production-brightgreen)](#estado-del-proyecto)
-[![RAM](https://img.shields.io/badge/RAM-28.8%25%20%E2%80%94%2094.5%20KB-informational)](#build-stats)
-[![Flash](https://img.shields.io/badge/Flash-19.3%25%20%E2%80%94%201.26%20MB-informational)](#build-stats)
+[![RAM](https://img.shields.io/badge/RAM-37.4%25%20%E2%80%94%20122.5%20KB-informational)](#build-stats)
+[![Flash](https://img.shields.io/badge/Flash-54.5%25%20%E2%80%94%207.14%20MB-informational)](#build-stats)
 
 &lt;br&gt;
 
@@ -489,12 +489,12 @@ numOS/
 
 ## Build Stats
 
-&gt; Compilado con `pio run -e esp32s3_n16r8` en modo **producción** (tests CAS desactivados)
+&gt; Compilado con `pio run -e numos-esp32-s3-wroom-1u-n16r8` en modo **producción** (tests CAS desactivados)
 
 | Recurso | Usado | Total | Porcentaje |
 |:--------|------:|------:|:----------:|
-| **RAM** (data + bss) | 94 512 B | 327 680 B | **28.8 %** |
-| **Flash** (program storage) | 1 263 109 B | 6 553 600 B | **19.3 %** |
+| **RAM** (data + bss) | 122 496 B | 327 680 B | **37.4 %** |
+| **Flash** (program storage) | 7 144 353 B | 13 107 200 B | **54.5 %** |
 
 **Flash ahorrado vs modo tests:** −39 444 B al desactivar `-DCAS_RUN_TESTS`.
 

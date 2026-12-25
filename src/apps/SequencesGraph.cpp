@@ -376,7 +376,8 @@ void SequencesApp::drawGraph(lv_layer_t* layer, int top) {
         if (t0 > t1) return;
         const int ax1 = static_cast<int>(std::lround(x1 + t0 * dx)), ay1 = static_cast<int>(std::lround(y1 + t0 * dy)), ax2 = static_cast<int>(std::lround(x1 + t1 * dx)), ay2 = static_cast<int>(std::lround(y1 + t1 * dy));
         if (!visible(std::min(ay1, ay2), std::max(ay1, ay2))) return;
-        if (ax1 == ax2 || ay1 == ay2) sui::drawBox(layer, std::min(ax1, ax2), top + std::min(ay1, ay2), std::max(ax1, ax2) + (ax1 == ax2 ? width - 1 : 0), top + std::max(ay1, ay2) + (ax1 == ax2 ? 0 : width - 1), color, 0);
+        if (width == 1 && ax1 == ax2) sui::drawVLine(layer, ax1, top + std::min(ay1, ay2), top + std::max(ay1, ay2), color);
+        else if (width == 1 && ay1 == ay2) sui::drawHLine(layer, std::min(ax1, ax2), std::max(ax1, ax2), top + ay1, color);
         else sui::drawLine(layer, ax1, top + ay1, ax2, top + ay2, color, width);
     };
     auto inside = [](int x, int y) { return x >= PX0 && x <= PX1 && y >= PY0 && y <= PY1; };
@@ -390,13 +391,13 @@ void SequencesApp::drawGraph(lv_layer_t* layer, int top) {
     };
     if (plot == Plot::COBWEB) {
         segment(px(_x0), py(_x0), px(_x1), py(_x1), 0x9E9E9E, 1);                                    // y = x
-        // Four pixels at a time: shorter strokes would look like stairs.
+        // Eight pixels at a time: shorter strokes would look like stairs.
         const int count = static_cast<int>(_curve.size());
         auto known = [&](int i) { return _curve[static_cast<size_t>(i)] != GAP && _curve[static_cast<size_t>(i)] != PENDING; };
         for (int i = 0, to; i + 1 < count; i = to) {
             to = i + 1;
             if (!known(i) || !known(to) || std::abs(_curve[static_cast<size_t>(i)] - _curve[static_cast<size_t>(to)]) > 2 * (PY1 - PY0)) continue;   // a jump, not the curve
-            while (to < i + 4 && to + 1 < count && known(to + 1) && std::abs(_curve[static_cast<size_t>(to)] - _curve[static_cast<size_t>(to) + 1]) < 8) ++to;
+            while (to < i + 8 && to + 1 < count && known(to + 1) && std::abs(_curve[static_cast<size_t>(to)] - _curve[static_cast<size_t>(to) + 1]) < 8) ++to;
             segment(PX0 + i, _curve[static_cast<size_t>(i)], PX0 + to, _curve[static_cast<size_t>(to)], ACCENT, 2);
         }
     }

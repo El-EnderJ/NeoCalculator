@@ -1,8 +1,7 @@
 # SEQUENCES-REVAMP-01
 
 Branch `sequences-revamp-01`, 2026-12-25. Phases 1 (engine) and 2 (Define, Table, Graph) are done.
-Phase 3 (Study) has not been started. Nothing has been measured on the calculator yet: the numbers
-below come from the emulator, the PC or the firmware image.
+Phase 3 (Study) has not been started. Speed and memory were measured on the calculator.
 
 ## Base
 
@@ -19,6 +18,8 @@ The branch starts at `5923ef3`, the tip of `probability-revamp-01`. It contains 
 | `bf7c6b3`, `c1a58ea`, `2a76222` | Cobweb drawing fixes, the device checklist as a flow |
 | `bff9e29` | Giac: the integer remainder never divides by zero (IREM-01) |
 | `8cc03d9` | Terms that Calculation cannot compute at once are not compared with it |
+| `ffb3f04` | The X key writes x, not n, in the variable of an integral |
+| `4f339f2`, `3541389` | A call to Calculation stops after 2 s, and there is only one between two keys |
 
 ## What was wrong
 
@@ -42,8 +43,13 @@ There were no recursions, sums or graph. The file was replaced completely.
   products, so there is no second parser. What has a native operation runs natively; what does not
   (an integral, a derivative, …) is sent to Calculation for each term. When the app is idle it
   compares up to three terms with Calculation. If one differed, that sequence would use
-  Calculation from then on and the log would say so. A call to Calculation cannot be interrupted,
-  so only terms that are cheap and have small numbers are compared (`Engine::quick`).
+  Calculation from then on and the log would say so. The keys wait for a call to Calculation, so
+  only terms that are cheap and have small numbers are compared (`Engine::quick`).
+- **Time limit.** `GiacTimeLimit` sets Giac's own `ctrl_c` flag after 2 s; Giac asks for it while it
+  evaluates and leaves. The term is then "it takes too much work", and after three such calls the
+  definition is not tried again until it is edited. Giac is rebuilt after a stopped call, because
+  it can be left in complex mode. Only Sequences uses it. What does not ask for the flag (the
+  product of very large numbers) still runs to its end.
 - **Exact numbers** use the big integers already in the firmware (libtommath). Decimals typed by
   the user are exact fractions: 1.5 is 3/2.
 - **Recursions** read index n of every sequence, so a coupled system uses the old values by
@@ -74,6 +80,7 @@ words "if" and "otherwise" can be set, so they can be translated. Their defaults
 | Index of an explicit term | 1,000,000,000 | undefined, "beyond the last index computed" |
 | Recursions and sums | 100,000 steps from the first index | the same |
 | Work for one term | 400,000 units | undefined, "it takes too much work" |
+| One call to Calculation | 2 s, three times per definition | the same |
 | Memory for all the terms | 3 MB of PSRAM, 384 KB of it for long fractions | old terms are dropped and computed again when needed |
 
 Sequences are real. Where Calculation would give a complex number the term is "not a real number",
@@ -150,10 +157,11 @@ Code outside the app: BACK routing in `SystemApp.cpp`, the case words in `MathAS
 | `scripts/validate-sequences.py` | 2,040 checks, 0 fail |
 | `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 186 checks, 0 fail |
 | `tests/host/sequences_model_checks.cpp` (saved file, 20,000 damaged files) | 1,631 checks, 0 fail |
-| `scripts/test-sequences-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot) | 591 checks, 0 fail |
+| `tests/host/sequences_limit_checks.cpp` (calls stopped at many moments; later results do not change) | 80 checks, 0 fail |
+| `scripts/test-sequences-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot) | 597 checks, 0 fail |
 | The 241 emulator scripts against the base | 237 pixel-identical |
 
-`scripts/test-sequences-engine.py` runs the first three. All of it is in the CI file, which has not
+`scripts/test-sequences-engine.py` runs all but the last two. All of it is in the CI file, which has not
 run yet because the branch has not been pushed. Every screenshot was opened and looked at, in
 English and Spanish.
 
@@ -186,33 +194,64 @@ They were not touched: they belong to other apps and wait for a decision.
 
 | | Base | Now | Difference |
 |---|---:|---:|---:|
-| Flash | 6,955,389 B | 7,122,929 B (54.3 %) | +167,540 B |
-| Static RAM | 122,400 B | 122,448 B | +48 B |
+| Flash | 6,955,389 B | 7,124,773 B (54.4 %) | +169,384 B |
+| Static RAM | 122,400 B | 122,456 B | +56 B |
 
-LVGL pool, in the emulator with the firmware's fixed 64 KB pool. Its 64-bit objects take more than
-on the ESP32-S3, so the calculator will use less.
+### Memory on the calculator
 
-| Moment | Old app | New app |
+| Moment | LVGL used | LVGL peak | Free internal heap | Free PSRAM |
+|---|---:|---:|---:|---:|
+| Launcher | 20,540 B | 22,608 B | 140,736 B | 8,204,615 B |
+| Define, no sequences | 25,368 B | 26,896 B | 140,536 B | 8,197,239 B |
+| Define, three sequences | 25,448 B | 26,896 B | 140,224 B | 8,178,603 B |
+| Table | 25,420 B | 27,004 B | 140,224 B | 8,177,979 B |
+| Table with 16 columns, full value | 25,420 B | 27,004 B | 138,944 B | 8,039,647 B |
+| Graph of terms, cobweb | 25,420 B | 27,004 B | 138,944 B | 8,039,035 B |
+| Phase plot | 25,420 B | 27,004 B | 138,944 B | 8,069,903 B |
+| Launcher, closed once | 20,540 B | 27,004 B | 140,224 B | 8,192,379 B |
+| Launcher, closed 10 times | 20,540 B | 27,004 B | 140,224 B | 8,192,403 B |
+
+There is no leak. The pool has 61,196 usable bytes. The internal heap never went below 128,924 B,
+its largest block was always 98,292 B, and the stack kept at least 49,212 B free.
+
+Old app against new, in the emulator with the firmware's fixed 64 KB pool (its objects are larger
+than on the ESP32-S3): with Sequences open 47,904 to 47,920 B before and 46,216 to 46,568 B now;
+highest use 49,592 B before and 48,016 B now.
+
+### Speed on the calculator
+
+From the key to the last pixel, in ms, median and worst of 10. The first drawing is complete unless
+the third column says otherwise.
+
+| Action | First drawing | Complete |
 |---|---:|---:|
-| Launcher | 38,312 B | 38,312 B |
-| Sequences open, every screen | 47,904 to 47,920 B | 46,216 to 46,568 B |
-| Highest use in the session | 49,592 B | 48,016 B |
-| Launcher, closed 1 and 10 times | 38,312 B | 38,312 B |
-| LVGL objects in the app | 24 | 23 |
+| Open the app with three sequences | 340 (the launcher marks the icon at 113) | 888 / 900 |
+| Define to Table, first rows | 72 / 73 | |
+| Table, one row down | 73 / 78 | |
+| Table, one page down | 98 / 166 | |
+| Table, go to n = 100 to 1,000 | 112 / 151 | 381 / 786 |
+| Table with 16 columns, one row | 79 / 89 | |
+| Open the graph of terms | 92 / 92 | |
+| Open the cobweb | 92 / 92 | |
+| One cobweb step | 90 / 91 | |
+| Open the phase plot | 118 / 119 | |
+| Next point: terms, phase | 90 / 91, 114 / 116 | |
+| Change the initial term: graph of terms | 116 / 116 | |
+| Change the initial term: cobweb | 99 / 99 | 605 / 607 |
 
-There is no leak. Terms are in PSRAM: three recursions of 100,000 terms take 2.6 MB, which is freed
-when the app closes.
+Slow formulas, with 10 keys pressed while the terms were computed:
 
-Speed on the development PC: the longest slice of ordinary work is under 0.4 ms. With native
-formulas written to be as slow as possible, such as the sum of k! up to 10^n, the longest slice
-was 8 ms and the whole request 0.8 s, with the keys working all the time.
+| Formula | All the terms | A key waits (median / worst) |
+|---|---:|---:|
+| Sum of k!, k = 1 to 10^n | 52 s | 314 / 377 ms |
+| 9^(9^n) | 0.1 s | 92 / 95 ms |
+| Integral of x^2, 0 to n | 0.2 s | 94 / 188 ms |
+| Integral of sin(x^2), 0 to n | 1.7 s | 1.0 / 1.1 s |
+| Sum of 99 integrals | 1.9 s | 1.9 / 2.0 s |
+| Integral of sin(x^4), 0 to 100 | no value: stopped after 6.5 s | up to 4.4 s, once |
 
-A formula that goes through Calculation is different: one term is one call, and the keys wait for
-it. The worst found takes 0.4 s per term on the PC (the integral of sin(x^4) from 0 to 100), and
-99 integrals added up take 0.3 s. It will be longer on the calculator.
-
-**Not measured yet on the calculator:** internal heap and PSRAM per screen, and the real time from
-key to screen.
+Without the time limit the last one held the keys for 85 s per term, 508 s in total. Calculation has
+no such limit: the same integral is not stopped there.
 
 ## Giac problems found
 
@@ -231,6 +270,10 @@ key to screen.
 - The two goldens of Sequences (`sequences_smoke`, `sequences_edit_smoke`) show the old app and
   were not re-blessed: they need the owner's review.
 - At most four cases, and three sequences.
+- A key waits for the call to Calculation in progress: about 2 s with the slowest formulas that have
+  a value, and up to 4.4 s, once, with those that are stopped.
+- A derivative with respect to n has no value, because n is a number in each term: diff(n^2, n) is
+  undefined.
 
 ## Checklist for the calculator
 

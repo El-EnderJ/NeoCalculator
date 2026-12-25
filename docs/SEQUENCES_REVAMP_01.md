@@ -19,7 +19,9 @@ The branch starts at `5923ef3`, the tip of `probability-revamp-01`. It contains 
 | `bff9e29` | Giac: the integer remainder never divides by zero (IREM-01) |
 | `8cc03d9` | Terms that Calculation cannot compute at once are not compared with it |
 | `ffb3f04` | The X key writes x, not n, in the variable of an integral |
-| `4f339f2`, `3541389` | A call to Calculation stops after 2 s, and there is only one between two keys. The commit after `bfebf07` makes the stop safe |
+| `4f339f2`, `3541389`, `55d3af7` | A call to Calculation stops after 2 s, safely, and there is only one between two keys |
+| `9c0056c` | The rules of `CALC_INTEGERS_01.md` for binomial, lcm and large numbers |
+| `f12228f` | "computing…" in the footer, and the keypad is read during a slow term |
 
 ## What was wrong
 
@@ -52,6 +54,10 @@ There were no recursions, sums or graph. The file was replaced completely.
   large numbers) still runs to its end. Giac's own `ctrl_c` flag was tried first and is not safe: part
   of Giac answers it with an error value that its matrix code reads as a number, and it crashed
   once in 17 runs of the test.
+- **While a slow term is computed** the footer says "computing…    the keys answer after each term".
+  The keypad needs several scans to accept a press, and it was not scanned during a call to
+  Calculation, so a short press was lost. Now the same clock check scans it every 2 ms, and the key
+  is obeyed as soon as the term ends.
 - **Exact numbers** use the big integers already in the firmware (libtommath). Decimals typed by
   the user are exact fractions: 1.5 is 3/2.
 - **Recursions** read index n of every sequence, so a coupled system uses the old values by
@@ -157,14 +163,14 @@ Code outside the app: BACK routing in `SystemApp.cpp`, the case words in `MathAS
 | Check | Result |
 |---|---|
 | `scripts/validate-sequences.py` | 2,040 checks, 0 fail |
-| `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 186 checks, 0 fail |
+| `tests/host/sequences_checks.cpp` (engine without Calculation: limits, cancelling, memory) | 200 checks, 0 fail |
 | `tests/host/sequences_model_checks.cpp` (saved file, 20,000 damaged files) | 1,631 checks, 0 fail |
 | `tests/host/sequences_limit_checks.cpp` (1,621 calls stopped at different allocations; later results do not change) | 116 checks, 0 fail |
-| `scripts/test-sequences-revamp.py` (25 emulator flows; layout and glyph audit at every screenshot) | 597 checks, 0 fail |
+| `scripts/test-sequences-revamp.py` (27 emulator flows; layout and glyph audit at every screenshot) | 613 checks, 0 fail |
 | The 241 emulator scripts against the base | 237 pixel-identical |
 
 `scripts/test-sequences-engine.py` runs all but the last two. All of it is in the CI file, which has not
-run yet because the branch has not been pushed. Every screenshot was opened and looked at, in
+run on GitHub yet because the branch has not been pushed; its steps pass on Windows. Every screenshot was opened and looked at, in
 English and Spanish.
 
 The four scripts that differ are the two of Sequences (the new app) and two of Settings, where only
@@ -182,22 +188,16 @@ Also pass, run as they expect: calculus-rebuild with its default 50 cycles, and
 calculation-format, calculation-format-presentation and calculation-viewport with the binary that
 `scripts/build-calculation-observer.py` makes (with a normal emulator they fail at the start).
 
-**Three do not pass. They fail in the same way on the base and on `main` (`36973b3`):**
-
-| Suite | Fails at | First commit that fails | What it is |
-|---|---|---|---|
-| `test-toolbox` | 1 of 208 cases, `catalog-750-0`: `assert_calc_input complete` | `9c2aef8`, which added entry 750 | the test: 12 ± 1 is not an input the generic check can judge |
-| `test-equations-rebuild` | `physical-unsupported-variable`: expects `parse_error`, gets `no_solution` | `7a21767` | the app: G = 0 with unknown x answers "No solutions" |
-| `test-stretchy-parens` | `parX`, "missing delimiter" | `0f48c8e` | the test: it reads a second trace, from a measuring pass at (0, 0); the drawing has the same pixels |
-
-They were not touched: they belong to other apps and wait for a decision.
+Three suites failed in the same way on the base and on `main` (`36973b3`), and pass now:
+`test-toolbox` and `test-stretchy-parens` were outdated tests (`960a9f0`), and
+`test-equations-rebuild` found a real defect, the answer to G = 0 with unknown x (`a68d72a`).
 
 ## Firmware, memory and speed
 
 | | Base | Now | Difference |
 |---|---:|---:|---:|
-| Flash | 6,955,389 B | 7,124,773 B (54.4 %) | +169,384 B |
-| Static RAM | 122,400 B | 122,456 B | +56 B |
+| Flash | 6,955,389 B | 7,144,353 B (54.5 %) | +188,964 B |
+| Static RAM | 122,400 B | 122,496 B | +96 B |
 
 ### Memory on the calculator
 
@@ -227,30 +227,34 @@ the third column says otherwise.
 
 | Action | First drawing | Complete |
 |---|---:|---:|
-| Open the app with three sequences | 340 (the launcher marks the icon at 113) | 888 / 900 |
-| Define to Table, first rows | 72 / 73 | |
-| Table, one row down | 73 / 78 | |
-| Table, one page down | 98 / 166 | |
-| Table, go to n = 100 to 1,000 | 112 / 151 | 381 / 786 |
-| Table with 16 columns, one row | 79 / 89 | |
-| Open the graph of terms | 92 / 92 | |
+| Open the app with three sequences | 122 / 125 | 900 / 903 |
+| Define to Table, first rows | 69 / 69 | |
+| Table, one row down | 69 / 75 | |
+| Table, one page down | 95 / 162 | |
+| Table, go to n = 100 to 1,000 | 110 / 147 | 376 / 774 |
+| Table with 16 columns, one row | 75 / 85 | |
+| Open the graph of terms | 91 / 97 | |
 | Open the cobweb | 92 / 92 | |
 | One cobweb step | 90 / 91 | |
-| Open the phase plot | 118 / 119 | |
-| Next point: terms, phase | 90 / 91, 114 / 116 | |
+| Open the phase plot | 116 / 116 | |
+| Next point: terms, phase | 90 / 90, 111 / 113 | |
 | Change the initial term: graph of terms | 116 / 116 | |
-| Change the initial term: cobweb | 99 / 99 | 605 / 607 |
+| Change the initial term: cobweb | 99 / 99 | 607 / 609 |
 
 Slow formulas, with 10 keys pressed while the terms were computed:
 
 | Formula | All the terms | A key waits (median / worst) |
 |---|---:|---:|
-| Sum of k!, k = 1 to 10^n | 52 s | 314 / 377 ms |
+| Sum of k!, k = 1 to 10^n | 58 s | 375 / 379 ms |
 | 9^(9^n) | 0.1 s | 92 / 95 ms |
-| Integral of x^2, 0 to n | 0.2 s | 94 / 188 ms |
-| Integral of sin(x^2), 0 to n | 1.7 s | 1.0 / 1.1 s |
-| Sum of 99 integrals | 1.9 s | 1.9 / 2.0 s |
-| Integral of sin(x^4), 0 to 100 | no value: stopped after 6.5 s | up to 4.4 s, once |
+| Integral of x^2, 0 to n | 0.2 s | 95 / 219 ms |
+| Integral of sin(x^2), 0 to n | about 0.9 s per term | 0.5 / 1.2 s |
+| Sum of 99 integrals | about 2 s per term | 2.0 / 2.2 s |
+| Integral of sin(x^4), 0 to 100 | no value: stopped after 8.2 s | up to 2.5 s |
+
+BACK pressed for only 80 ms in the middle of a term is obeyed when that term ends: after 1.75 s
+(three times) with the sum of 99 integrals, and after 0.8 and 2.3 s with the integral of sin(x^2).
+With nothing to compute it takes 25 ms.
 
 Without the time limit the last one held the keys for 85 s per term, 508 s in total. Calculation has
 no such limit: the same integral is not stopped there.
@@ -259,10 +263,10 @@ no such limit: the same integral is not stopped there.
 
 - `irem(a, 0)`, for example `irem(7, 0)`, divided by zero and stopped the processor, and large
   remainders were wrong. Patched in its own commit (`bff9e29`, IREM-01 in `NUMOS_CHANGES.md`).
-- `binomial(n, k)` with a negative n gives 2^32 − 1 or never ends (`binomial(−1, −1)`), and it takes
-  minutes when k is close to a large n (`binomial(1000000, 999999)`). Here a negative total has no
-  value and the native arithmetic is used; the comparison with Calculation froze the app with
-  `binomial(n−1, n−1)` until it was limited to cheap terms. Not patched in Giac.
+- `binomial(n, k)` with a negative n gave 2^32 − 1 or never ended (`binomial(−1, −1)`), and it took
+  minutes when k is close to a large n (`binomial(1000000, 999999)`). Calculation now handles these
+  before Giac (`CALC_INTEGERS_01.md`) and Sequences follows the same rules: a negative argument has
+  no value. Not patched in Giac.
 - `sum(k, k)` gives a result with a division by 0 (already known). Sums here do not use Giac's `sum`.
 
 ## Not done, and known limits
@@ -272,8 +276,8 @@ no such limit: the same integral is not stopped there.
 - The two goldens of Sequences (`sequences_smoke`, `sequences_edit_smoke`) show the old app and
   were not re-blessed: they need the owner's review.
 - At most four cases, and three sequences.
-- A key waits for the call to Calculation in progress: about 2 s with the slowest formulas that have
-  a value, and up to 4.4 s, once, with those that are stopped.
+- A key is obeyed when the term in progress ends: about 2 s with the slowest formulas that have a
+  value, and up to 2.5 s with those that are stopped.
 - A derivative with respect to n has no value, because n is a number in each term: diff(n^2, n) is
   undefined.
 

@@ -3706,10 +3706,16 @@ static void scriptStepBegin()
             break;
         }
         case ScriptCmdType::AssertNoError: {
+            // WHY: read the status and the presentation the user gets, not
+            // debugLastResult(). That scalar mirror is only storage: an
+            // infinity or a free symbol does not fit in it, and it carries a
+            // "Math ERROR" placeholder under a correct result.
             if (g_mode == AppMode::CALCULATION && g_calcApp && g_calcApp->debugHasResult() &&
-                !g_calcApp->debugLastResult().ok) {
-                assertFail(sc.line, "assert_no_error: el resultado tiene error '" +
-                                    g_calcApp->debugLastResult().error + "'");
+                (std::string(g_calcApp->debugCalcStatus()) != "ok" ||
+                 std::string(g_calcApp->debugCalcResultKind()) == "none")) {
+                assertFail(sc.line, std::string("assert_no_error: el resultado tiene error, estado '") +
+                                    g_calcApp->debugCalcStatus() + "', presentacion '" +
+                                    g_calcApp->debugCalcResultKind() + "'");
             } else {
                 assertPass(sc.line, "assert_no_error");
             }
@@ -3728,20 +3734,24 @@ static void scriptStepBegin()
                                     "(pulsa ENTER y deja asentar con `wait` antes de asertar)");
                 break;
             }
-            const vpam::ExactVal& r = g_calcApp->debugLastResult();
-            if (r.ok) {
+            // Same rule as assert_no_error: the status decides. The text is the
+            // one on the screen: the structured result if there is one ("undef",
+            // drawn as "undefined"), otherwise the message.
+            if (std::string(g_calcApp->debugCalcStatus()) == "ok") {
                 assertFail(sc.line, "assert_error esperaba un error pero el resultado es valido (actual='" +
-                                    formatExactVal(r) + "')");
+                                    g_calcApp->debugCalcExactText() + "')");
                 break;
             }
-            if (!sc.strArg.empty() && r.error.find(sc.strArg) == std::string::npos) {
-                assertFail(sc.line, "assert_error: el texto de error '" + r.error +
+            const std::string shown = std::string(g_calcApp->debugCalcResultKind()) == "structured"
+                ? g_calcApp->debugCalcExactText() : g_calcApp->debugLastResult().error;
+            if (!sc.strArg.empty() && shown.find(sc.strArg) == std::string::npos) {
+                assertFail(sc.line, "assert_error: el texto de error '" + shown +
                                     "' no contiene '" + sc.strArg + "'");
                 break;
             }
             assertPass(sc.line, "assert_error" +
                                 (sc.strArg.empty() ? std::string() : (" contiene '" + sc.strArg + "'")) +
-                                " (error='" + r.error + "')");
+                                " (error='" + shown + "')");
             break;
         }
         case ScriptCmdType::AssertVariable: {

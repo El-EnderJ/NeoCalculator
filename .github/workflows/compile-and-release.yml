@@ -17,6 +17,9 @@ jobs:
       # `build_dir = C:/.piobuild/numOS` in platformio.ini, so both the build and the
       # rename step agree on where firmware.bin lands.
       PLATFORMIO_BUILD_DIR: .pio/build
+      FIRMWARE_ENV: numos-esp32-s3-wroom-1u-n16r8
+      COMPLETE_FILE: NumOS_v1.0-alpha_NeoCalculator_complete_0x0.bin
+      APP_FILE: NumOS_v1.0-alpha_NeoCalculator_app-only_needs-new-partition-table_0x10000.bin
 
     steps:
       - name: Checkout Repository
@@ -48,48 +51,54 @@ jobs:
           python -m pip install --upgrade pip
           pip install -U platformio
 
+      # The calculators carry the ESP32-S3-WROOM-1U board. esp32s3_n16r8 is the
+      # first prototype (another display wiring and a CH343 USB bridge) and
+      # shows nothing on a calculator.
       - name: Build NumOS (PlatformIO)
-        # Compila específicamente el entorno del ESP32-S3
-        run: pio run -e esp32s3_n16r8
+        run: pio run -e "$FIRMWARE_ENV"
 
-      - name: Locate and Rename Firmware
+      # On this board NumOS never formats its storage by itself
+      # (LittleFS.begin(false) in src/SystemApp.cpp). Without a formatted
+      # filesystem in the image a new calculator would start but could not save
+      # anything. Size and offset are the ones of `spiffs` in numos_16MB.csv.
+      - name: Create an empty filesystem
         run: |
           set -euo pipefail
+          pio pkg install -g --tool "platformio/tool-mklittlefs@~1.203.0"
+          CORE="$(pio system info --json-output | python -c 'import json,sys; print(json.load(sys.stdin)["core_dir"]["value"])')"
+          mkdir -p .pio/release/empty
+          "$CORE/packages/tool-mklittlefs/mklittlefs" -c .pio/release/empty \
+            -s 0x360000 -p 256 -b 4096 .pio/release/littlefs-empty.bin
 
-          echo "::group::Firmware discovery debug"
-          echo "pwd                 : $(pwd)"
-          echo "pio env             : esp32s3_n16r8"
-          echo "PLATFORMIO_BUILD_DIR: ${PLATFORMIO_BUILD_DIR:-<unset>}"
-          echo "--- listing of expected build dir ---"
-          ls -la "${PLATFORMIO_BUILD_DIR:-.pio/build}/esp32s3_n16r8" 2>/dev/null \
-            || echo "  (expected build dir not present)"
-          echo "--- find firmware.bin (project tree) ---"
-          find . -path '*esp32s3_n16r8/firmware.bin' -type f 2>/dev/null || true
-          echo "::endgroup::"
+      # scripts/production_factory_image.py: bootloader, partition table,
+      # boot_app0, application and filesystem in one 16 MB image for 0x0.
+      - name: Build the complete image
+        env:
+          NUMOS_REVIEWED_FS_IMAGE: .pio/release/littlefs-empty.bin
+        run: pio run -e "$FIRMWARE_ENV" -t factory_image
 
-          # Check the most likely locations first, then fall back to a narrow find.
-          FW=""
-          for cand in \
-            "${PLATFORMIO_BUILD_DIR:-}/esp32s3_n16r8/firmware.bin" \
-            ".pio/build/esp32s3_n16r8/firmware.bin"; do
-            if [ -n "$cand" ] && [ -f "$cand" ]; then
-              FW="$cand"
-              break
-            fi
-          done
-
-          if [ -z "$FW" ]; then
-            FW="$(find . -path '*esp32s3_n16r8/firmware.bin' -type f 2>/dev/null | head -n 1 || true)"
-          fi
-
-          if [ -z "$FW" ] || [ ! -f "$FW" ]; then
-            echo "::error::Could not locate firmware.bin for env esp32s3_n16r8 after a successful build."
-            exit 1
-          fi
-
-          echo "Resolved firmware: $FW"
-          cp "$FW" NumOS_v1.0-alpha_ESP32S3.bin
-          echo "Created release artifact: NumOS_v1.0-alpha_ESP32S3.bin"
+      - name: Check the image and name the files
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, pathlib, shutil
+          package = pathlib.Path(os.environ["PLATFORMIO_BUILD_DIR"], os.environ["FIRMWARE_ENV"], "factory-package")
+          meta = json.loads((package / "build-metadata.json").read_text(encoding="utf-8"))
+          image = (package / meta["factory_image"]["filename"]).read_bytes()
+          assert len(image) == 16 * 1024 * 1024, len(image)
+          end = 0
+          for part in meta["components"] + [meta["filesystem_image"]]:
+              start, data = int(part["offset"], 16), (package / part["filename"]).read_bytes()
+              assert image[end:start].strip(b"\xff") == b"", f"data before {part['filename']}"
+              assert image[start:start + len(data)] == data, part["filename"]
+              end = start + len(data)
+              print(f"{part['filename']}: 0x{start:06x}, {len(data)} bytes, identical")
+          assert image[end:].strip(b"\xff") == b"", "data after the last part"
+          assert b"littlefs" in image[0xC90000:0xC91000], "the filesystem is not formatted"
+          shutil.copy(package / meta["factory_image"]["filename"], os.environ["COMPLETE_FILE"])
+          shutil.copy(package / "firmware.bin", os.environ["APP_FILE"])
+          PY
+          sha256sum "$COMPLETE_FILE" "$APP_FILE" | tee SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: ncipollo/release-action@v1
@@ -97,7 +106,8 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag: "v1.0-alpha-${{ env.DATE }}-build${{ github.run_number }}"
           name: "NumOS v1.0-alpha [${{ env.DATE }}]"
-          artifacts: "NumOS_v1.0-alpha_ESP32S3.bin"
+          artifacts: "${{ env.COMPLETE_FILE }},${{ env.APP_FILE }},SHA256SUMS.txt"
+          artifactErrorsFailBuild: true
           allowUpdates: true
           makeLatest: false
           prerelease: true
@@ -105,10 +115,46 @@ jobs:
             ## ⚠️ Alpha Release
             This version is an **automated alpha build** (WIP).
             
-            ### Installation
-            1. Download `NumOS_v1.0-alpha_ESP32S3.bin` from the **Assets** section.
-            2. Flash it to your **ESP32-S3** device.
-            
+            For the NeoCalculator (ESP32-S3-WROOM-1U-N16R8, 16 MB). It is not for the first
+            prototype with a CH343 USB chip, whose display is wired differently.
+
+            ### Installation: complete image
+            1. Install [Python](https://www.python.org/) and then `python -m pip install esptool`.
+            2. Connect the calculator by USB and find its port (`COM5`, `/dev/ttyACM0`, ...).
+            3. Download `${{ env.COMPLETE_FILE }}` from **Assets** and run, with your port:
+
+            ```
+            python -m esptool --chip esp32s3 --port COM5 --baud 460800 write_flash 0x0 ${{ env.COMPLETE_FILE }}
+            ```
+
+            > [!WARNING]
+            > **The complete image erases everything saved on the calculator:** variables, settings,
+            > lists, sequences and programs. It writes all 16 MB, and the storage (0xC90000 to 0xFEFFFF)
+            > is replaced by an empty one.
+
+            > [!IMPORTANT]
+            > **The first update from an older NumOS needs the complete image.** Older versions have a
+            > partition table with room for only 6.25 MB of application; this one is larger. Writing
+            > only the application on the old table leaves a calculator that does not start. The complete
+            > image also repairs it.
+
+            To keep what is saved, copy the storage before and put it back after. It is in the same
+            place with the old and the new table:
+
+            ```
+            python -m esptool --chip esp32s3 --port COM5 --baud 460800 read_flash 0xC90000 0x360000 my-data.bin
+            python -m esptool --chip esp32s3 --port COM5 --baud 460800 write_flash 0x0 ${{ env.COMPLETE_FILE }}
+            python -m esptool --chip esp32s3 --port COM5 --baud 460800 write_flash 0xC90000 my-data.bin
+            ```
+
+            ### Later updates: only the application
+            Only for a calculator that already has the new partition table. It keeps everything saved,
+            because it writes from 0x10000 and never reaches 0xC90000:
+
+            ```
+            python -m esptool --chip esp32s3 --port COM5 --baud 460800 write_flash 0x10000 ${{ env.APP_FILE }}
+            ```
+
             ### Build Details
             - **Status:** Alpha / Experimental
             - **Date:** ${{ env.DATE }}

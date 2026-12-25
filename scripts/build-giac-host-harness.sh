@@ -118,7 +118,8 @@ printf '%s\n' src/math/giac/GiacEngine.cpp src/math/giac/GiacIntegers.cpp src/ma
 # --- vpam::g_angleMode link closure (production MathEvaluator + deps; the
 # --- same subset emulator_pc links, proving CAS/Giac coexistence) ---
 proj_srcs=(
-  src/math/CalculationEngine.cpp
+  src/math/CalculationEngine.cpp src/math/Quantity.cpp
+  src/math/ScientificUncertainty.cpp src/math/scientific/PhysicalConstants.cpp
   src/math/MathEvaluator.cpp src/math/MathAST.cpp src/math/VariableManager.cpp
   src/math/font/MathGlyphAssembly.cpp src/hal/FileSystem.cpp
   src/apps/NeoValue.cpp src/apps/NeoUnits.cpp

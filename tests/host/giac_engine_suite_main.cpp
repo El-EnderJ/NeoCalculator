@@ -435,14 +435,14 @@ int main() {
             check(ev2.ok() && ev2.exactValValid && ev2.exactVal.num == -6,
                   "b01-eval-mul-unary-minus", ev2.exactText);
         }
-        {   // General roots: Giac keeps surd(8,3) EXACT as 8^(1/3) (no auto
-            // radical collapse under plain evaluate) — presented through the
-            // structured tier as a degree-3 NodeRoot.
+        {   // A root with an integer value is that integer, with its exact
+            // scalar mirror, not a degree-3 NodeRoot.
             auto r = rowPtr();
             asRow(r)->appendChild(makeRoot(numRow("8"), numRow("3")));
             auto ev = calc.evaluate(r.get());
-            check(ev.ok() && !ev.exactValValid && ev.exactAST != nullptr &&
-                      ev.exactText == "8^(1/3)",
+            check(ev.ok() && ev.exactValValid && ev.exactVal.num == 2 &&
+                      ev.exactVal.den == 1 && ev.exactAST != nullptr &&
+                      ev.exactText == "2",
                   "b01-eval-cuberoot-8-exact", ev.exactText);
         }
         {   // logb argument order: log_2(8) == 3
@@ -497,7 +497,7 @@ int main() {
                       ev.exactText == "1267650600228229401496703205376",
                   "b01-eval-2pow100-structured", ev.exactText);
         }
-        {   // free symbols: x-2*x stays x-2*x under plain evaluate
+        {   // free symbols: like terms are collected, x-2*x is -x
             auto r = rowPtr();
             asRow(r)->appendChild(makeVariable('x'));
             asRow(r)->appendChild(makeOperator(OpKind::Sub));
@@ -506,7 +506,7 @@ int main() {
             asRow(r)->appendChild(makeVariable('x'));
             auto ev = calc.evaluate(r.get());
             check(ev.ok() && !ev.exactValValid && ev.exactAST != nullptr &&
-                      ev.exactText == "x-2*x",
+                      ev.exactText == "-x",
                   "b01-eval-free-symbol", ev.exactText);
         }
         {   // Infinity and undefined retain semantic result nodes.

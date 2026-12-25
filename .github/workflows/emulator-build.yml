@@ -160,9 +160,12 @@ jobs:
       # validation, no context capture, 2-D residual handles, eval-time
       # DEG/RAD, reset orphaning, 1-D/2-D sweep benchmarks, RSS stability).
       # Artifacts stay in /tmp (dirty-tree guard safe).
-      # Expected green footer: FOOTER|pass=112|fail=0.
+      # Expected green footers: FOOTER|pass=179|fail=0 and the ones of the
+      # three suites that run after it. pipefail: without it the exit code of
+      # `tee` hid a harness that no longer linked.
       - name: Giac engine host harness (GIAC-A01)
         run: |
+          set -euo pipefail
           mkdir -p /tmp/giac-host-harness
           bash scripts/build-giac-host-harness.sh 2>&1 | tee /tmp/giac-host-harness/run.log
 

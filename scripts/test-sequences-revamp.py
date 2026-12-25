@@ -214,6 +214,20 @@ def _(f):
     f.keys('back').check('view define').shot('define')
 
 
+# Even and odd only make sense for whole numbers: y = f(x) is drawn as dots.
+@flow('cobweb-dots')
+def _(f):
+    f.start(4).keys('shift+3 toolbox down exe').check('plot cobweb').do('wait 40').check('curve 18').shot('start').keys('right right right right').check('n 4').shot('path')
+    f.keys('toolbox down down down down exe up right right').check('vary 26').do('wait 40').shot('varied').keys('back - ac ~ ~ ~').do('wait 40').shot('wide')
+
+
+# Both rules stay at 2 and share the window: the second curve must be the new one.
+@flow('cobweb-same-window')
+def _(f):
+    f.write(1, 'shift+1 / 2 & 1', None, ['2']).keys('shift+3 toolbox down exe').do('wait 40').check('curve 260', 'curveat 0 117').shot('line')
+    f.keys('back exe ac shift+1 square right / 2 exe').check('term u 5 2').keys('shift+3').do('wait 40').check('plot cobweb', 'curveat 0 168').shot('parabola')
+
+
 @flow('cobweb-no')
 def _(f):
     f.write(1, 'shift+1 & n', None, ['1']).keys('down').write(0, 'n').keys('down').write(2, 'shift+1 & shift+2', None, ['0', '1'])

@@ -77,6 +77,7 @@ public:
     bool autonomous(int seq) const;
     bool usesOthers(int seq) const;
     bool usesIndex(int seq) const;
+    bool testsParity(int seq) const;                 // even or odd: a rule for whole numbers
 
     // True with the value; false when it is queued. An undefined term is a value.
     bool term(int seq, int32_t n, Value& out);

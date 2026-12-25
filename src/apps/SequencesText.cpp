@@ -161,6 +161,7 @@ constexpr Pair TEXT[] = {
     {"No cobweb: the rule uses another sequence", "Sin telaraña: la regla usa otra sucesión"},
     {"No cobweb: %s has no value", "Sin telaraña: %s no tiene valor"},
     {"step %d:   %s", "paso %d:   %s"},
+    {"dots: the rule at each whole number", "puntos: la regla en cada número entero"},
     {"A phase plot needs two sequences shown", "La fase necesita dos sucesiones visibles"},
     {"the points leave the window", "los puntos salen de la ventana"},
     {"step %s", "salto %s"},

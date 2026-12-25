@@ -308,6 +308,10 @@ bool Engine::usesIndex(int seq) const {
     }
     return false;
 }
+bool Engine::testsParity(int seq) const {
+    for (const Rule& r : _s[seq].rules) if (r.test == Test::Even || r.test == Test::Odd) return true;
+    return false;
+}
 bool Engine::autonomous(int seq) const {
     const Sequence& s = _s[seq];
     if (!usable(seq) || s.d.type != Type::First || usesIndex(seq)) return false;

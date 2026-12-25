@@ -219,6 +219,7 @@ void SequencesApp::refreshCobweb() {
     if (!_windowReady && !_frozen && r.any()) {
         r.widen(0.12);
         setWindow(r.lo, r.hi, r.lo, r.hi);
+        _curveDone = 0;      // another rule can have the same window
         _autoY = true;
         _windowReady = known;
     } else if (!_frozen && !std::isnan(at_) && (at_ < _x0 || at_ > _x1)) {
@@ -229,9 +230,18 @@ void SequencesApp::refreshCobweb() {
     const int width = PX1 - PX0 + 1;
     if (static_cast<int>(_curve.size()) != width) { _curve.assign(static_cast<size_t>(width), PENDING); _curveDone = 0; }
     if (!_curveDone) std::fill(_curve.begin(), _curve.end(), PENDING);
+    const bool whole = _engine->testsParity(_seq);
     const uint32_t since = lv_tick_get();
     for (int i = 0; _curveDone < width && (i < 8 || (i < 70 && lv_tick_elaps(since) < 10)); ++i, ++_curveDone) {
-        const Value y = _engine->at(_seq, Value::approx(_x0 + (_x1 - _x0) * _curveDone / (width - 1)), first);
+        const double pixel = (_x1 - _x0) / (width - 1), x = _x0 + pixel * _curveDone;
+        Value in = Value::approx(x);
+        if (whole) {      // the whole number of this pixel; even and odd in turn when there are several
+            double k = std::round(x);
+            if (pixel >= 1) { k = std::floor(x); if (std::fabs(std::fmod(k, 2)) != (_curveDone & 1)) k += 1; }
+            else if (std::fabs(x - k) > pixel / 2) { _curve[static_cast<size_t>(_curveDone)] = GAP; continue; }
+            in = std::fabs(k) < 1e15 ? Value::exact(numos::seq::Rational(static_cast<int64_t>(k))) : Value::approx(k);
+        }
+        const Value y = _engine->at(_seq, in, first);
         _curve[static_cast<size_t>(_curveDone)] = y.defined() ? static_cast<int16_t>(py(y.number())) : GAP;
     }
     // The path: up to the curve, across to y = x, and again.
@@ -253,6 +263,7 @@ void SequencesApp::refreshCobweb() {
     const std::string name = at(_seq, _n) + " = ";
     _info = format(tr(S_COB_STEP), static_cast<int>(step), (name + (ready && here.defined() ? numberText(here, 14, 170, false) : ready ? std::string(tr(S_UNDEFINED)) : std::string("…"))).c_str());
     if (ready && !here.defined()) _graphNote = reasonText(here);
+    if (_graphNote.empty() && whole) _graphNote = tr(S_COB_WHOLE);
     if (_markX >= 0 && (_markX < PX0 || _markX > PX1)) _graphNote = tr(S_LEAVES);
 }
 
@@ -394,7 +405,13 @@ void SequencesApp::drawGraph(lv_layer_t* layer, int top) {
         // Eight pixels at a time: shorter strokes would look like stairs.
         const int count = static_cast<int>(_curve.size());
         auto known = [&](int i) { return _curve[static_cast<size_t>(i)] != GAP && _curve[static_cast<size_t>(i)] != PENDING; };
-        for (int i = 0, to; i + 1 < count; i = to) {
+        const bool whole = _engine->testsParity(_seq);
+        const int r = (_x1 - _x0) * 3 > count ? 1 : 2;
+        for (int i = 0; whole && i < count; ++i) {
+            const int y = _curve[static_cast<size_t>(i)];
+            if (known(i) && inside(PX0 + i, y) && visible(y - r, y + r)) sui::drawBox(layer, PX0 + i - r, top + y - r, PX0 + i + r, top + y + r, ACCENT, r);
+        }
+        for (int i = 0, to; !whole && i + 1 < count; i = to) {
             to = i + 1;
             if (!known(i) || !known(to) || std::abs(_curve[static_cast<size_t>(i)] - _curve[static_cast<size_t>(to)]) > 2 * (PY1 - PY0)) continue;   // a jump, not the curve
             while (to < i + 8 && to + 1 < count && known(to + 1) && std::abs(_curve[static_cast<size_t>(to)] - _curve[static_cast<size_t>(to) + 1]) < 8) ++to;

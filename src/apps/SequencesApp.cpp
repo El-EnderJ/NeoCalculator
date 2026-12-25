@@ -279,7 +279,7 @@ void SequencesApp::verify() {
         const bool same = own.defined() == other.defined() && (!own.defined() || std::fabs(a - b) <= 1e-9 * std::max(1.0, std::max(std::fabs(a), std::fabs(b))));
         if (!same) {
             std::printf("[SEQUENCES] %c(%ld): %.15g, Calculation %.15g\n", 'u' + seq, static_cast<long>(n), a, b);
-            if (other.defined()) { _engine->preferCalculation(seq); next(); refresh(); return; }
+            if (other.defined()) { _engine->preferCalculation(seq); _curveDone = 0; next(); refresh(); return; }
         }
     }
     if (++_verifyStep == 3) next();
@@ -752,6 +752,15 @@ bool SequencesApp::debugCheck(const std::string& query, std::string& detail) {
     if (what == "detail") { int i = 0; in >> i; return expect(_detail[i & 1]); }
     if (what == "info") return expect(_info);
     if (what == "note") return expect(_graphNote);
+    if (what == "curve") {      // how many pixels of y = f(x) have a value
+        int known = 0;
+        for (int16_t y : _curve) if (y > INT16_MIN + 1) ++known;
+        return expect(std::to_string(known));
+    }
+    if (what == "curveat") {    // its height at one pixel
+        size_t i = 0; in >> i;
+        return expect(i < _curve.size() ? std::to_string(_curve[i]) : "?");
+    }
     if (what == "plot") return expect(_set.plot == 0 ? "terms" : _set.plot == 1 ? "cobweb" : "phase");
     if (what == "points") return expect(std::to_string(_series.empty() ? 0 : _series[0].x.size()));
     if (what == "mark") return expect(_markX < 0 ? "none" : "shown");
